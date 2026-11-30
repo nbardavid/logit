@@ -229,13 +229,19 @@ export function parseCommands(json: unknown): SlashCommand[] {
   })
 }
 
-function resultText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return content
-    .map((part) => str(obj(part).text))
-    .filter((t) => t !== '')
-    .join('\n')
+/** What a tool's result keeps: past it, a long output (a big file, a log) is cut. */
+export const RESULT_CHARS = 20_000
+
+export function resultText(content: unknown): string {
+  let text = typeof content === 'string' ? content : ''
+  if (Array.isArray(content)) {
+    text = content
+      .map((part) => str(obj(part).text))
+      .filter((t) => t !== '')
+      .join('\n')
+  }
+  if (text.length <= RESULT_CHARS) return text
+  return `${text.slice(0, RESULT_CHARS)}\n… ${(text.length - RESULT_CHARS).toLocaleString('en')} more characters`
 }
 
 function blockOf(raw: unknown): Block | null {

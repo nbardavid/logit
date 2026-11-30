@@ -267,10 +267,12 @@ export function App() {
 
   // The chat on screen runs, and what it finished is read.
   const chatOnScreen = chat?.record.id
-  useEffect(() => {
-    if (chatOnScreen === undefined) return
-    void chats.wake(chatOnScreen).catch(() => {})
-  }, [chatOnScreen, chats])
+  const { view } = chats
+  const hostKind = host.state.kind
+  useEffect(
+    () => (chatOnScreen === undefined ? undefined : view(chatOnScreen)),
+    [chatOnScreen, hostKind, view]
+  )
   useWatching(watching, mode === 'normal' ? (active?.id ?? null) : null, chats.seen)
 
   const paths = useMemo(() => catalog.workspaces.map((w) => w.path), [catalog.workspaces])

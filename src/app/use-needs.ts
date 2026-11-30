@@ -58,7 +58,7 @@ export function needsOf(o: {
     )
     const stop = pageStop(report, {
       activeAt,
-      answered: writer !== undefined && movedOn(writer.state),
+      answered: writer !== undefined && (writer.moved ?? movedOn(writer.state)),
       merged: o.mergedOf(ws.path),
     })
     stops[ws.id] = stop

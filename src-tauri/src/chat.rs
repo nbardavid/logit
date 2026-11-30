@@ -160,21 +160,25 @@ pub fn chat_history(
                 return Err(e);
             };
             let raw = crate::boat::transcript(workspace, &session_id)?;
-            return Ok(raw
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .map(String::from)
-                .collect());
+            return Ok(raw.lines().filter(|l| shown(l)).map(String::from).collect());
         }
     };
     let raw = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    let mut lines: Vec<String> = raw
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(String::from)
-        .collect();
+    let mut lines: Vec<String> = raw.lines().filter(|l| shown(l)).map(String::from).collect();
     lines.extend(agent_lines(&file.with_extension("").join("subagents")));
     Ok(lines)
+}
+
+/// Whether the window reads this transcript line: Claude Code also keeps its own records there
+/// (attachments, API request shapes, queue operations…), often half the file, never shown.
+fn shown(line: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Kind<'a> {
+        #[serde(rename = "type", borrow)]
+        kind: Option<&'a str>,
+    }
+    serde_json::from_str::<Kind>(line)
+        .is_ok_and(|k| matches!(k.kind, Some("user" | "assistant" | "system")))
 }
 
 /// Where Claude Code keeps session `session_id`'s transcript.
@@ -224,7 +228,7 @@ fn agent_lines(dir: &std::path::Path) -> Vec<String> {
         let Ok(raw) = std::fs::read_to_string(dir.join(format!("{agent}.jsonl"))) else {
             continue;
         };
-        for line in raw.lines() {
+        for line in raw.lines().filter(|l| shown(l)) {
             if let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str(line) {
                 m.insert("logitAgent".into(), call.into());
                 lines.push(serde_json::Value::Object(m).to_string());
@@ -237,6 +241,17 @@ fn agent_lines(dir: &std::path::Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_keeps_only_the_lines_the_window_reads() {
+        assert!(shown(r#"{"parentUuid":null,"type":"user","message":{}}"#));
+        assert!(shown(r#"{"type":"assistant","message":{}}"#));
+        assert!(shown(r#"{"type":"system","subtype":"compact_boundary"}"#));
+        assert!(!shown(r#"{"type":"attachment","attachment":{"type":"file"}}"#));
+        assert!(!shown(r#"{"type":"api-request-blob","data":"…"}"#));
+        assert!(!shown("not json"));
+        assert!(!shown(""));
+    }
 
     #[test]
     fn agent_lines_tag_each_line_with_its_call() {

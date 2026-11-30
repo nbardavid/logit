@@ -22,6 +22,8 @@ import {
   questionsOf,
   reduceLine,
   replayTranscript,
+  RESULT_CHARS,
+  resultText,
   runningAgents,
   sendTurn,
   stopTaskLine,
@@ -924,4 +926,13 @@ describe('stuck queued prompts', () => {
     expect(after.queued).toEqual([])
     expect(after.turns.length).toBe(1)
   })
+})
+
+test("a tool's long output is cut, a short one kept whole", () => {
+  expect(
+    resultText([{ text: 'a', type: 'text' }, { type: 'image' }, { text: 'b', type: 'text' }])
+  ).toBe('a\nb')
+  const long = resultText('x'.repeat(RESULT_CHARS + 1234))
+  expect(long.startsWith('x'.repeat(RESULT_CHARS))).toBe(true)
+  expect(long.endsWith('… 1,234 more characters')).toBe(true)
 })
