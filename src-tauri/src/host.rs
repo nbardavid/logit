@@ -20,7 +20,7 @@ use crate::{pty, store};
 
 /// Bumped by hand whenever a message or behaviour changes incompatibly. `hello`, `list` and
 /// `shutdown` keep their shape in every version, so any app can always talk that much.
-pub const HOST_PROTOCOL: u32 = 5;
+pub const HOST_PROTOCOL: u32 = 6;
 
 /// How long an `ask` waits for a window to answer.
 const ASK_WAIT: Duration = Duration::from_secs(60);
@@ -254,6 +254,10 @@ const CHAT_IDLE: Duration = Duration::from_secs(300);
 /// Claude's prompt cache (one hour) still holds it: the summary is cheap now, and the next
 /// message after the pause no longer pays for the whole conversation.
 const CHAT_COMPACT: Duration = Duration::from_secs(55 * 60);
+/// A chat left alone this long after its last line (and its compaction, if it was due one) is
+/// put to sleep even while a window is open: its Claude and MCP servers hold ~250 MB, and the
+/// next prompt resumes it from its transcript in a few seconds.
+const CHAT_SLEEP: Duration = Duration::from_secs(10 * 60);
 const COMPACT_LINE: &str = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"/compact"}]},"parent_tool_use_id":null,"session_id":""}"#;
 /// The host exits this long after the last window left, once nothing runs.
 const HOST_IDLE: Duration = Duration::from_secs(60);
@@ -262,6 +266,9 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 const EXIT: &str = r#"{"type":"logit_exit"}"#;
 const LIVE: &str = r#"{"type":"logit_live"}"#;
+/// The chat's Claude was stopped to save memory: the window keeps it as it is, and the next
+/// prompt resumes it. The last line of its stream, in place of `EXIT`.
+pub const SLEEP: &str = r#"{"type":"logit_sleep"}"#;
 
 struct ChatProc {
     /// Tells this process's reader threads apart from a later one under the same id.
@@ -290,6 +297,50 @@ impl ChatProc {
             && !self.flags.working
             && !self.flags.waiting
             && self.last_activity.elapsed() >= CHAT_COMPACT
+    }
+
+    /// Idle, past its compaction, and quiet for `CHAT_SLEEP`. Whether a background command
+    /// still runs under it is asked apart (`runs_a_command`): it costs a process.
+    fn due_for_sleep(&self) -> bool {
+        !self.ended
+            && self.compacted
+            && !self.flags.working
+            && !self.flags.waiting
+            && self.last_activity.elapsed() >= CHAT_SLEEP
+    }
+}
+
+/// Whether a command Claude's Bash tool started (in the background, or a Monitor) still runs
+/// under `pid`: its shells source Claude Code's shell snapshot. Its MCP servers don't count.
+fn runs_a_command(pid: u32) -> bool {
+    std::process::Command::new("pgrep")
+        .args(["-P", &pid.to_string(), "-f", "shell-snapshots"])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Stops the Claude of every chat due for sleep, telling its windows (`SLEEP`).
+fn sleep_idle_chats(st: &mut State) {
+    let due: Vec<String> = st
+        .chats
+        .iter()
+        .filter(|(_, c)| c.due_for_sleep())
+        .filter(|(_, c)| !c.child.as_ref().is_some_and(|ch| runs_a_command(ch.id())))
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in due {
+        let Some(mut chat) = st.chats.remove(&id) else {
+            continue;
+        };
+        if chat.flags.unread {
+            st.unread.insert(id);
+        }
+        broadcast(&mut chat.subs, SLEEP);
+        if let Some(mut child) = chat.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
@@ -387,6 +438,7 @@ pub fn serve(sock: &Path) -> std::io::Result<()> {
         for chat in s.chats.values_mut().filter(|c| c.due_for_compact()) {
             compact(chat);
         }
+        sleep_idle_chats(&mut s);
         if s.windows > 0 {
             continue;
         }
@@ -1470,6 +1522,58 @@ mod tests {
         chat.last_activity = Instant::now() - CHAT_COMPACT;
         assert!(!chat.due_for_compact(), "once per pause");
         let _ = chat.child.take().map(|mut c| c.kill());
+    }
+
+    #[test]
+    fn an_idle_chat_sleeps_only_once_compacted_and_quiet() {
+        let mut child = std::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut chat = ChatProc {
+            serial: 1,
+            stdin: child.stdin.take().unwrap(),
+            child: Some(child),
+            lines: Vec::new(),
+            subs: Vec::new(),
+            flags: ChatFlags::default(),
+            history_len: 0,
+            account: None,
+            ended: false,
+            last_activity: Instant::now() - CHAT_SLEEP,
+            compacted: false,
+        };
+        assert!(!chat.due_for_sleep(), "its compaction comes first");
+        chat.compacted = true;
+        chat.flags.waiting = true;
+        assert!(!chat.due_for_sleep(), "a question waits");
+        chat.flags.waiting = false;
+        chat.last_activity = Instant::now();
+        assert!(!chat.due_for_sleep(), "not quiet long enough");
+        chat.last_activity = Instant::now() - CHAT_SLEEP;
+        assert!(chat.due_for_sleep());
+        let pid = chat.child.as_ref().unwrap().id();
+        assert!(!runs_a_command(pid), "no Bash command under it");
+
+        let (mut window, sub) = UnixStream::pair().unwrap();
+        chat.subs.push(sub);
+        let mut st = State {
+            serial: 1,
+            chats: HashMap::from([("c".to_string(), chat)]),
+            terms: HashMap::new(),
+            unread: HashSet::new(),
+            windows: 1,
+            last_window_left: Instant::now(),
+            window_streams: Vec::new(),
+            asks: HashMap::new(),
+            servers: HashMap::new(),
+        };
+        sleep_idle_chats(&mut st);
+        assert!(st.chats.is_empty());
+        let mut line = String::new();
+        BufReader::new(&mut window).read_line(&mut line).unwrap();
+        assert_eq!(line.trim_end(), SLEEP);
     }
 
     #[test]

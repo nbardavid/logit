@@ -106,6 +106,18 @@ function isExit(line: string): boolean {
   }
 }
 
+/** The host's word that it stopped the chat's idle Claude to save memory (`logit_sleep`). */
+function isSleep(line: string): boolean {
+  try {
+    return (
+      line.includes('logit_sleep') &&
+      (JSON.parse(line) as { type?: unknown }).type === 'logit_sleep'
+    )
+  } catch {
+    return false
+  }
+}
+
 /** A sub-agent's line, which `chat_history` appends after the session's own (`logitAgent`). */
 function isAgentLine(line: string): boolean {
   try {
@@ -189,6 +201,8 @@ export function useChats(hooks: Hooks) {
   const stopping = useRef(new Map<string, Promise<unknown>>())
   /** The Claude account each running chat was started as. */
   const accountOn = useRef(new Map<string, string>())
+  /** Chats whose idle Claude the host stopped: the screen stays, the next prompt resumes it. */
+  const asleep = useRef(new Set<string>())
   /** Queued prompts being taken back, by request id: their answer says if Claude let go. */
   const unqueues = useRef(new Map<string, (cancelled: boolean) => void>())
   /** `/mcp`'s requests in flight, by request id. */
@@ -241,6 +255,13 @@ export function useChats(hooks: Hooks) {
       if (isLive(line)) {
         live.current.add(id)
         measure()
+        return
+      }
+      // Put to sleep: nothing changes on screen, the next prompt resumes it.
+      if (isSleep(line)) {
+        procs.current.delete(id)
+        live.current.delete(id)
+        asleep.current.add(id)
         return
       }
       // Claude is gone: the next prompt (or a return to the chat) starts it again, resumed.
@@ -336,7 +357,7 @@ export function useChats(hooks: Hooks) {
         const { model } = followModel(chat, replayed, latest.current.hooks)
         // Started again after it ended: the chat on screen stays as it is (its last error
         // too), and takes prompts again.
-        const revived = chat.state.status === 'exited'
+        const revived = chat.state.status === 'exited' || asleep.current.delete(id)
         if (revived) {
           edit(id, (c) =>
             c.state.status === 'exited' ? { ...c, state: { ...c.state, status: 'idle' } } : c
