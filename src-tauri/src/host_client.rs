@@ -229,7 +229,7 @@ pub fn chat_open(
             .map_while(Result::ok)
         {
             let line = line.trim_end().to_string();
-            exited = line == r#"{"type":"logit_exit"}"#;
+            exited = line == r#"{"type":"logit_exit"}"# || line == crate::host::SLEEP;
             if on_line.send(line).is_err() {
                 return;
             }

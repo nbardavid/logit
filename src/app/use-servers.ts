@@ -54,7 +54,8 @@ function subscribe(listener: () => void) {
   listeners.add(listener)
   if (timer === undefined) {
     void refreshRuns()
-    timer = setInterval(() => void refreshRuns(), POLL_MS)
+    // Hidden (minimized, covered), the dock and sidebar show nothing: no need to ask.
+    timer = setInterval(() => document.visibilityState === 'visible' && void refreshRuns(), POLL_MS)
   }
   return () => {
     listeners.delete(listener)

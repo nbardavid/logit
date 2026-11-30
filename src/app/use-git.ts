@@ -63,10 +63,14 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
     void read(all)
     const active =
       activePath === undefined ? undefined : setInterval(() => void read([activePath]), ACTIVE_MS)
-    const others = setInterval(() => void read(all), OTHERS_MS)
+    // Away from the window, nothing is read: coming back reads them all.
+    const others = setInterval(() => document.hasFocus() && void read(all), OTHERS_MS)
+    const onFocus = () => void read(all)
+    window.addEventListener('focus', onFocus)
     return () => {
       clearInterval(active)
       clearInterval(others)
+      window.removeEventListener('focus', onFocus)
     }
   }, [activePath, key, tick])
 
@@ -101,7 +105,8 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
       const ref = next === null ? null : prRef(next.url)
       if (ref !== null && next !== null) seedPr(ref, next)
       const pending = next?.checks.some((c) => c.state === 'pending') === true
-      timer = setTimeout(() => void read(), pending ? PR_PENDING_MS : PR_MS)
+      // Away from the window, gh rests: coming back reads it (`onFocus`).
+      timer = setTimeout(() => document.hasFocus() && void read(), pending ? PR_PENDING_MS : PR_MS)
     }
     void read()
     // Back to the window: what happened on GitHub meanwhile (not again within 10s: ⌘Tab spam).

@@ -39,6 +39,7 @@ import {
 } from '../chat/model'
 import { reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
+import { movedOn } from './needs'
 import { HOST_BLOCKED, type HostChat } from './use-host'
 
 export interface ChatTab {
@@ -47,6 +48,11 @@ export interface ChatTab {
   state: ChatState
   /** A turn ended that nobody has looked at yet. */
   unread: boolean
+  /**
+   * Unloaded (`unload`): its turns are gone from memory until it is shown again, and this keeps
+   * what the sidebar reads of them (`movedOn`).
+   */
+  moved?: boolean
 }
 
 interface Hooks {
@@ -100,6 +106,18 @@ function isExit(line: string): boolean {
   try {
     return (
       line.includes('logit_exit') && (JSON.parse(line) as { type?: unknown }).type === 'logit_exit'
+    )
+  } catch {
+    return false
+  }
+}
+
+/** The host's word that it stopped the chat's idle Claude to save memory (`logit_sleep`). */
+function isSleep(line: string): boolean {
+  try {
+    return (
+      line.includes('logit_sleep') &&
+      (JSON.parse(line) as { type?: unknown }).type === 'logit_sleep'
     )
   } catch {
     return false
@@ -189,6 +207,10 @@ export function useChats(hooks: Hooks) {
   const stopping = useRef(new Map<string, Promise<unknown>>())
   /** The Claude account each running chat was started as. */
   const accountOn = useRef(new Map<string, string>())
+  /** The chat on screen (`view`): it is never unloaded. */
+  const shown = useRef<string>(undefined)
+  /** Chats whose idle Claude the host stopped: the screen stays, the next prompt resumes it. */
+  const asleep = useRef(new Set<string>())
   /** Queued prompts being taken back, by request id: their answer says if Claude let go. */
   const unqueues = useRef(new Map<string, (cancelled: boolean) => void>())
   /** `/mcp`'s requests in flight, by request id. */
@@ -230,6 +252,23 @@ export function useChats(hooks: Hooks) {
     )
   }, [])
 
+  /**
+   * Drops the turns of a chat no Claude runs and nobody looks at: a long one holds tens of
+   * megabytes. Shown again, its transcript is read back, as at launch.
+   */
+  const unload = useCallback(
+    (id: string) => {
+      if (procs.current.has(id) || shown.current === id) return
+      asleep.current.delete(id)
+      edit(id, (c) =>
+        c.state.turns.length === 0 || c.state.status === 'exited'
+          ? c
+          : { ...c, moved: movedOn(c.state), state: { ...initialChat, status: 'idle' } }
+      )
+    },
+    [edit]
+  )
+
   const onLine = useCallback(
     (id: string, line: string) => {
       // Claude Code's own measure of the context, for the composer's meter: asked of a running
@@ -241,6 +280,15 @@ export function useChats(hooks: Hooks) {
       if (isLive(line)) {
         live.current.add(id)
         measure()
+        return
+      }
+      // Put to sleep: nothing changes on screen, the next prompt resumes it. Off screen, its
+      // transcript leaves memory too.
+      if (isSleep(line)) {
+        procs.current.delete(id)
+        live.current.delete(id)
+        asleep.current.add(id)
+        unload(id)
         return
       }
       // Claude is gone: the next prompt (or a return to the chat) starts it again, resumed.
@@ -309,7 +357,7 @@ export function useChats(hooks: Hooks) {
       // A reattach replays thousands of lines: one render per frame, not one per line.
       if (queuedRef.current.length === 1) setTimeout(flush, 16)
     },
-    [flush]
+    [flush, unload]
   )
 
   /** Starts the chat's Claude if it is not running: resumed from its session when it has one. */
@@ -336,7 +384,7 @@ export function useChats(hooks: Hooks) {
         const { model } = followModel(chat, replayed, latest.current.hooks)
         // Started again after it ended: the chat on screen stays as it is (its last error
         // too), and takes prompts again.
-        const revived = chat.state.status === 'exited'
+        const revived = chat.state.status === 'exited' || asleep.current.delete(id)
         if (revived) {
           edit(id, (c) =>
             c.state.status === 'exited' ? { ...c, state: { ...c.state, status: 'idle' } } : c
@@ -345,6 +393,7 @@ export function useChats(hooks: Hooks) {
           edit(id, (c) => {
             const next = {
               ...c,
+              moved: undefined,
               record: followModel(c, replayed, latest.current.hooks),
               state: replayed,
             }
@@ -391,6 +440,22 @@ export function useChats(hooks: Hooks) {
       return proc
     },
     [edit, onLine]
+  )
+
+  /**
+   * The chat is on screen: its Claude runs, and what it finished is read. The cleanup, once it
+   * is left, unloads it when no Claude runs (or later, when its Claude goes to sleep).
+   */
+  const view = useCallback(
+    (id: string) => {
+      shown.current = id
+      void wake(id).catch(() => {})
+      return () => {
+        if (shown.current === id) shown.current = undefined
+        unload(id)
+      }
+    },
+    [wake, unload]
   )
 
   const write = useCallback(
@@ -758,6 +823,7 @@ export function useChats(hooks: Hooks) {
       stopTask,
       tell,
       unqueue,
+      view,
       wake,
     }),
     [
@@ -781,6 +847,7 @@ export function useChats(hooks: Hooks) {
       shell,
       tell,
       unqueue,
+      view,
       wake,
     ]
   )

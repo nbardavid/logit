@@ -21,8 +21,14 @@ export function useSetup(projectId: string | null) {
   useEffect(() => {
     setStatus(null)
     void read()
-    const timer = setInterval(() => void read(), POLL_MS)
-    return () => clearInterval(timer)
+    // Edited elsewhere means the window is away: read again on the way back, not meanwhile.
+    const timer = setInterval(() => document.hasFocus() && void read(), POLL_MS)
+    const onFocus = () => void read()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [read])
 
   return { refresh: read, status }

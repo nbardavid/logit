@@ -251,7 +251,7 @@ function subscribe(listener: () => void) {
         // Unreadable settings: the plain chat.
       })
     const poll = () => {
-      if (document.visibilityState === 'visible') void refreshScenes()
+      if (document.hasFocus()) void refreshScenes()
     }
     poll()
     setInterval(poll, POLL_MS)
