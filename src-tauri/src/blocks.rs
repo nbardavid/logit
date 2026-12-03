@@ -613,7 +613,8 @@ pub fn image_count(blocks: &mut [Block]) -> usize {
 }
 
 /// An image the window may read from a worktree: an allowed file, under the limit, really
-/// inside the worktree (symlinks and `..` resolved).
+/// inside the worktree (symlinks and `..` resolved), or a screenshot copied from a Boat
+/// sandbox (`boat::pull_screens`).
 pub fn image_in(worktree: &Path, path: &str, what: &str) -> Result<PathBuf, String> {
     let (p, _) = crate::report::image(worktree, path, what)?;
     let root = worktree
@@ -622,7 +623,10 @@ pub fn image_in(worktree: &Path, path: &str, what: &str) -> Result<PathBuf, Stri
     let real = p
         .canonicalize()
         .map_err(|e| format!("{what}: {}: {e}", p.display()))?;
-    if !real.starts_with(&root) {
+    let from_boat = crate::boat::screens_root(&crate::store::data_dir())
+        .canonicalize()
+        .is_ok_and(|boat| real.starts_with(boat));
+    if !real.starts_with(&root) && !from_boat {
         return Err(format!(
             "{what}: {} is outside this worktree ({}): save the screenshot inside it so the window can show it",
             p.display(),
@@ -654,13 +658,23 @@ pub fn check_shown(worktree: &Path, args: &Value) -> Result<usize, String> {
 }
 
 /// A screen `show` named, for the window: a `data:` URL, only for an image inside one of the
-/// app's workspaces (`cwd` must be one), with an allowed extension, under the size limit.
+/// app's workspaces (`cwd` must be one) or copied from its Boat sandbox, with an allowed
+/// extension, under the size limit.
 #[tauri::command(async)]
 pub fn shown_image(cwd: String, path: String) -> Result<String, String> {
     let catalog = crate::store::saved_catalog();
-    if !catalog.workspaces.iter().any(|w| w.path == cwd) {
+    let Some(w) = catalog.workspaces.iter().find(|w| w.path == cwd) else {
         return Err(format!("{cwd} is not a workspace"));
-    }
+    };
+    // A chat on Boat named a file in its sandbox: its copy on this Mac.
+    let path = match w
+        .boat
+        .as_ref()
+        .and_then(|_| crate::boat::local_screen(&w.id, &path))
+    {
+        Some(local) => local.to_string_lossy().into_owned(),
+        None => path,
+    };
     let file = image_in(Path::new(&cwd), &path, "image")?;
     crate::report::data_url(&file).ok_or_else(|| format!("could not read {}", file.display()))
 }

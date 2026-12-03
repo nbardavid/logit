@@ -31,8 +31,8 @@ pub const MAX_PROGRESS_TEXT: usize = 40;
 pub const MAX_PROGRESS: usize = 12;
 /// Images per section of a page (the page adds up as it goes), and per `show` call.
 pub(crate) const MAX_IMAGES: usize = 16;
-const MAX_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
-const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+pub(crate) const MAX_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const FILE: &str = "report.json";
 
 /// The sections made of blocks, and what their images are called in a call's errors.

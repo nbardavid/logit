@@ -139,6 +139,133 @@ fn forget_in(root: &Path, workspace: &str) {
     if let Some(path) = sidecar(root, workspace) {
         let _ = std::fs::remove_file(path);
     }
+    if let Some(dir) = screens_in(root, workspace) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Where the screenshots a sandbox's agent names are copied on this Mac, so the window can
+/// show them: `<data>/boat/screens/<workspace>/`.
+fn screens_in(root: &Path, workspace: &str) -> Option<PathBuf> {
+    sidecar(root, workspace)?;
+    Some(screens_root(root).join(workspace))
+}
+
+/// The folder holding every Boat workspace's copied screenshots.
+pub fn screens_root(root: &Path) -> PathBuf {
+    root.join("boat").join("screens")
+}
+
+/// Calls `f` on each image a `report` or `show` call names (each `before`/`after` of a
+/// `screens` block, wherever the blocks sit in `args`).
+fn each_screen(
+    args: &mut Value,
+    f: &mut impl FnMut(&mut Value) -> Result<(), String>,
+) -> Result<(), String> {
+    match args {
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some("screens") => {
+            if let Some(Value::Array(steps)) = map.get_mut("steps") {
+                for step in steps {
+                    for side in ["before", "after"] {
+                        if let Some(v) = step.get_mut(side).filter(|v| v.is_string()) {
+                            f(v)?;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        Value::Object(map) => map.values_mut().try_for_each(|v| each_screen(v, f)),
+        Value::Array(list) => list.iter_mut().try_for_each(|v| each_screen(v, f)),
+        _ => Ok(()),
+    }
+}
+
+/// A sandbox path as the agent gave it, made absolute against the sandbox's checkout.
+pub fn remote_path(path: &str) -> String {
+    let path = path.trim();
+    if path.starts_with('/') {
+        path.into()
+    } else {
+        format!("{REPO}/{}", path.trim_start_matches("./"))
+    }
+}
+
+/// The copy's file name: the sandbox path, flattened, so the window finds the copy from the
+/// path the transcript keeps (`local_screen`). A later screenshot at the same path replaces it.
+fn screen_file(remote: &str) -> String {
+    remote
+        .trim_start_matches('/')
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// Where the copy of a screenshot a Boat chat named (`path`, as it gave it) sits on this Mac.
+pub fn local_screen(workspace: &str, path: &str) -> Option<PathBuf> {
+    Some(screens_in(&data_dir(), workspace)?.join(screen_file(&remote_path(path))))
+}
+
+/// For a workspace on Boat, copies each image a `report` or `show` call names from the
+/// sandbox to this Mac and points the call at the copy, so the rest goes as for a local
+/// chat. Only image files are read, at most a little over the size limit (the usual checks
+/// then refuse it). `fetch` reads one sandbox file (`boat ssh … head -c`).
+pub fn pull_screens_with(
+    root: &Path,
+    workspace: &str,
+    args: &mut Value,
+    fetch: impl Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<(), String> {
+    let dir = screens_in(root, workspace).ok_or("bad workspace id")?;
+    each_screen(args, &mut |slot| {
+        let remote = remote_path(slot.as_str().unwrap_or_default());
+        let ext = Path::new(&remote)
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if !crate::report::EXTENSIONS.contains(&ext.as_str()) {
+            return Ok(()); // the usual check says what is wrong with it
+        }
+        let bytes = fetch(&remote)?;
+        let local = dir.join(screen_file(&remote));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(&local, &bytes).map_err(|e| e.to_string())?;
+        *slot = Value::String(local.to_string_lossy().into_owned());
+        Ok(())
+    })
+}
+
+/// `pull_screens_with`, reading the sandbox of `workspace` over `boat ssh`.
+pub fn pull_screens(workspace: &str, args: &mut Value) -> Result<(), String> {
+    let m = load(workspace)
+        .filter(|m| !m.id.is_empty())
+        .ok_or("this workspace has no sandbox yet")?;
+    let limit = crate::report::MAX_IMAGE_BYTES + 1;
+    pull_screens_with(&data_dir(), workspace, args, |remote| {
+        let output = command()
+            .args([
+                "ssh",
+                &m.id,
+                "--",
+                &format!("head -c {limit} -- {}", sh_quote(remote)),
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("boat: {e}"))?;
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(format!(
+                "no file at {remote} in the sandbox (take the screenshot first, or fix the path)"
+            ))
+        }
+    })
 }
 
 /// `s` as one word for a POSIX shell.
@@ -986,6 +1113,54 @@ mod tests {
         save_in(&dir, "ws2", &other).unwrap();
         assert!(delete_with(&dir, |_| Err("network down".into()), "ws2").is_err());
         assert!(load_in(&dir, "ws2").is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn screens_named_in_the_sandbox_are_copied_here_and_the_call_points_at_them() {
+        let dir = std::env::temp_dir().join(format!("logit-boat-screens-{}", std::process::id()));
+        let mut args = json!({
+            "sections": { "result": [
+                { "kind": "text", "text": "after.png" },
+                { "kind": "screens", "steps": [
+                    { "caption": "a", "before": "shots/before.png", "after": "/home/user/after.jpg" },
+                    { "caption": "b", "after": "notes.txt" }
+                ]}
+            ]}
+        });
+        let asked = std::cell::RefCell::new(Vec::new());
+        pull_screens_with(&dir, "ws1", &mut args, |remote| {
+            asked.borrow_mut().push(remote.to_string());
+            Ok(remote.as_bytes().to_vec())
+        })
+        .unwrap();
+        assert_eq!(
+            *asked.borrow(),
+            ["/home/user/repo/shots/before.png", "/home/user/after.jpg"]
+        );
+        let steps = &args["sections"]["result"][1]["steps"];
+        let before = steps[0]["before"].as_str().unwrap();
+        assert_eq!(
+            before,
+            dir.join("boat/screens/ws1/home_user_repo_shots_before.png")
+                .to_string_lossy(),
+            "named from the sandbox path, so the window finds it from the transcript"
+        );
+        assert_eq!(
+            std::fs::read(before).unwrap(),
+            b"/home/user/repo/shots/before.png"
+        );
+        assert!(steps[0]["after"].as_str().unwrap().ends_with(".jpg"));
+        assert_eq!(steps[1]["after"], "notes.txt", "left to the usual check");
+        assert_eq!(args["sections"]["result"][0]["text"], "after.png");
+
+        let missing = pull_screens_with(&dir, "ws1", &mut args.clone(), |_| {
+            Err("no file at x in the sandbox".into())
+        });
+        assert!(missing.is_err());
+
+        forget_in(&dir, "ws1");
+        assert!(!dir.join("boat/screens/ws1").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -415,23 +415,35 @@ fn where_am_i() -> Result<String, String> {
 fn report(chat: &str, args: &Value) -> Result<String, String> {
     let h = here()?;
     let w = &h.workspace;
+    let args = screens_here(w, args)?;
     crate::report::save(
         &store::data_dir(),
         &w.id,
         chat,
         std::path::Path::new(&w.path),
-        args,
+        &args,
         now_ms(),
     )
 }
 
 fn show(args: &Value) -> Result<String, String> {
     let h = here()?;
-    let n = crate::blocks::check_shown(std::path::Path::new(&h.workspace.path), args)?;
+    let args = screens_here(&h.workspace, args)?;
+    let n = crate::blocks::check_shown(std::path::Path::new(&h.workspace.path), &args)?;
     Ok(format!(
         "Shown in the conversation ({n} block{}). Go on in your message; don't repeat what the blocks say.",
         if n == 1 { "" } else { "s" }
     ))
+}
+
+/// The call, its images on this Mac: a chat on Boat names files in its sandbox, copied here
+/// first so the page and the conversation show them as they do a local chat's.
+fn screens_here(w: &Workspace, args: &Value) -> Result<Value, String> {
+    let mut args = args.clone();
+    if w.boat.is_some() {
+        crate::boat::pull_screens(&w.id, &mut args)?;
+    }
+    Ok(args)
 }
 
 // The host, over its socket.
