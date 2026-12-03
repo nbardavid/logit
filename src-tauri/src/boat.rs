@@ -234,11 +234,142 @@ fn remote_base(base: &str) -> String {
     }
 }
 
+/// `owner/repo` of a GitHub remote, in the shapes git accepts (scp-like ssh, ssh://, https).
+pub fn github_repo(origin: &str) -> Option<String> {
+    let origin = origin.trim();
+    let rest = [
+        "git@github.com:",
+        "ssh://git@github.com/",
+        "https://github.com/",
+        "http://github.com/",
+    ]
+    .iter()
+    .find_map(|prefix| origin.strip_prefix(prefix))?;
+    let rest = rest.trim_end_matches('/');
+    let rest = rest.strip_suffix(".git").unwrap_or(rest);
+    let mut parts = rest.split('/');
+    let (owner, repo) = (parts.next()?, parts.next()?);
+    (!owner.is_empty() && !repo.is_empty() && parts.next().is_none())
+        .then(|| format!("{owner}/{repo}"))
+}
+
+/// The URL the sandbox clones. Boat hands a sandbox its GitHub access as an HTTPS token, with
+/// no ssh key, so a GitHub remote is cloned over HTTPS whatever this Mac uses.
+pub fn clone_url(origin: &str) -> String {
+    match github_repo(origin) {
+        Some(repo) => format!("https://github.com/{repo}.git"),
+        None => origin.trim().to_string(),
+    }
+}
+
+/// The Boat environment that lists `repo` (`owner/repo`) among its repositories, the default
+/// one first: it is the one that gives the sandbox that repo's GitHub access and secrets.
+/// `lists` are `boat env list --json` answers. None leaves Boat's default environment.
+pub fn environment_for(lists: &[Value], repo: &str) -> Option<String> {
+    let mut envs: Vec<&Value> = lists
+        .iter()
+        .filter_map(|l| l["environments"].as_array())
+        .flatten()
+        .collect();
+    envs.sort_by_key(|e| e["isDefault"] != true);
+    envs.into_iter()
+        .find(|e| {
+            e["selectedRepositories"].as_array().is_some_and(|repos| {
+                repos.iter().any(|r| {
+                    r["fullName"]
+                        .as_str()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(repo))
+                })
+            })
+        })
+        .and_then(|e| e["name"].as_str().map(String::from))
+}
+
+/// The environment for the project's repo, looked up in the project's org and in the user's
+/// own environments (Boat lets an org sandbox start from either).
+fn environment_of(origin: &str, org: Option<&str>) -> Option<String> {
+    let repo = github_repo(origin)?;
+    let mut lists = vec![];
+    if org.is_some() {
+        lists.extend(boat(&["env", "list"], org).ok());
+    }
+    lists.extend(boat(&["env", "list"], None).ok());
+    environment_for(&lists, &repo)
+}
+
+/// The keys of the user's `settings.json` that hold on any machine: the permission mode and
+/// its allow and deny lists. Hooks, status lines and plugins name paths on this Mac.
+pub fn portable_settings(settings: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    for key in [
+        "permissions",
+        "skipDangerousModePermissionPrompt",
+        "skipAutoPermissionPrompt",
+    ] {
+        if let Some(v) = settings.get(key) {
+            out.insert(key.into(), v.clone());
+        }
+    }
+    Value::Object(out)
+}
+
+/// What of the user's Claude setup goes into the sandbox's `~/.claude`.
+const CLAUDE_ENTRIES: [&str; 3] = ["CLAUDE.md", "skills", "agents"];
+
+/// Gives the sandbox's Claude the user's own setup, so it works there as it does here: their
+/// instructions, skills and agents, and their permission mode (without which every tool call
+/// waits for a click). Sent as one archive over ssh; links are followed.
+fn sync_claude(workspace: &str, id: &str) -> Result<(), String> {
+    let dir = crate::accounts::default_dir();
+    let stage = data_dir().join("boat").join(format!("{workspace}-claude"));
+    let _ = std::fs::remove_dir_all(&stage);
+    std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+    let settings = std::fs::read_to_string(dir.join("settings.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .map(|s| portable_settings(&s))
+        .unwrap_or_else(|| serde_json::json!({}));
+    std::fs::write(stage.join("settings.json"), settings.to_string()).map_err(|e| e.to_string())?;
+    let archive = stage.with_extension("tgz");
+    let mut tar = Command::new("tar");
+    // macOS extended attributes and `._` files mean nothing on Linux, where tar warns on each.
+    tar.env("COPYFILE_DISABLE", "1")
+        .args(["--no-xattrs", "-chzf"])
+        .arg(&archive)
+        .args([
+            "--exclude",
+            ".git",
+            "--exclude",
+            "node_modules",
+            "--exclude",
+            ".DS_Store",
+        ])
+        .arg("-C")
+        .arg(&dir);
+    for entry in CLAUDE_ENTRIES.iter().filter(|e| dir.join(e).exists()) {
+        tar.arg(entry);
+    }
+    tar.arg("-C").arg(&stage).arg("settings.json");
+    let packed = tar.status().map_err(|e| format!("tar: {e}"))?;
+    let result = if packed.success() {
+        ssh_shown(
+            id,
+            "mkdir -p \"$HOME/.claude\" && tar -xzf - -C \"$HOME/.claude\"",
+            Some(&archive),
+        )
+    } else {
+        Err(format!("tar could not pack {} ({packed})", dir.display()))
+    };
+    let _ = std::fs::remove_dir_all(&stage);
+    let _ = std::fs::remove_file(&archive);
+    result
+}
+
 /// The checkout in the sandbox: cloned once, then on the workspace's branch.
 pub fn clone_command(origin: &str, branch: &str, base: &str) -> String {
     format!(
         "test -d {REPO}/.git || git clone {origin} {REPO}; cd {REPO} && git fetch origin && git checkout -B {branch} {base}",
-        origin = sh_quote(origin),
+        origin = sh_quote(&clone_url(origin)),
         branch = sh_quote(branch),
         base = sh_quote(&remote_base(base)),
     )
@@ -337,6 +468,9 @@ fn make(workspace: &str) -> Result<(), String> {
         return Ok(());
     }
     m.error = None;
+    let origin = git_out(&w.path, &["remote", "get-url", "origin"])
+        .map_err(|_| "the project has no `origin` remote to clone in the sandbox".to_string())?;
+    let origin = origin.trim();
     if m.id.is_empty() {
         println!("boat: creating a sandbox…");
         let bridge = data_dir().join("boat").join("bridge.py");
@@ -350,6 +484,13 @@ fn make(workspace: &str) -> Result<(), String> {
         if org.is_none() {
             new.push("--personal");
         }
+        // Boat's default environment may not give the repo's GitHub access: take the one that
+        // lists the repo.
+        let environment = environment_of(origin, org.as_deref());
+        if let Some(env) = &environment {
+            println!("boat: environment {env}");
+            new.extend(["--environment", env]);
+        }
         let created = boat(&new, org.as_deref())?;
         m.id = sandbox_id(&created).ok_or("Boat did not give the new sandbox's id")?;
         save(workspace, &m)?;
@@ -361,14 +502,13 @@ fn make(workspace: &str) -> Result<(), String> {
     // Claude may have named the workspace and its branch meanwhile: take the latest names.
     sync_name(workspace);
     let (w, _) = find_workspace(workspace)?;
-    let origin = git_out(&w.path, &["remote", "get-url", "origin"])
-        .map_err(|_| "the project has no `origin` remote to clone in the sandbox".to_string())?;
     println!("boat: checking out {} in the sandbox…", w.branch);
-    ssh_shown(
-        &m.id,
-        &clone_command(origin.trim(), &w.branch, &w.base),
-        None,
-    )?;
+    ssh_shown(&m.id, &clone_command(origin, &w.branch, &w.base), None)?;
+    println!("boat: copying your Claude setup (instructions, skills, permissions)…");
+    if let Err(e) = sync_claude(workspace, &m.id) {
+        // Claude still runs without it, asking before each tool: say so, do not stop here.
+        println!("boat: your Claude setup was not copied: {e}");
+    }
     let script = data_dir()
         .join("projects")
         .join(&project.id)
@@ -726,10 +866,69 @@ mod tests {
     #[test]
     fn the_clone_starts_the_branch_from_the_remote_base() {
         let line = clone_command("git@github.com:me/app.git", "logit/amber", "main");
-        assert!(line.contains("git clone 'git@github.com:me/app.git' /home/user/repo"));
+        assert!(line.contains("git clone 'https://github.com/me/app.git' /home/user/repo"));
         assert!(line.contains("git checkout -B 'logit/amber' 'origin/main'"));
         let line = clone_command("o", "b", "origin/dev");
+        assert!(line.contains("git clone 'o' "));
         assert!(line.ends_with("'origin/dev'"));
+    }
+
+    #[test]
+    fn github_remotes_are_read_in_every_shape() {
+        for origin in [
+            "git@github.com:me/app.git",
+            "ssh://git@github.com/me/app.git",
+            "https://github.com/me/app",
+            "https://github.com/me/app.git/\n",
+        ] {
+            assert_eq!(github_repo(origin).as_deref(), Some("me/app"), "{origin}");
+            assert_eq!(clone_url(origin), "https://github.com/me/app.git");
+        }
+        assert_eq!(github_repo("git@gitlab.com:me/app.git"), None);
+        assert_eq!(github_repo("https://github.com/me"), None);
+        assert_eq!(
+            clone_url("git@gitlab.com:me/app.git"),
+            "git@gitlab.com:me/app.git"
+        );
+    }
+
+    #[test]
+    fn the_environment_is_the_one_that_lists_the_repo() {
+        let org = json!({"environments": [
+            {"name": "base", "isDefault": true, "selectedRepositories": []}
+        ]});
+        let own = json!({"environments": [
+            {"name": "other", "isDefault": false,
+             "selectedRepositories": [{"fullName": "me/else"}]},
+            {"name": "app", "isDefault": false,
+             "selectedRepositories": [{"fullName": "Me/App"}]},
+            {"name": "app-default", "isDefault": true,
+             "selectedRepositories": [{"fullName": "me/app"}]}
+        ]});
+        assert_eq!(
+            environment_for(&[org.clone(), own], "me/app").as_deref(),
+            Some("app-default")
+        );
+        assert_eq!(environment_for(&[org], "me/app"), None);
+        assert_eq!(environment_for(&[Value::Null], "me/app"), None);
+    }
+
+    #[test]
+    fn only_portable_settings_reach_the_sandbox() {
+        let settings = json!({
+            "permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash(ls *)"]},
+            "skipDangerousModePermissionPrompt": true,
+            "hooks": {"Stop": [{"command": "/Users/me/hook.sh"}]},
+            "statusLine": {"command": "/Users/me/line.sh"}
+        });
+        assert_eq!(
+            portable_settings(&settings),
+            json!({
+                "permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash(ls *)"]},
+                "skipDangerousModePermissionPrompt": true
+            })
+        );
+        assert_eq!(portable_settings(&json!({})), json!({}));
     }
 
     #[test]
