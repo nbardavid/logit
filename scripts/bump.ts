@@ -1,9 +1,12 @@
 // `bun bump patch|minor|major` (or an exact `x.y.z`): sets the version, builds and signs the
 // app on this Mac, then commits, tags, pushes and publishes the GitHub release apps update
-// from. A failed build leaves nothing behind but the edited package.json, restored.
+// from, then deploys the phone app to the relay when one is set (scripts/deploy-relay.ts).
+// A failed build leaves nothing behind but the edited package.json, restored.
 import { $ } from 'bun'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+import { deployRelay, deployTarget } from './deploy-relay'
 
 const REPO = 'nbardavid/logit'
 /** The asset name installed apps download; kept from the old CI releases. */
@@ -67,4 +70,6 @@ if (import.meta.main) {
   const assets = [join(out, ARCHIVE), join(out, 'latest.json')]
   await $`gh release create v${version} -R ${REPO} --title ${`logit v${version}`} --notes '' ${assets}`
   await $`echo ${`v${version} published: https://github.com/${REPO}/releases/tag/v${version}`}`
+  // The phone app goes out with the release, so phones and Macs move together.
+  if ((await deployTarget()) !== null) await deployRelay()
 }

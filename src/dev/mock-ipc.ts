@@ -52,6 +52,8 @@
 //   work" drawing every kind with the `show` tool (a PR link that becomes its card, a screen
 //   read slowly and one missing, a refused call as a tool error row, a last call in flight that
 //   goes through 15 s after the app opens) and gives teal a report made of the agent's blocks;
+//   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
+//   (pairing shows a code, a phone scans it 8 s later), a relay and two phones (src/dev/mobile.ts);
 // - `?gallery` shows the UI primitives and `?blocks` every report block (src/dev/blocks.tsx)
 //   instead of the app.
 // Replies stream in over about two seconds; every other one asks to run a tool first. Stage,
@@ -119,6 +121,7 @@ import {
 } from './fixtures'
 import { heavyFixture } from './heavy'
 import { mcpAnswer } from './mcp'
+import { fakeQr, mobileState } from './mobile'
 import { KID_HOST_CHATS, kidReports, KIDS_FOLDED, withKids } from './orchestra'
 import { PR_CHAT, prMergeUrl, prReport, prViewUrl } from './pull-requests'
 import { answeredText, liveCalls, REPORT_QUESTION, reportFixtures } from './reports'
@@ -180,6 +183,9 @@ try {
 } catch {
   // Storage refused: every parent shows open.
 }
+const mobile = mobileState(flags.get('mobile'), Date.now())
+let phoneScans = false
+let scanTimer: ReturnType<typeof setTimeout> | null = null
 const hostList = structuredClone(HOST_STATUS.list)
 hostList.chats.unshift(...KID_HOST_CHATS)
 if (flags.has('show')) hostList.chats.push(structuredClone(SHOWN_HOSTED))
@@ -870,6 +876,41 @@ function handle(cmd: string, args: Args): unknown {
       if (i > 0) ACCOUNTS.splice(i, 1)
       return null
     }
+    case 'mobile_status':
+      return structuredClone(mobile)
+    case 'mobile_set_relay':
+      mobile.relay = str(args.url).trim() === '' ? null : str(args.url).trim()
+      return null
+    case 'mobile_set_awake':
+      mobile.awake = args.on === true
+      return null
+    case 'mobile_pair':
+      if (mobile.relay === null) throw new Error('Set your relay first')
+      if (flags.get('mobile') === 'pairing' && !phoneScans) {
+        phoneScans = true
+        scanTimer = setTimeout(() => {
+          mobile.devices.push({
+            addedAt: Date.now(),
+            id: `ph-${Date.now()}`,
+            lastSeen: Date.now(),
+            name: 'iPhone 15',
+          })
+        }, 8000)
+      }
+      return {
+        expiresAt: Date.now() + 5 * 60_000,
+        svg: fakeQr(),
+        url: `${mobile.relay}/#p=room.key.token`,
+      }
+    case 'mobile_cancel_pair':
+      // The code closed before the phone scanned it: no phone comes.
+      if (scanTimer !== null) clearTimeout(scanTimer)
+      scanTimer = null
+      phoneScans = false
+      return null
+    case 'mobile_remove':
+      mobile.devices = mobile.devices.filter((d) => d.id !== args.id)
+      return null
     case 'fetch_claude_usage':
       throw new Error('the preview reads quotas from its cache')
     case 'project_remove':

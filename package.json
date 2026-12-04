@@ -8,12 +8,14 @@
     "build": "tauri build",
     "web:dev": "vite",
     "web:build": "tsc --noEmit && vite build",
+    "build:mobile": "vite build --mode mobile",
     "tauri": "tauri",
     "lint": "oxlint --type-aware .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "test": "bun test src scripts",
-    "bump": "bun scripts/bump.ts"
+    "test": "bun test src scripts relay",
+    "bump": "bun scripts/bump.ts",
+    "deploy:relay": "bun scripts/deploy-relay.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -28,6 +30,7 @@
     "@xterm/xterm": "5.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.69.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

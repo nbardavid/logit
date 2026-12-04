@@ -76,7 +76,7 @@ fn connect() -> Result<UnixStream, String> {
 }
 
 /// Writes `request` as a line on `s`, which then carries the answer or the stream.
-fn send(mut s: UnixStream, request: &Request) -> Result<UnixStream, String> {
+pub(crate) fn send(mut s: UnixStream, request: &Request) -> Result<UnixStream, String> {
     let line = serde_json::to_string(request).map_err(|e| e.to_string())?;
     writeln!(s, "{line}").map_err(|e| e.to_string())?;
     Ok(s)
@@ -88,7 +88,7 @@ fn open(request: &Request) -> Result<UnixStream, String> {
 }
 
 /// The host's one-line answer to `request` on `s`, with its `error` as `Err`.
-fn answer(s: UnixStream, request: &Request) -> Result<Value, String> {
+pub(crate) fn answer(s: UnixStream, request: &Request) -> Result<Value, String> {
     let mut line = String::new();
     BufReader::new(send(s, request)?)
         .read_line(&mut line)

@@ -20,7 +20,7 @@ use crate::{pty, store};
 
 /// Bumped by hand whenever a message or behaviour changes incompatibly. `hello`, `list` and
 /// `shutdown` keep their shape in every version, so any app can always talk that much.
-pub const HOST_PROTOCOL: u32 = 6;
+pub const HOST_PROTOCOL: u32 = 7;
 
 /// How long an `ask` waits for a window to answer.
 const ASK_WAIT: Duration = Duration::from_secs(60);
@@ -420,6 +420,8 @@ pub fn serve(sock: &Path) -> std::io::Result<()> {
         asks: HashMap::new(),
         servers: HashMap::new(),
     }));
+    // A paired phone reaches the host through the user's relay.
+    crate::remote::start(sock.to_path_buf());
     let accepting = state.clone();
     let path = sock.to_path_buf();
     std::thread::spawn(move || {
@@ -459,12 +461,18 @@ pub fn serve(sock: &Path) -> std::io::Result<()> {
                 false
             });
         }
-        if idle >= HOST_IDLE && s.chats.is_empty() && s.terms.is_empty() && s.unread.is_empty() {
+        if may_exit(&s, idle, crate::remote::paired()) {
             // Still under the lock: no request slips in between.
             let _ = std::fs::remove_file(sock);
             return Ok(());
         }
     }
+}
+
+/// Whether the host may stop: no window for `HOST_IDLE`, nothing running or unread, and no
+/// phone that could call on it.
+fn may_exit(s: &State, idle: Duration, paired: bool) -> bool {
+    idle >= HOST_IDLE && s.chats.is_empty() && s.terms.is_empty() && s.unread.is_empty() && !paired
 }
 
 fn reply(mut out: &UnixStream, result: Result<(), String>) -> std::io::Result<()> {
@@ -1475,6 +1483,28 @@ mod tests {
         assert!(!f.working && f.unread);
     }
 
+    fn empty_state() -> State {
+        State {
+            serial: 0,
+            chats: HashMap::new(),
+            terms: HashMap::new(),
+            unread: HashSet::new(),
+            windows: 0,
+            last_window_left: Instant::now(),
+            window_streams: Vec::new(),
+            asks: HashMap::new(),
+            servers: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn paired_host_stays_up() {
+        let s = empty_state();
+        assert!(may_exit(&s, HOST_IDLE, false));
+        assert!(!may_exit(&s, HOST_IDLE, true), "a paired phone keeps it up");
+        assert!(!may_exit(&s, HOST_IDLE - Duration::from_secs(1), false));
+    }
+
     #[test]
     fn a_turn_finished_in_front_of_a_window_is_not_unread() {
         let mut f = ChatFlags::default();
@@ -1738,6 +1768,12 @@ mod tests {
         let mut b = open(&sock, r#"{"op":"term_open","id":"t2"}"#);
         assert!(read_until(&mut b, "done-late"));
         assert!(read_until(&mut b, "\"exit\":0"));
+    }
+
+    /// Hosts before 7 have no relay line: an updated app must offer to restart them.
+    #[test]
+    fn the_protocol_knows_the_relay_line() {
+        const { assert!(HOST_PROTOCOL >= 7) };
     }
 
     #[test]

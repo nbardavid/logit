@@ -13,6 +13,7 @@ pub mod mcp;
 pub mod naming;
 pub mod pty;
 pub mod quota;
+pub mod remote;
 pub mod report;
 pub mod servers;
 pub mod sessions;
@@ -218,6 +219,12 @@ pub fn run() {
             accounts::accounts_list,
             accounts::account_add,
             accounts::account_remove,
+            remote::devices::mobile_status,
+            remote::devices::mobile_set_relay,
+            remote::devices::mobile_set_awake,
+            remote::devices::mobile_pair,
+            remote::devices::mobile_cancel_pair,
+            remote::devices::mobile_remove,
             git::git_status,
             git::git_diff,
             git::git_branches,

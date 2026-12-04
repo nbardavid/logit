@@ -1,0 +1,17 @@
+[Unit]
+Description=logit relay
+After=network.target
+
+[Service]
+User=logit
+WorkingDirectory=/opt/logit
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=LOGIT_RELAY_DATA=/var/lib/logit-relay/rooms.json
+Environment=LOGIT_RELAY_STATIC=/opt/logit/dist-mobile
+ExecStart=/usr/local/bin/bun /opt/logit/relay/server.ts
+StateDirectory=logit-relay
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

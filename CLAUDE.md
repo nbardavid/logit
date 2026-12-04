@@ -138,6 +138,7 @@ branding.
 - No TCP listener of any kind (no web server, no WebSocket). The webview talks to Rust over
   Tauri IPC only; the app talks to its host over a Unix socket in the profile's data folder,
   readable by the user alone.
+- The host may dial out to the user's own relay (logit mobile); nothing ever listens.
 - UI buttons call explicit host commands that do the real thing; never simulate keystrokes.
 - English everywhere: UI, code, commits, docs. The owner chats in French and dictates by
   voice (expect odd words; "n8n" or "Emacs" have meant aimux, the old name).

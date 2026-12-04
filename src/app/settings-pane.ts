@@ -9,6 +9,7 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   ServerCogIcon,
+  SmartphoneIcon,
   SquareTerminalIcon,
   UsersIcon,
 } from 'lucide-react'
@@ -34,6 +35,7 @@ const ICONS: Record<string, LucideIcon> = {
 export const PANES: Pane[] = [
   ...SECTIONS.map((s) => ({ icon: ICONS[s.id] ?? InfoIcon, id: s.id, label: s.label })),
   { icon: UsersIcon, id: 'accounts', label: 'Accounts' },
+  { icon: SmartphoneIcon, id: 'mobile', label: 'Mobile' },
   { icon: ServerCogIcon, id: 'host', label: 'Background process' },
   { icon: InfoIcon, id: 'about', label: 'About' },
 ]
