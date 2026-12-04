@@ -47,11 +47,23 @@ fn claude_token(account: &str) -> Result<String, String> {
         .ok_or_else(|| "no Claude OAuth token".into())
 }
 
-/// `GET /api/oauth/usage` for `account` (none: the default one), raw body. The token stays on
-/// this side: curl reads it from stdin.
+/// `GET /api/oauth/usage` for `account` (none: the default one), raw body. An account no chat
+/// ran on for hours holds an expired token: Claude Code renews it, then this asks once more.
 #[tauri::command(async)]
 pub fn fetch_claude_usage(account: Option<String>) -> Result<Value, String> {
-    let token = claude_token(account.as_deref().unwrap_or(crate::accounts::DEFAULT))?;
+    let account = account.as_deref().unwrap_or(crate::accounts::DEFAULT);
+    match fetch_usage(account) {
+        Err(Expired) => {
+            crate::accounts::renew_login(account);
+            fetch_usage(account).map_err(String::from)
+        }
+        other => other.map_err(String::from),
+    }
+}
+
+/// The token stays on this side: curl reads it from stdin.
+fn fetch_usage(account: &str) -> Result<Value, FetchError> {
+    let token = claude_token(account)?;
     let mut curl = Command::new("curl")
         .args([
             "-sS",
@@ -81,9 +93,33 @@ pub fn fetch_claude_usage(account: Option<String>) -> Result<Value, String> {
     let text = String::from_utf8_lossy(&out.stdout);
     let (body, status) = text.rsplit_once('\n').unwrap_or((&text, ""));
     match status {
-        "200" => serde_json::from_str(body).map_err(|e| e.to_string()),
-        "401" | "403" => Err("claude oauth expired — run `claude` to re-auth".into()),
-        "" => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
-        code => Err(format!("claude api {code}")),
+        "200" => Ok(serde_json::from_str(body).map_err(|e| e.to_string())?),
+        "401" | "403" => Err(Expired),
+        "" => Err(String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .to_string()
+            .into()),
+        code => Err(format!("claude api {code}").into()),
+    }
+}
+
+enum FetchError {
+    Expired,
+    Other(String),
+}
+use FetchError::Expired;
+
+impl From<String> for FetchError {
+    fn from(e: String) -> Self {
+        FetchError::Other(e)
+    }
+}
+
+impl From<FetchError> for String {
+    fn from(e: FetchError) -> Self {
+        match e {
+            Expired => "claude oauth expired — run `claude` to re-auth".into(),
+            FetchError::Other(e) => e,
+        }
     }
 }

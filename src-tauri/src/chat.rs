@@ -247,7 +247,9 @@ mod tests {
         assert!(shown(r#"{"parentUuid":null,"type":"user","message":{}}"#));
         assert!(shown(r#"{"type":"assistant","message":{}}"#));
         assert!(shown(r#"{"type":"system","subtype":"compact_boundary"}"#));
-        assert!(!shown(r#"{"type":"attachment","attachment":{"type":"file"}}"#));
+        assert!(!shown(
+            r#"{"type":"attachment","attachment":{"type":"file"}}"#
+        ));
         assert!(!shown(r#"{"type":"api-request-blob","data":"…"}"#));
         assert!(!shown("not json"));
         assert!(!shown(""));
