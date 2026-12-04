@@ -143,6 +143,11 @@ fn status(dir: Option<&Path>) -> Option<(String, String)> {
     Some((text("email"), plan))
 }
 
+/// Lets Claude Code renew account `id`'s login token when it expired: `auth status` does it.
+pub fn renew_login(id: &str) {
+    let _ = status(config_dir(id).as_deref());
+}
+
 /// The default account first, then the ones added, each with who is signed in.
 #[tauri::command(async)]
 pub fn accounts_list() -> Vec<Account> {
