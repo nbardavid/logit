@@ -1,13 +1,18 @@
-// A workspace on the phone: back to the list, its task, its PR (Merge when ready), then its
-// Report page and its chats as tabs, and a composer pinned over the keyboard. The chats run
+// A workspace on the phone, laid out as the desktop: its chats in the middle (tabs when it has
+// several, a composer pinned over the keyboard), the menu (the sidebar) behind the left
+// button, its Report page and PR (Merge when ready) in a panel from the right. The chats run
 // through the desktop's own `useChats`, over the link: what streams on the Mac streams here.
 import { invoke } from '@tauri-apps/api/core'
 import {
   ArrowUpIcon,
-  ChevronLeftIcon,
+  ChevronDownIcon,
+  FileTextIcon,
   GitMergeIcon,
   GitPullRequestIcon,
+  MenuIcon,
+  PlusIcon,
   SquareIcon,
+  XIcon,
 } from 'lucide-react'
 import {
   type ReactNode,
@@ -47,16 +52,37 @@ interface Props {
   reports: Reports
   /** The Mac answers: offline, nothing can be sent. */
   online: boolean
-  onBack: () => void
+  /** Opens the menu (the workspace list). */
+  onMenu: () => void
+  /** The right panel (Report and PR) is open. */
+  side: boolean
+  onSide: (open: boolean) => void
+  /** What the phone says about the Mac (connecting, unreachable), under the header. */
+  banner?: ReactNode
+  /** The chat to show first (one just made from the phone). */
+  startOn?: string | null
+  /** The workspace's menu (rename, park, delete…). */
+  onActions: () => void
+  /** A new chat here, made on the Mac. */
+  onNewChat: () => void
+  /** Has the workspace's chat open its PR. */
+  onAskPr: () => void
 }
 
 export function WorkspaceScreen({
+  banner,
   catalog,
   hostList,
-  onBack,
+  onActions,
+  onAskPr,
   online,
+  onMenu,
+  onNewChat,
+  onSide,
   project,
   reports,
+  side,
+  startOn = null,
   ws,
 }: Props) {
   const records = useMemo(
@@ -97,24 +123,23 @@ export function WorkspaceScreen({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the chats as they were on entry
   }, [restore])
 
-  // The tab: the chat that waits on the user (its question is asked only there), else the
-  // Report page when there is one, else the chat. Picked once, the user's pick holds.
+  // The chat on screen: the one that waits on the user (its question is asked only there),
+  // else the first. Picked once, the user's pick holds.
   const own = new Set(records.map((r) => r.id))
   const [waitingOnEntry] = useState(
     () => hostList.chats.find((h) => own.has(h.id) && h.waiting)?.id ?? null
   )
-  const [picked, setPicked] = useState<string | null>(null)
-  const tabs = workspaceTabs(reports.has, records)
+  const [picked, setPicked] = useState<string | null>(startOn === null ? null : `chat:${startOn}`)
+  const tabs = workspaceTabs(false, records)
   const tab =
     picked !== null && tabs.some((t) => t.id === picked) ? picked : firstTab(tabs, waitingOnEntry)
-  // The page on screen is read (its cue goes); it is read no more once the screen goes.
+  // The page on screen is read (its cue goes); it is read no more once the panel closes.
   const watch = useRef(reports.watch)
   watch.current = reports.watch
-  const onReport = tab === 'report'
   useLayoutEffect(() => {
-    watch.current(onReport)
+    watch.current(side)
     return () => watch.current(false)
-  }, [onReport])
+  }, [side])
   const chatId = tab.startsWith('chat:') && tab !== 'chat:new' ? tab.slice(5) : null
 
   const { view } = chats
@@ -129,49 +154,69 @@ export function WorkspaceScreen({
 
   const pr = usePr(ws.path, turnsEnded(chats.chats, ws.id), online)
   const report =
-    tab === 'report'
+    side && reports.has
       ? reportTab(
           { entry: reports.entry, has: reports.has, retry: reports.retry },
           chats.chats,
           pr.value,
-          (id) => setPicked(`chat:${id}`),
+          (id) => {
+            setPicked(`chat:${id}`)
+            onSide(false)
+          },
           { colour: word, project: project.name }
         )
       : null
 
   return (
-    <div className="bg-background flex h-full flex-col">
+    <div className="bg-background relative flex h-full flex-col overflow-hidden">
       <header className="pt-safe border-b">
-        <div className="flex h-12 items-center gap-1 pr-4 pl-1">
+        <div className="flex h-12 items-center gap-1 px-1">
+          <IconButton label="Menu" onClick={onMenu}>
+            <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+          </IconButton>
           <button
             type="button"
-            aria-label="Back"
-            className="text-foreground active:bg-active grid size-11 flex-none place-items-center rounded-full transition-colors duration-120"
-            onClick={onBack}
+            aria-label={`${title}: actions`}
+            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5 text-left transition-colors duration-120"
+            onClick={onActions}
           >
-            <ChevronLeftIcon className="size-6" strokeWidth={1.75} />
-          </button>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-foreground truncate text-[16px] leading-5 font-semibold">
-              {title}
+            <span className="text-foreground flex max-w-full items-center gap-1 text-[16px] leading-5 font-semibold">
+              <span className="truncate">{title}</span>
+              <ChevronDownIcon className="text-label size-4 flex-none" strokeWidth={2} />
             </span>
             <span className="text-label truncate text-[12px] leading-4">
               {project.name} · {word}
             </span>
-          </div>
+          </button>
+          <IconButton label="New chat" onClick={onNewChat}>
+            <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+          </IconButton>
+          <IconButton label="Report" onClick={() => onSide(true)}>
+            <FileTextIcon className="size-[21px]" strokeWidth={1.75} />
+            {(reports.has || pr.value !== null) && (
+              <span className="bg-foreground absolute top-2.5 right-2.5 size-1.5 rounded-full" />
+            )}
+          </IconButton>
         </div>
         {tabs.length > 1 && <Tabs tabs={tabs} tab={tab} onTab={setPicked} />}
       </header>
-      {pr.value !== null && (
-        <PrBar pr={pr.value} path={ws.path} online={online} onMerged={pr.refresh} />
-      )}
+      {banner}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {tab === 'report' && (
-          <div className="flex min-h-0 flex-1 flex-col pt-2">
-            {report?.body ?? <Quiet>Reading the page…</Quiet>}
-          </div>
+        {tab === 'chat:new' && (
+          <Quiet>
+            <span className="flex flex-col items-center gap-3">
+              No chat here yet.
+              <Button
+                variant="outline"
+                className="h-10 rounded-lg px-4 text-[15px]"
+                disabled={!online}
+                onClick={onNewChat}
+              >
+                New chat
+              </Button>
+            </span>
+          </Quiet>
         )}
-        {tab === 'chat:new' && <Quiet>No chat here yet. Start one on your Mac.</Quiet>}
         {chatId !== null && (
           <ChatPane
             key={chatId}
@@ -191,7 +236,106 @@ export function WorkspaceScreen({
           />
         )}
       </div>
+      <Drawer side="right" open={side} label="Report" onClose={() => onSide(false)}>
+        <div className="pt-safe flex h-12 flex-none items-center border-b pr-1 pl-4">
+          <span className="text-foreground flex-1 text-[16px] font-semibold">Report</span>
+          <IconButton label="Close" onClick={() => onSide(false)}>
+            <XIcon className="size-[21px]" strokeWidth={1.75} />
+          </IconButton>
+        </div>
+        {pr.value === null ? (
+          <div className="flex h-12 flex-none items-center gap-2.5 border-b px-4">
+            <GitPullRequestIcon className="text-label size-4 flex-none" />
+            <span className="text-label flex-1 text-[14px]">No pull request</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-lg px-3.5 text-[15px]"
+              disabled={!online}
+              onClick={onAskPr}
+            >
+              Ask for PR
+            </Button>
+          </div>
+        ) : (
+          <PrBar pr={pr.value} path={ws.path} online={online} onMerged={pr.refresh} />
+        )}
+        <div className="flex min-h-0 flex-1 flex-col pt-2">
+          {reports.has ? (
+            (report?.body ?? <Quiet>Reading the page…</Quiet>)
+          ) : (
+            <Quiet>No task page yet.</Quiet>
+          )}
+        </div>
+      </Drawer>
     </div>
+  )
+}
+
+/** A 44px round touch target in a bar. */
+export function IconButton({
+  children,
+  label,
+  onClick,
+}: {
+  label: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className="text-foreground active:bg-active relative grid size-11 flex-none place-items-center rounded-full transition-colors duration-120"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
+
+/**
+ * A panel over the screen from one side, as the desktop's sidebar and right panel: it slides in
+ * over a veil, and a tap on the veil (or a swipe back, or the system's back) closes it. Kept
+ * mounted, so what it shows stays where it was.
+ */
+export function Drawer({
+  children,
+  label,
+  onClose,
+  open,
+  side,
+}: {
+  side: 'left' | 'right'
+  open: boolean
+  label: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <>
+      <div
+        aria-hidden
+        className={cn(
+          'absolute inset-0 z-20 bg-black/25 transition-opacity duration-200 ease-out',
+          open ? 'opacity-100' : 'pointer-events-none opacity-0'
+        )}
+        onClick={onClose}
+      />
+      <aside
+        aria-label={label}
+        inert={!open}
+        className={cn(
+          'bg-background absolute inset-y-0 z-30 flex w-[min(86vw,380px)] flex-col transition-[transform,box-shadow] duration-260 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none',
+          side === 'left' ? 'left-0' : 'right-0',
+          open && 'translate-x-0 shadow-[0_0_32px_rgb(0_0_0/0.14)]',
+          !open && side === 'left' && '-translate-x-full',
+          !open && side === 'right' && 'translate-x-full'
+        )}
+      >
+        {children}
+      </aside>
+    </>
   )
 }
 

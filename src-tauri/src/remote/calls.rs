@@ -34,6 +34,17 @@ const CATALOG_WRITES: &[&str] = &[
     "workspace_rename",
 ];
 
+/// What the phone may have the Mac's window do (it owns the catalog): the sidebar's and the
+/// composer's actions, with the same checks the window makes.
+const WINDOW_ASKS: &[&str] = &[
+    "ask_for_pr",
+    "chat_new",
+    "workspace_create",
+    "workspace_pause",
+    "workspace_remove",
+    "workspace_rename",
+];
+
 /// A one-line answer from the host never takes this long.
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 
@@ -223,6 +234,12 @@ pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String>
             let head = args["head"].as_str().map(str::to_string);
             crate::git_write::pr_merge_url(path, arg(args, "url")?, head).map(|()| Value::Null)
         }
+        "git_branches" => {
+            let path = arg(args, "path")?;
+            known_dir(&path)?;
+            to_value(crate::git::git_branches(path)?)
+        }
+        "phone_ask" => phone_ask(args, &chans.sock),
         "chat_open" => chat_open(args, chans).map(|()| Value::Null),
         "chat_send" => host_call(
             &chans.sock,
@@ -240,6 +257,23 @@ pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String>
         )
         .map(|_| Value::Null),
         _ => Err(REFUSED.into()),
+    }
+}
+
+/// One of the window's actions, handed to it through the host as an agent's ask is (the
+/// window answers, or the host says it is closed). Never as an agent: no parent chat.
+fn phone_ask(args: &Value, sock: &Path) -> Result<Value, String> {
+    let mut ask = args["ask"].clone();
+    let op = ask["op"].as_str().unwrap_or_default();
+    if !WINDOW_ASKS.contains(&op) {
+        return Err(REFUSED.into());
+    }
+    ask["parentChat"] = Value::Null;
+    ask["fromPhone"] = true.into();
+    let mut answer = host_call(sock, &Request::Ask { ask })?;
+    match answer["error"].as_str() {
+        Some(e) => Err(e.to_string()),
+        None => Ok(answer.take()),
     }
 }
 
@@ -314,6 +348,15 @@ mod tests {
             "git_push",
         ] {
             assert_eq!(call(cmd, &json!({}), &mut c), Err(REFUSED.into()), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn phone_asks_are_only_the_windows_actions() {
+        let (mut c, _rx) = chans(Path::new("/nonexistent/h.sock"));
+        for op in ["chat_send", "servers_start", "", "term_open"] {
+            let args = json!({ "ask": { "op": op } });
+            assert_eq!(call("phone_ask", &args, &mut c), Err(REFUSED.into()), "{op}");
         }
     }
 

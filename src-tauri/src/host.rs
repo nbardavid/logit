@@ -20,7 +20,7 @@ use crate::{pty, store};
 
 /// Bumped by hand whenever a message or behaviour changes incompatibly. `hello`, `list` and
 /// `shutdown` keep their shape in every version, so any app can always talk that much.
-pub const HOST_PROTOCOL: u32 = 7;
+pub const HOST_PROTOCOL: u32 = 8;
 
 /// How long an `ask` waits for a window to answer.
 const ASK_WAIT: Duration = Duration::from_secs(60);

@@ -1,8 +1,9 @@
-// The phone's home: every workspace, "Needs you" first, then each project in sidebar order
-// with its Parked group folded at its foot. A row opens its workspace, which slides in over
-// the list; back (or the system's back) slides it out.
+// The phone's app, laid out as the desktop: a workspace's chat fills the screen; the menu from
+// the left is the sidebar (every workspace, "Needs you" first, then each project in sidebar
+// order with its Parked group folded at its foot); the panel from the right is its Report and
+// PR. A swipe opens either side and closes it again; the system's back closes it too.
 import { invoke } from '@tauri-apps/api/core'
-import { BellIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
+import { BellIcon, ChevronRightIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { cn } from '@/lib/utils'
@@ -25,11 +26,12 @@ import { Dot, type Tone } from '../app/status-dot'
 import { useCatalog } from '../app/use-catalog'
 import { needsOf, useNeedsSeen } from '../app/use-needs'
 import { useReports } from '../app/use-reports'
+import { NewWorkspaceSheet, phoneAsk, WorkspaceSheet } from './actions'
 import { promptInstall, useInstallOffer } from './install'
 import { hostSignals, isIos, isStandalone, listSections, pushAllowed, showInstall } from './model'
 import { fromB64 } from './pairing'
 import { MacMark, StatusLine, useNetwork } from './status-bar'
-import { WorkspaceScreen } from './workspace'
+import { Drawer, IconButton, WorkspaceScreen } from './workspace'
 
 const NO_LIST: HostList = { chats: [], terms: [] }
 
@@ -37,6 +39,36 @@ const NO_LIST: HostList = { chats: [], terms: [] }
 const hashWorkspace = () => {
   const match = /^#w=(.+)$/.exec(location.hash)
   return match ? decodeURIComponent(match[1] ?? '') : null
+}
+
+/** The workspace last on screen, kept on this phone. */
+const LAST = 'logit.phone.workspace'
+function lastWorkspace(): string | null {
+  try {
+    return localStorage.getItem(LAST)
+  } catch {
+    return null
+  }
+}
+function keepLast(id: string) {
+  try {
+    localStorage.setItem(LAST, id)
+  } catch {
+    // Refused: the next launch opens on the first workspace.
+  }
+}
+
+type Side = 'left' | 'right'
+
+/** Inside something that scrolls sideways: a swipe there is its own, not the panels'. */
+const scrollsSideways = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest('pre, table, .phone-scroll-x, [data-swipe-own]') !== null
+
+/** A sideways swipe: right or left, or null when it was a tap or a scroll. */
+export function swipeOf(dx: number, dy: number): 'right' | 'left' | null {
+  if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return null
+  return dx > 0 ? 'right' : 'left'
 }
 
 /** The page is on screen (not in the app switcher, not locked). */
@@ -102,10 +134,23 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   const [hostList, setHostList] = useState<HostList>(NO_LIST)
   useEffect(() => feed.onHostList(setHostList), [feed])
 
-  // The workspace on screen, and the one sliding out.
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [closing, setClosing] = useState<string | null>(null)
-  const reports = useReports(openId ?? undefined)
+  // The workspace on screen: a notification's, else the last one, else the first in the menu.
+  const [openId, setOpenId] = useState<string | null>(() => {
+    const first = hashWorkspace()
+    if (first !== null) history.replaceState(null, '', location.pathname + location.search)
+    return first ?? lastWorkspace()
+  })
+  // The side panel open. On a first launch, the menu: there is nothing on screen to read yet.
+  const [side, setSide] = useState<Side | null>(() => (openId === null ? 'left' : null))
+  const order = useMemo(
+    () =>
+      listSections(catalog, {}).groups.flatMap((g) => [...g.rows, ...g.parked].map((r) => r.ws)),
+    [catalog]
+  )
+  const current =
+    order.find((w) => w.id === openId)?.id ?? (openId === null ? (order[0]?.id ?? null) : null)
+  const shownId = loaded.kind === 'loading' ? openId : current
+  const reports = useReports(shownId ?? undefined)
 
   // Back from a reconnect: the screens open their chats again on fresh transcripts (the key).
   const [epoch, setEpoch] = useState(0)
@@ -160,36 +205,48 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
 
   // The Mac knows which workspace the phone looks at: no push for what is on screen.
   useEffect(() => {
-    if (online) feed.tell({ viewing: visible ? openId : null })
-  }, [online, visible, openId, feed])
+    if (online) feed.tell({ viewing: visible ? shownId : null })
+  }, [online, visible, shownId, feed])
 
-  // Navigation: opening pushes `#w=<id>`, so the system's back closes it.
+  // The phone's actions: the composer, a workspace's menu, and where to land after them.
+  const [composing, setComposing] = useState(false)
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [startOn, setStartOn] = useState<string | null>(null)
+  const [landOn, setLandOn] = useState<string | null>(null)
+  const [actionFailed, setActionFailed] = useState<string | null>(null)
+  const sheetOpen = composing || menuFor !== null
+  // A refusal says itself for a few seconds (or until tapped).
+  useEffect(() => {
+    if (actionFailed === null) return
+    const timer = setTimeout(() => setActionFailed(null), 4000)
+    return () => clearTimeout(timer)
+  }, [actionFailed])
+
+  // A side panel open is one step in the history, so the system's back closes it.
+  const pushed = useRef(false)
+  const openSide = (next: Side) => {
+    if (!pushed.current) {
+      history.pushState(null, '', location.pathname + location.search)
+      pushed.current = true
+    }
+    setSide(next)
+  }
+  const closeSide = () => {
+    if (pushed.current) history.back()
+    else setSide(null)
+  }
   const open = (id: string) => {
-    if (id === openId) return
-    if (openId === null) history.pushState(null, '', `#w=${encodeURIComponent(id)}`)
-    else history.replaceState(null, '', `#w=${encodeURIComponent(id)}`)
-    setClosing(null)
+    keepLast(id)
+    setStartOn(null)
     setOpenId(id)
+    closeSide()
   }
   const openRef = useRef(open)
   openRef.current = open
-  const shown = useRef(openId)
-  shown.current = openId
   useEffect(() => {
-    // Opened on a notification (`#w=`): the list sits under it, as if tapped.
-    const first = hashWorkspace()
-    if (first !== null) {
-      history.replaceState(null, '', location.pathname + location.search)
-      openRef.current(first)
-    }
     const onPop = () => {
-      const next = hashWorkspace()
-      const was = shown.current
-      if (next === null && was !== null) {
-        setClosing(was)
-        setTimeout(() => setClosing((c) => (c === was ? null : c)), 220)
-      }
-      setOpenId(next)
+      pushed.current = false
+      setSide(null)
     }
     const onMessage = (e: MessageEvent<{ workspace?: string }>) => {
       if (typeof e.data?.workspace === 'string') openRef.current(e.data.workspace)
@@ -201,6 +258,30 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       navigator.serviceWorker?.removeEventListener('message', onMessage)
     }
   }, [])
+
+  // A swipe right brings the menu (or puts the right panel away), a swipe left the reverse.
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    touch.current =
+      e.touches.length === 1 && t !== undefined && !sheetOpen && !scrollsSideways(e.target)
+        ? { x: t.clientX, y: t.clientY }
+        : null
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const from = touch.current
+    const t = e.changedTouches[0]
+    touch.current = null
+    if (from === null || t === undefined) return
+    const swipe = swipeOf(t.clientX - from.x, t.clientY - from.y)
+    if (swipe === 'right') {
+      if (side === 'right') closeSide()
+      else if (side === null) openSide('left')
+    } else if (swipe === 'left') {
+      if (side === 'left') closeSide()
+      else if (side === null && shownWs !== undefined) openSide('right')
+    }
+  }
 
   // Notifications: asked once, from the header; on iOS only in the installed app (Safari
   // tabs cannot push), anywhere on Android.
@@ -220,16 +301,11 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
 
   // Who needs you, as the sidebar decides it, from the host's list (the list opens no chat).
   const [seen, setSeen] = useNeedsSeen()
-  const order = useMemo(
-    () =>
-      listSections(catalog, {}).groups.flatMap((g) => [...g.rows, ...g.parked].map((r) => r.ws)),
-    [catalog]
-  )
   const signals = useMemo(() => hostSignals(catalog, hostList.chats), [catalog, hostList])
   const needs = needsOf({
     catalog,
     chats: [],
-    here: openId,
+    here: shownId,
     mergedOf: () => false,
     order,
     reports,
@@ -241,13 +317,39 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   const projectOf = (ws: Workspace) => catalog.projects.find((p) => p.id === ws.projectId)
   const line = statusStale(status, network)
 
-  const screenId = openId ?? closing
-  const screenWs = catalog.workspaces.find((w) => w.id === screenId)
-  const screenProject = screenWs && projectOf(screenWs)
+  const shownWs = catalog.workspaces.find((w) => w.id === shownId)
+  const shownProject = shownWs && projectOf(shownWs)
   const chatIds = catalog.chats
-    .filter((c) => c.workspaceId === screenId)
+    .filter((c) => c.workspaceId === shownId)
     .map((c) => c.id)
     .join()
+
+  // A workspace made from the phone opens once the list has it.
+  useEffect(() => {
+    if (landOn === null) return
+    const made = catalog.workspaces.find((w) => w.path === landOn)
+    if (made === undefined) return
+    setLandOn(null)
+    open(made.id)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- open is this render's
+  }, [catalog, landOn])
+
+  /** A chat made (or asked) on the Mac comes on screen here. */
+  const showChat = (chatId: string | undefined) => {
+    if (chatId !== undefined) setStartOn(chatId)
+    void reload().catch(() => {})
+  }
+  const quickAsk = (ask: Parameters<typeof phoneAsk>[0]) => {
+    setActionFailed(null)
+    phoneAsk<{ chatId?: string }>(ask).then(
+      (a) => {
+        closeSide()
+        showChat(a.chatId)
+      },
+      (error: unknown) => setActionFailed(error instanceof Error ? error.message : String(error))
+    )
+  }
+  const menuWs = catalog.workspaces.find((w) => w.id === menuFor) ?? null
 
   const row = (ws: Workspace, depth: number, withProject = false) => (
     <Row
@@ -262,19 +364,66 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       now={now}
       disabled={line}
       onOpen={() => open(ws.id)}
+      onMenu={() => setMenuFor(ws.id)}
     />
   )
 
+  const banner = <StatusLine status={status} now={now} network={network} />
   return (
-    <div className="bg-background relative h-full overflow-hidden">
-      {/* Under a workspace, the list is out of reach (taps, focus, the screen reader). */}
-      <div className="flex h-full flex-col" inert={openId !== null}>
+    <div
+      className="bg-background relative h-full overflow-hidden"
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
+      {/* Under a side panel, the screen is out of reach (taps, focus, the screen reader). */}
+      <div className="h-full" inert={side === 'left'}>
+        {shownWs !== undefined && shownProject !== undefined ? (
+          <WorkspaceScreen
+            key={`${shownWs.id}:${epoch}:${chatIds}`}
+            ws={shownWs}
+            project={shownProject}
+            catalog={catalog}
+            hostList={hostList}
+            reports={reports}
+            online={online}
+            banner={banner}
+            onMenu={() => openSide('left')}
+            side={side === 'right'}
+            onSide={(on) => (on ? openSide('right') : closeSide())}
+            startOn={startOn}
+            onActions={() => setMenuFor(shownWs.id)}
+            onNewChat={() => quickAsk({ op: 'chat_new', workspaceId: shownWs.id })}
+            onAskPr={() => quickAsk({ op: 'ask_for_pr', workspaceId: shownWs.id })}
+          />
+        ) : (
+          <div className="flex h-full flex-col">
+            <header className="pt-safe border-b">
+              <div className="flex h-12 items-center gap-1 px-1">
+                <IconButton label="Menu" onClick={() => openSide('left')}>
+                  <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+                </IconButton>
+                <span className="text-foreground flex-1 text-[16px] font-semibold">logit</span>
+              </div>
+            </header>
+            {banner}
+            <div className="text-muted-foreground grid flex-1 place-items-center px-8 pb-24 text-center text-[15px]">
+              {loaded.kind === 'loading' ? <Dot tone="working" /> : 'Pick a workspace in the menu.'}
+            </div>
+          </div>
+        )}
+      </div>
+      <Drawer side="left" open={side === 'left'} label="Workspaces" onClose={closeSide}>
         <header className="pt-safe flex-none">
           <div className="flex h-13 items-center gap-3 px-4">
             <h1 className="text-foreground flex-1 text-[22px] leading-7 font-bold tracking-[-0.01em]">
               logit
             </h1>
             <MacMark status={status} />
+            <span className="-mr-2">
+              <IconButton label="New workspace" onClick={() => setComposing(true)}>
+                <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+              </IconButton>
+            </span>
           </div>
           <StatusLine status={status} now={now} network={network} />
           {(installable || canAsk) && (
@@ -330,34 +479,79 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
               )}
               {catalog.workspaces.length === 0 && loaded.kind !== 'loading' && (
                 <p className="text-muted-foreground px-8 pt-24 text-center text-[15px]">
-                  No workspaces yet. Start one on your Mac with ⌘N.
+                  No workspaces yet. Start one with +.
                 </p>
               )}
             </>
           )}
         </main>
-      </div>
-      {screenWs !== undefined && screenProject !== undefined && (
-        <div
-          className={cn(
-            'absolute inset-0 shadow-[-8px_0_24px_rgb(0_0_0/0.06)]',
-            openId === null ? 'phone-pop' : 'phone-push'
-          )}
+      </Drawer>
+      {actionFailed !== null && (
+        <button
+          type="button"
+          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-left text-[15px] shadow-lg duration-160"
+          onClick={() => setActionFailed(null)}
         >
-          <WorkspaceScreen
-            key={`${screenWs.id}:${epoch}:${chatIds}`}
-            ws={screenWs}
-            project={screenProject}
-            catalog={catalog}
-            hostList={hostList}
-            reports={reports}
-            online={online}
-            onBack={() => history.back()}
-          />
-        </div>
+          {actionFailed}
+        </button>
       )}
+      <NewWorkspaceSheet
+        open={composing}
+        online={online}
+        projects={catalog.projects}
+        projectId={shownWs?.projectId}
+        onClose={() => setComposing(false)}
+        onCreated={(path) => {
+          setComposing(false)
+          setLandOn(path)
+          void reload().catch(() => {})
+        }}
+      />
+      <WorkspaceSheet
+        ws={menuWs}
+        online={online}
+        hasPr={false}
+        onClose={() => setMenuFor(null)}
+        onDone={(done) => {
+          const id = menuFor
+          setMenuFor(null)
+          if (done.removed === true && id === shownId) setOpenId(null)
+          else if (done.chatId !== undefined && id !== null) {
+            if (id !== shownId) open(id)
+            else closeSide()
+          }
+          showChat(done.chatId)
+        }}
+      />
     </div>
   )
+}
+
+/** Held for half a second: `run`, and the click that follows is not a tap. */
+function useLongPress(run: () => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fired = useRef(false)
+  const cancel = () => {
+    if (timer.current !== null) clearTimeout(timer.current)
+    timer.current = null
+  }
+  return {
+    cancel,
+    fired: () => {
+      const was = fired.current
+      fired.current = false
+      return was
+    },
+    start: () => {
+      fired.current = false
+      cancel()
+      timer.current = setTimeout(() => {
+        fired.current = true
+        navigator.vibrate?.(10)
+        run()
+      }, 480)
+    },
+  }
 }
 
 /** The list is the last one known, read only, while the Mac can't be reached. */
@@ -458,6 +652,7 @@ function Row({
   depth,
   disabled,
   now,
+  onMenu,
   onOpen,
   project,
   signal,
@@ -475,7 +670,10 @@ function Row({
   now: number
   disabled: boolean
   onOpen: () => void
+  /** A long press: its menu, as the Mac's right-click. */
+  onMenu: () => void
 }) {
+  const press = useLongPress(onMenu)
   const paused = ws.paused === true
   const stop = paused ? null : pageStop
   // Parked, only the working loader shows.
@@ -494,7 +692,13 @@ function Row({
       data-workspace={ws.id}
       className="active:bg-active relative isolate flex h-11 w-full items-center gap-2.5 pr-4 text-left transition-colors duration-120"
       style={{ paddingLeft: 16 + depth * STEP }}
-      onClick={onOpen}
+      onClick={() => {
+        if (!press.fired()) onOpen()
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      onTouchStart={press.start}
+      onTouchMove={press.cancel}
+      onTouchEnd={press.cancel}
     >
       {tint !== undefined && (
         <span
