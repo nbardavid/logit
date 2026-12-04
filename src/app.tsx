@@ -44,7 +44,7 @@ import { type Attention, AttentionToast, errorText, type Notice, NoticeToast } f
 import { TopBar } from './app/top-bar'
 import { UpdateButton, useUpdate } from './app/update-button'
 import { accountFor } from './app/use-accounts'
-import { type AgentAsk, followUp, useAgentAsks } from './app/use-agent-asks'
+import { type AgentAsk, followUp, isPhoneAsk, phoneAsk, useAgentAsks } from './app/use-agent-asks'
 import { useArtifacts } from './app/use-artifacts'
 import { useCatalog } from './app/use-catalog'
 import { chatSignal, type ChatTab, turnsEnded, useChats } from './app/use-chats'
@@ -435,6 +435,8 @@ export function App() {
   /** An agent's ask (logit's MCP): a workspace as the composer makes one, or a follow-up. */
   agentAsk.current = async (ask: AgentAsk) => {
     if (host.state.kind !== 'ready') throw new Error(HOST_BLOCKED)
+    const flags = chatFlags(selection)
+    if (isPhoneAsk(ask)) return phoneAsk(ask, { chats, flags, store, ws: catalog.workspaces })
     if (ask.op !== 'workspace_create')
       return followUp(ask, chats, catalog.workspaces, async (w, force) =>
         leaveInPieces(w.id, async () => deleteWorkspace(w, force), markRemoving)
@@ -446,15 +448,13 @@ export function App() {
       ask.base,
       ask.parentChat,
       ask.prompt,
-      ask.boat === true
+      ask.boat === true,
+      ask.fromPhone !== true
     )
     const hasScript = await invoke<{ exists: boolean }>('setup_status', { projectId: w.projectId })
     if (hasScript.exists || w.boat) await runSetup(w)
-    const flags = chatFlags(selection)
-    const id = chats.create(w.id, w.path, {
-      effort: ask.effort ?? flags.effort,
-      model: ask.model ?? flags.model,
-    })
+    const agent = { effort: ask.effort ?? flags.effort, model: ask.model ?? flags.model }
+    const id = chats.create(w.id, w.path, agent)
     selectTab(w.id, id)
     void chats.send(id, ask.prompt)
     return { branch: w.branch, chatId: id, name: w.name, path: w.path }

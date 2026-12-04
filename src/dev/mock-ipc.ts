@@ -411,6 +411,52 @@ function createWorkspace(args: Args): Workspace {
   return ws
 }
 
+/** The window doing what the phone asks (the phone preview): `?mac-closed` refuses. */
+function phoneAsk(ask: Args): object {
+  if (flags.has('mac-closed'))
+    throw new Error("logit's window is closed: ask the user to open logit.")
+  const w = store.workspaces.find((x) => x.id === ask.workspaceId)
+  const chat = (workspaceId: string, title: string) => {
+    const id = `chat-${crypto.randomUUID()}`
+    store.chats.push({
+      createdAt: Date.now(),
+      effort: 'high',
+      id,
+      model: 'opus',
+      sessionId: null,
+      title,
+      workspaceId,
+    })
+    return id
+  }
+  switch (ask.op) {
+    case 'workspace_create': {
+      const made = createWorkspace({ ...ask, candidates: ['crimson'] })
+      made.name = str(ask.prompt).split(/\s+/).slice(0, 4).join(' ')
+      return {
+        branch: made.branch,
+        chatId: chat(made.id, made.name),
+        name: made.name,
+        path: made.path,
+      }
+    }
+    case 'workspace_remove':
+      return handle('workspace_remove', { force: ask.force, id: ask.workspaceId }) ?? {}
+    case 'workspace_rename':
+      handle('workspace_rename', { id: ask.workspaceId, name: ask.name })
+      return {}
+    case 'workspace_pause':
+      handle('workspace_pause', { id: ask.workspaceId, paused: ask.paused })
+      return {}
+    case 'chat_new':
+    case 'ask_for_pr':
+      if (!w) throw new Error('That workspace is gone.')
+      return { chatId: chat(w.id, ask.op === 'chat_new' ? 'New chat' : 'Open the PR') }
+    default:
+      throw new Error('not available on the phone')
+  }
+}
+
 const MODEL_NAMES = new Map(
   (INIT_ANSWER.models as { value: string; displayName: string }[]).map((m) => [
     m.value,
@@ -751,6 +797,8 @@ function handle(cmd: string, args: Args): unknown {
     }
     case 'workspace_create':
       return createWorkspace(args)
+    case 'phone_ask':
+      return phoneAsk(args.ask as Args)
     case 'workspace_remove': {
       if (flags.has('delete-fail'))
         throw new Error('fatal: cannot remove a locked working tree, lock reason: in use')

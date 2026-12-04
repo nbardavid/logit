@@ -122,7 +122,9 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
       // Its first prompt: Claude names it (title and branch) in the background, as the TUI does.
       prompt = '',
       // Its Claude runs on a Boat sandbox (the project must have Boat on).
-      boat = false
+      boat = false,
+      // The window goes to it (not for an agent's, nor the phone's).
+      show = parentChat === null
     ) => {
       const created = await invoke<Workspace>('workspace_create', {
         base,
@@ -132,7 +134,7 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
         projectId: projectId_,
       })
       await reload()
-      if (parentChat === null) select(projectId_, created.id)
+      if (show) select(projectId_, created.id)
       if (prompt.trim() !== '')
         invoke<Workspace | null>('workspace_autoname', { id: created.id, prompt })
           .then(async (named) => {

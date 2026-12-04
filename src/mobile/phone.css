@@ -59,31 +59,3 @@ body.phone input {
 html[data-keyboard] .pb-safe {
   padding-bottom: 8px;
 }
-
-/* A workspace slides in over the list, as a pushed screen does; back slides it out. */
-@keyframes phone-push {
-  from {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes phone-pop {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-.phone-push {
-  animation: phone-push 280ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.phone-pop {
-  animation: phone-pop 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .phone-push,
-  .phone-pop {
-    animation-duration: 1ms;
-  }
-}
