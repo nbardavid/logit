@@ -67,8 +67,11 @@ interface Hooks {
   onArtifact: (chat: ChatTab, artifact: Published, live: boolean) => void
   /** The chat wrote a report (logit's `report` tool): `live` as it happens, not in a replay. */
   onReport: (chat: ChatTab, live: boolean) => void
-  /** False while an old background host holds the chats: a second Claude would corrupt one. */
-  canStart: () => boolean
+  /**
+   * False while an old background host holds the chats: a second Claude would corrupt one. The
+   * phone also says no for a chat no Claude runs until the user writes to it (`id`).
+   */
+  canStart: (id: string) => boolean
   /** The Claude account a Claude of this workspace runs as, `chosen` its chat's pick. */
   accountOf: (workspaceId: string, chosen?: string) => Promise<string>
   /** The record's model for the one Claude Code says it runs (see `reportedModel`). */
@@ -405,7 +408,7 @@ export function useChats(hooks: Hooks) {
           })
         }
         // Read-only until then: the transcript shows, nothing runs.
-        if (!latest.current.hooks.canStart()) throw new Error(HOST_BLOCKED)
+        if (!latest.current.hooks.canStart(id)) throw new Error(HOST_BLOCKED)
         const channel = new Channel<string>()
         // A cleared chat's old Claude may still speak: only this one's lines count.
         channel.onmessage = (line) => {

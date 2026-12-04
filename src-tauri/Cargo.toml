@@ -23,6 +23,18 @@ base64 = "0.23"
 portable-pty = "0.9.0"
 glob = "0.3.4"
 tauri-plugin-updater = "2"
+p256 = { version = "0.14.0", features = ["ecdh", "pkcs8", "ecdsa"] }
+hkdf = "0.13.0"
+sha2 = "0.11.3"
+aes-gcm = "0.11.1"
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+getrandom = "0.4"
+tungstenite = { version = "0.30.0", default-features = false, features = [
+  "handshake",
+  "rustls-tls-native-roots",
+] }
+hmac = "0.13.0"
+ureq = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # WebKit's cursor fix for pages laid over the app (browser.rs); Tauri already builds it.

@@ -28,7 +28,7 @@ import {
   SECTIONS,
   type SettingValue,
 } from '../settings/schema'
-import { AccountsPane, ProjectAccounts } from './accounts-pane'
+import { ProjectAccounts } from './accounts-pane'
 import { playSettingsSound } from './attention'
 import { BOAT_UNSAVED, ProjectBoat } from './boat-pane'
 import { previewCleanup } from './cleanup-effect'
@@ -68,6 +68,7 @@ import {
   usePaneId,
 } from './settings-pane'
 import { ProjectAvatar } from './sidebar'
+import { SimplePane } from './simple-panes'
 import { DEFAULT_FONT, noteTerminalSetting } from './terminal-font'
 import { devBuild, type Update } from './update-button'
 import { deleteScene, noteWallpaperSetting, useWallpaperState } from './wallpaper'
@@ -1003,7 +1004,7 @@ export function SettingsView({
                   onAsk={onAsk}
                 />
               )}
-              {project === undefined && pane.id === 'accounts' && <AccountsPane />}
+              {project === undefined && <SimplePane id={pane.id} />}
               {project === undefined && pane.id === 'host' && (
                 <HostPane chats={chats} terminals={terminals} onRestart={onRestartHost} />
               )}
