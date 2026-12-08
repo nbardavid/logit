@@ -299,8 +299,11 @@ export function Sidebar(props: Props) {
   const parents = props.parents ?? {}
   // The workspace on screen never hides: the parents above it stay open.
   const above = new Set<string>()
-  for (let at = parents[workspaceId ?? '']; at !== undefined && !above.has(at); at = parents[at])
-    above.add(at)
+  let up = parents[workspaceId ?? '']
+  while (up !== undefined && !above.has(up)) {
+    above.add(up)
+    up = parents[up]
+  }
   const folded = (id: string) => kidsFolded.has(id) && !above.has(id)
   /** Each list's rows with what their tree needs: hidden under a folded parent, how many of
    * those below ask, and the toggle. */

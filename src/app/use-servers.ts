@@ -40,12 +40,17 @@ const POLL_MS = 1000
 
 // One poll for the whole window, shared by the dock and the sidebar.
 let runs: Record<string, ServerRun> = {}
+let lastSeen = ''
 const listeners = new Set<() => void>()
 let timer: ReturnType<typeof setInterval> | undefined
 
 async function refreshRuns() {
   const list = await invoke<ServerRun[]>('servers_list').catch(() => null)
   if (list === null) return
+  // Nothing new, nobody redraws: the poll runs every second.
+  const seen = JSON.stringify(list)
+  if (seen === lastSeen) return
+  lastSeen = seen
   runs = Object.fromEntries(list.map((r) => [r.workspaceId, r]))
   for (const l of listeners) l()
 }
@@ -67,6 +72,45 @@ function subscribe(listener: () => void) {
 }
 
 const noop = () => () => {}
+
+/**
+ * A start or stop shown at once: `names` take `status` (every declared app is listed, a run not
+ * there yet is made up), then the host's next answer replaces it.
+ */
+export function showRun(
+  ws: { id: string; projectId: string; path: string },
+  declared: string[],
+  names: string[],
+  status: AppStatus
+) {
+  const run = runs[ws.id]
+  const blank = (name: string): ServerApp => ({
+    detail: null,
+    name,
+    optional: false,
+    port: null,
+    status: 'stopped',
+    term: '',
+    url: null,
+  })
+  const apps = run?.apps ?? declared.map(blank)
+  runs = {
+    ...runs,
+    [ws.id]: {
+      cwd: ws.path,
+      prepareTerm: null,
+      preparing: false,
+      projectId: ws.projectId,
+      slot: 0,
+      workspaceId: ws.id,
+      ...run,
+      apps: apps.map((a) => (names.includes(a.name) ? { ...a, detail: null, status } : a)),
+    },
+  }
+  // The next poll always lands, even when the host says what it said before.
+  lastSeen = ''
+  for (const l of listeners) l()
+}
 
 /** Every workspace's run, by workspace id, polled from the host while `enabled`. */
 export function useServerRuns(enabled: boolean) {

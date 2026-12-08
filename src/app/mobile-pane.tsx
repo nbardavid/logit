@@ -160,6 +160,7 @@ export function MobilePane() {
     const bad = relayError(url)
     setError(bad)
     if (bad !== null) return
+    setStatus((s) => s && { ...s, relay: url.trim().replace(/\/$/, '') })
     invoke('mobile_set_relay', { url })
       .catch((error_: unknown) => setError(String(error_)))
       .finally(() => void reload())
@@ -213,9 +214,10 @@ export function MobilePane() {
                   </span>
                 </div>
                 <RemovePhone
-                  onRemove={() =>
+                  onRemove={() => {
+                    setStatus((s) => s && { ...s, devices: s.devices.filter((p) => p.id !== d.id) })
                     void invoke('mobile_remove', { id: d.id }).finally(() => void reload())
-                  }
+                  }}
                 />
               </div>
             ))}
@@ -245,9 +247,10 @@ export function MobilePane() {
               <Switch
                 checked={status.awake}
                 label="Stay awake while plugged in"
-                onChange={(on) =>
+                onChange={(on) => {
+                  setStatus((s) => s && { ...s, awake: on })
                   void invoke('mobile_set_awake', { on }).finally(() => void reload())
-                }
+                }}
               />
             </div>
           </div>

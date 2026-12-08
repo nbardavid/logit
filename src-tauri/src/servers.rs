@@ -252,7 +252,7 @@ pub struct ConfigFiles {
 }
 
 /// The servers a project declares, both places, for Settings and the dock.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn servers_config(project_id: String, cwd: String) -> Result<ConfigFiles, String> {
     let read = |p: PathBuf| match std::fs::read_to_string(&p) {
         Ok(t) => Ok(Some(t)),
@@ -270,7 +270,7 @@ pub fn servers_config(project_id: String, cwd: String) -> Result<ConfigFiles, St
 }
 
 /// Saves the project's setting, once it parses; "" removes it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_servers_config(project_id: String, text: String) -> Result<(), String> {
     let path = project_path(&project_id)?;
     if text.trim().is_empty() {

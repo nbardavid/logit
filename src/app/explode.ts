@@ -112,6 +112,7 @@ const explode = async (shot: ReturnType<typeof captureRow>) =>
     const ink = inkOf(shot.row, rect)
     for (const el of hideable(shot.row)) el.style.visibility = 'hidden'
     const row = pinned(clone, rect)
+    row.dataset.effect = ''
     document.body.append(row)
     const shake = row.animate(trembling(), {
       duration: SHAKE_MS,
@@ -173,6 +174,7 @@ const burst = (clone: HTMLElement, rect: DOMRect, ink: DOMRect[]) => {
         fill: 'forwards',
       })
     }
+  for (const piece of pieces) piece.dataset.effect = ''
   document.body.append(...pieces)
   setTimeout(() => {
     for (const piece of pieces) piece.remove()

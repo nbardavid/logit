@@ -57,13 +57,28 @@ export function SceneCanvas({
       clearTimeout(watchdog)
       watchdog = window.setTimeout(() => stop('The scene stopped responding.'), STUCK_MS)
     }
+    // Hidden or in the back, the scene rests: its frames cost the blur over it on every pane.
+    const shown = () => !document.hidden && document.hasFocus()
+    let running = shown()
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       if (e.data.kind === 'error') stop(e.data.message)
-      else if (!still) arm()
+      else if (!still && running) arm()
     }
+    const rest = () => {
+      const on = shown()
+      if (on === running) return
+      running = on
+      if (on) arm()
+      else clearTimeout(watchdog)
+      send({ kind: 'run', on })
+    }
+    document.addEventListener('visibilitychange', rest)
+    window.addEventListener('blur', rest)
+    window.addEventListener('focus', rest)
     worker.onerror = (e) => stop(e.message || 'The scene could not start.')
     const offscreen = canvas.transferControlToOffscreen()
     send({ canvas: offscreen, cell, code, kind: 'start', still }, [offscreen])
+    if (!running) send({ kind: 'run', on: false })
     const fit = () => {
       const size = canvas.getBoundingClientRect()
       send({
@@ -76,8 +91,11 @@ export function SceneCanvas({
     }
     const observer = new ResizeObserver(fit)
     observer.observe(canvas)
-    arm()
+    if (running) arm()
     return () => {
+      document.removeEventListener('visibilitychange', rest)
+      window.removeEventListener('blur', rest)
+      window.removeEventListener('focus', rest)
       clearTimeout(watchdog)
       observer.disconnect()
       worker.terminate()

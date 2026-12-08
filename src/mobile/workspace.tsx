@@ -36,7 +36,7 @@ import { reportTab } from '../app/report-view'
 import { colourWord, workspaceFacts } from '../app/sidebar'
 import { Dot } from '../app/status-dot'
 import { Transcript } from '../app/transcript'
-import { turnsEnded, useChats } from '../app/use-chats'
+import { turnsEnded, useChats, useLiveChat } from '../app/use-chats'
 import { useModels } from '../app/use-models'
 import { initialChat, type Permission, questionsOf, toolSummary } from '../chat/model'
 import { prHeadline, type PullRequest, toPullRequest } from '../git/pr'
@@ -148,6 +148,8 @@ export function WorkspaceScreen({
   }, [chatId, view])
 
   const chat = chats.chats.find((c) => c.record.id === chatId)
+  // The chat on screen redraws on every line; the rest of the page only on what it shows.
+  const liveState = useLiveChat(chats, chatId ?? '')
   const facts = workspaceFacts(ws, catalog.chats)
   const word = colourWord(ws.path)
   const title = ws.name === word ? (facts.task ?? ws.name) : ws.name
@@ -222,7 +224,7 @@ export function WorkspaceScreen({
             key={chatId}
             cwd={ws.path}
             place={title}
-            chat={chat}
+            chat={chat && liveState ? { ...chat, state: liveState } : chat}
             online={online}
             onSend={async (text) => {
               sent.current.add(chatId)

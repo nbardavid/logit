@@ -8,6 +8,8 @@ import { flicker, hash } from './wallpapers'
 export type ToWorker =
   | { kind: 'start'; canvas: OffscreenCanvas; code: string; cell: number; still: boolean }
   | { kind: 'size'; w: number; h: number; dpr: number; cell: number }
+  /** The window is hidden or in the back (`on` false), or in front again. */
+  | { kind: 'run'; on: boolean }
 
 export type FromWorker = { kind: 'frame' } | { kind: 'error'; message: string }
 
@@ -46,6 +48,7 @@ let w = 0
 let h = 0
 let slow = 0
 let timer = 0
+let still = false
 const born = performance.now()
 
 const fail = (message: string) => {
@@ -70,6 +73,11 @@ function draw() {
   else scope.postMessage({ kind: 'frame' })
 }
 
+function loop() {
+  timer = setTimeout(loop, 1000 / FPS) as unknown as number
+  draw()
+}
+
 scope.onmessage = (e) => {
   const m = e.data
   if (m.kind === 'start') {
@@ -83,12 +91,12 @@ scope.onmessage = (e) => {
       fail(error instanceof Error ? error.message : String(error))
       return
     }
-    if (m.still) return
-    const loop = () => {
-      timer = setTimeout(loop, 1000 / FPS) as unknown as number
-      draw()
-    }
-    loop()
+    still = m.still
+    if (!still) loop()
+  } else if (m.kind === 'run') {
+    // Nobody sees it move: no frame drawn, no blur recomposed over it.
+    clearTimeout(timer)
+    if (m.on && !still && scene) loop()
   } else if (canvas && ctx) {
     w = m.w
     h = m.h

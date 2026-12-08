@@ -35,8 +35,6 @@ import { previewCleanup } from './cleanup-effect'
 import { ContextMenu, type MenuState } from './context-menu'
 import { GROUND_SETTING } from './ground'
 import { GroundSwatch, ToneField } from './ground-picker'
-import { noteGroundSetting } from './ground-store'
-import { noteLoaderSetting } from './loader-choice'
 import { isImageIcon, readPicture, SquareCrop } from './project-image'
 import {
   currentProjects,
@@ -47,6 +45,7 @@ import {
   useProjects,
 } from './project-look'
 import { EDIT_BACKGROUND_PROMPT, NEW_BACKGROUND_PROMPT } from './prompts'
+import { noteSetting } from './setting-notes'
 import {
   BackgroundTiles,
   LoaderPicker,
@@ -69,9 +68,9 @@ import {
 } from './settings-pane'
 import { ProjectAvatar } from './sidebar'
 import { SimplePane } from './simple-panes'
-import { DEFAULT_FONT, noteTerminalSetting } from './terminal-font'
+import { DEFAULT_FONT } from './terminal-font'
 import { devBuild, type Update } from './update-button'
-import { deleteScene, noteWallpaperSetting, useWallpaperState } from './wallpaper'
+import { deleteScene, useWallpaperState } from './wallpaper'
 import {
   NO_WALLPAPER,
   pickedScene,
@@ -926,21 +925,23 @@ export function SettingsView({
     page.current?.scrollTo({ top: 0 })
   }, [paneId])
 
+  // Shown at once, then saved; a refusal puts the old value back.
+  const apply = (id: string, value: SettingValue | null) => {
+    noteSetting(id, value)
+    setStored((state) => {
+      const next = { ...state }
+      if (value === null) delete next[id]
+      else next[id] = value
+      return next
+    })
+  }
   const write = (id: string, value: SettingValue | null) => {
-    invoke('write_setting', { id, value })
-      .then(() => {
-        noteLoaderSetting(id, value)
-        noteWallpaperSetting(id, value)
-        noteTerminalSetting(id, value)
-        noteGroundSetting(id, value)
-        setStored((state) => {
-          const next = { ...state }
-          if (value === null) delete next[id]
-          else next[id] = value
-          return next
-        })
-      })
-      .catch((error_: unknown) => setError(`Couldn't save: ${String(error_)}`))
+    const before = stored?.[id] ?? null
+    apply(id, value)
+    invoke('write_setting', { id, value }).catch((error_: unknown) => {
+      apply(id, before)
+      setError(`Couldn't save: ${String(error_)}`)
+    })
   }
 
   const section = SECTIONS.find((s) => s.id === pane.id)

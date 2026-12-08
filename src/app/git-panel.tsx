@@ -52,6 +52,12 @@ export interface GitPanelProps {
   onOpenFile: (file: FileChange) => void
   /** Something changed on disk or on GitHub: read it all again. */
   onChanged: () => void
+  /** A file write shown at once, then read back from git (nothing changed on GitHub). */
+  onWrite: (
+    path: string,
+    local: (files: FileChange[]) => FileChange[],
+    job: Promise<unknown>
+  ) => Promise<void>
   /** What failed ("Couldn't push"), and why. */
   onError: (title: string, error: unknown) => void
   /** A chat of this workspace is working or waiting: its questions say so. */
@@ -568,28 +574,42 @@ export function GitPanel(props: GitPanelProps) {
   const strip = useRef<HTMLDivElement>(null)
   const askSeen = useRef(0)
 
-  const write = (failed: string, command: string, args: Record<string, unknown>) => {
+  // Shown at once; git's answer (or its refusal) is read back right after.
+  const write = (
+    failed: string,
+    command: string,
+    args: Record<string, unknown>,
+    local: (files: FileChange[]) => FileChange[]
+  ) => {
     if (path === undefined) return
-    invoke(command, { path, ...args }).then(props.onChanged, (error: unknown) =>
+    props.onWrite(path, local, invoke(command, { path, ...args })).catch((error: unknown) => {
       props.onError(failed, error)
-    )
+    })
   }
+  const touched = (files: string[] | 'all') => (f: FileChange) =>
+    files === 'all' || files.includes(f.path)
   const actions: FileActions = {
     discard: (file) =>
-      write(`Couldn't discard ${file.path.split('/').pop() ?? file.path}`, 'git_discard', {
-        file: file.path,
-        untracked: file.untracked,
-      }),
+      write(
+        `Couldn't discard ${file.path.split('/').pop() ?? file.path}`,
+        'git_discard',
+        { file: file.path, untracked: file.untracked },
+        (all) => all.filter((f) => f.path !== file.path)
+      ),
     stage: (files) =>
-      write("Couldn't stage", 'git_stage', {
-        all: files === 'all',
-        files: files === 'all' ? [] : files,
-      }),
+      write(
+        "Couldn't stage",
+        'git_stage',
+        { all: files === 'all', files: files === 'all' ? [] : files },
+        (all) => all.map((f) => (touched(files)(f) ? { ...f, staged: true, unstaged: false } : f))
+      ),
     unstage: (files) =>
-      write("Couldn't unstage", 'git_unstage', {
-        all: files === 'all',
-        files: files === 'all' ? [] : files,
-      }),
+      write(
+        "Couldn't unstage",
+        'git_unstage',
+        { all: files === 'all', files: files === 'all' ? [] : files },
+        (all) => all.map((f) => (touched(files)(f) ? { ...f, staged: false, unstaged: true } : f))
+      ),
   }
 
   return (

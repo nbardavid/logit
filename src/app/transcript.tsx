@@ -8,7 +8,7 @@ import {
   PencilIcon,
   XIcon,
 } from 'lucide-react'
-import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -19,9 +19,9 @@ import { cn } from '@/lib/utils'
 import type { PrRef } from '../git/pr-link'
 
 import { PrCards } from '../cards/pr-card'
+import { keepExchanges } from '../chat/keep-exchanges'
 import {
-  agentRun,
-  type AgentRun,
+  agentRunIn,
   type Block,
   type ChangedFile,
   changedFiles,
@@ -42,11 +42,12 @@ import {
   type Turn,
   type TurnEnd,
 } from '../chat/model'
-import { cardSpot, chatPrCards } from '../chat/pr-cards'
+import { cardSpot } from '../chat/pr-cards'
 import { isShown } from '../chat/shown'
 import { AgentCard } from './agents'
 import { BrailleSpinner } from './braille-spinner'
 import { EnterScope, In, useEnter } from './enter'
+import { useExchangeCards } from './exchange-cards'
 import { CHIP, FileChip } from './file-chip'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
@@ -698,19 +699,25 @@ function TurnFooter({
   )
 }
 
-function ExchangeView({
-  agentOf,
+/** Where the sub-agents of a chat stand: what `agentRunIn` reads besides the call. */
+type Crew = Pick<ChatState, 'agents' | 'tasks'>
+const NO_CARDS = new Map<string, PrRef[]>()
+
+/** Memoized: while Claude writes, every exchange but the live one keeps its frame. */
+const ExchangeView = memo(function ExchangeView({
   cards,
+  crew,
   cwd,
   exchange,
   onOpenAgent,
   onOpenFile,
 }: {
   exchange: Exchange
-  /** The chat's PR cards, by where they go (`chatPrCards`). */
+  /** This exchange's PR cards, by where they go (`chatPrCards`). */
   cards: Map<string, PrRef[]>
   cwd: string
-  agentOf: (id: string) => AgentRun | null
+  /** The chat's sub-agents, given only to an exchange that started one. */
+  crew: Crew | null
   onOpenAgent?: (id: string) => void
   onOpenFile?: (path: string | null) => void
 }) {
@@ -722,7 +729,10 @@ function ExchangeView({
   const worked = items.some((i) => i.kind === 'group' || i.block.kind === 'text')
   const footer = !live && end !== null && (items.length > 0 || end.stopped)
   const item = (it: Item) => {
-    const run = it.kind === 'block' && isAgentCall(it.block) ? agentOf(it.block.id) : null
+    const run =
+      it.kind === 'block' && isAgentCall(it.block) && crew
+        ? agentRunIn(blocks, crew, it.block.id)
+        : null
     if (run && onOpenAgent)
       return (
         <In key={it.key} enter={ENTER}>
@@ -789,7 +799,7 @@ function ExchangeView({
       )}
     </>
   )
-}
+})
 
 /** How long the turn has run, ticking each second; null when it is not known. */
 function useElapsed(since: number | null): string | null {
@@ -966,7 +976,13 @@ export const Transcript = memo(function Transcript({
   const streamingText = last?.role === 'assistant' && last.blocks.at(-1)?.kind === 'text'
   const name = place ?? cwd.split('/').pop() ?? cwd
   const empty = state.turns.length === 0 && !blocked
-  const all = exchanges(state.turns, working, new Set(state.pending.map((p) => p.toolUseId)))
+  // Unchanged exchanges keep their object, so only the live one draws again.
+  const kept = useRef<Exchange[]>([])
+  const all = keepExchanges(
+    kept.current,
+    exchanges(state.turns, working, new Set(state.pending.map((p) => p.toolUseId)))
+  )
+  kept.current = all
   const { first, sentinel } = useWindow(scroller, all.length, left?.first)
 
   // Back where it was left; what Claude wrote while the reader was up turns ↓ into "N new".
@@ -981,7 +997,11 @@ export const Transcript = memo(function Transcript({
     scroller,
     turns: state.turns,
   })
-  const cards = chatPrCards(all)
+  const cards = useExchangeCards(all)
+  const crew = useMemo<Crew>(
+    () => ({ agents: state.agents, tasks: state.tasks }),
+    [state.agents, state.tasks]
+  )
 
   const toLatest = () => {
     const el = scroller.current
@@ -1058,9 +1078,9 @@ export const Transcript = memo(function Transcript({
               >
                 <ExchangeView
                   exchange={exchange}
-                  cards={cards}
+                  cards={cards.get(exchange.key) ?? NO_CARDS}
                   cwd={cwd}
-                  agentOf={(id) => agentRun(state, id)}
+                  crew={exchange.blocks.some(isAgentCall) ? crew : null}
                   onOpenAgent={onOpenAgent}
                   onOpenFile={onOpenFile}
                 />

@@ -84,10 +84,14 @@ export function rowMenuItems(
   // Park: put aside (a session kept for later) under its project's Parked group, with the
   // workspaces it started; unparked, they come back with it.
   const park = async () => {
-    for (const x of withDescendants(o.catalog, w)) {
-      if ((x.paused === true) === !paused) continue
-      await o.store.pauseWorkspace(x.id, !paused).catch(o.fail(`Couldn't update ${x.name}`))
-    }
+    // All at once: each shows parked as it goes, then the store keeps it.
+    await Promise.all(
+      withDescendants(o.catalog, w)
+        .filter((x) => (x.paused === true) !== !paused)
+        .map(async (x) =>
+          o.store.pauseWorkspace(x.id, !paused).catch(o.fail(`Couldn't update ${x.name}`))
+        )
+    )
   }
   items.push({ icon: GitBranchIcon, label: 'Copy branch name', run: () => copy(w.branch) })
   const here = w.id === o.current

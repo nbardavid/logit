@@ -22,7 +22,13 @@ export default defineConfig(({ command, mode }) => {
   const mobile = mode === 'mobile'
   return {
     clearScreen: false,
-    plugins: [tailwindcss(), react(), ...(mobile ? [mobileIndex] : [])],
+    plugins: [
+      tailwindcss(),
+      // The React Compiler memoizes components and hooks: what did not change is not drawn
+      // again (a streaming chat no longer redraws the sidebar).
+      react({ babel: { plugins: ['babel-plugin-react-compiler'] } }),
+      ...(mobile ? [mobileIndex] : []),
+    ],
     // Only the phone's manifest and icons are public files, and only the phone build ships
     // them (the dev server serves them too, for `mobile.html?preview`).
     publicDir: mobile || command === 'serve' ? 'public/mobile' : false,

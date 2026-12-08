@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import {
   arrange,
+  type Artifact,
   type BoatTarget,
   type Catalog,
   type ChatRecord,
@@ -10,6 +11,7 @@ import {
   type Workspace,
 } from '../model/catalog'
 import { noteProjects } from './project-look'
+import { reveal } from './reveal'
 import { stopServers } from './use-servers'
 
 export type CatalogStatus =
@@ -40,6 +42,29 @@ function readSelection(): Selection {
 
 const NONE: ReadonlySet<string> = new Set()
 
+// The window's latest copy, for code outside React (a chat's account) that would otherwise read
+// the whole catalog from disk again.
+let latest: Catalog = EMPTY
+export const currentCatalog = () => latest
+
+const withWorkspace =
+  (id: string, f: (w: Workspace) => Workspace) =>
+  (c: Catalog): Catalog => ({
+    ...c,
+    workspaces: c.workspaces.map((w) => (w.id === id ? f(w) : w)),
+  })
+const withProject =
+  (id: string, f: (p: Project) => Project) =>
+  (c: Catalog): Catalog => ({
+    ...c,
+    projects: c.projects.map((p) => (p.id === id ? f(p) : p)),
+  })
+const withArtifact = (workspaceId: string, url: string, f: (a: Artifact) => Artifact) =>
+  withWorkspace(workspaceId, (w) => ({
+    ...w,
+    artifacts: w.artifacts?.map((a) => (a.url === url ? f(a) : a)),
+  }))
+
 /**
  * Projects, worktrees and saved chats, as the store keeps them on disk; and what is selected.
  * A `leaving` workspace, being deleted in the background, is never the selection.
@@ -51,16 +76,47 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
 
   // Avatars, folders and Settings › Projects follow the projects as they are, order included.
   useEffect(() => noteProjects(catalog.projects), [catalog.projects])
+  useEffect(() => {
+    latest = catalog
+  }, [catalog])
 
   const reload = useCallback(async () => {
     const next = await invoke<Catalog>('catalog')
+    latest = next
     setCatalog(next)
     return next
   }, [])
 
+  /**
+   * A change shown at once, then kept: `settle` puts in what the store answered; a refusal
+   * reads the catalog back (undoing the change on screen) and is thrown to the caller.
+   */
+  const optimistic = useCallback(
+    async <T>(
+      local: (c: Catalog) => Catalog,
+      run: () => Promise<T>,
+      settle?: (out: T) => (c: Catalog) => Catalog
+    ) => {
+      setCatalog(local)
+      try {
+        const out = await run()
+        if (settle) setCatalog(settle(out))
+        return out
+      } catch (error) {
+        void reload().catch(() => {})
+        throw error
+      }
+    },
+    [reload]
+  )
+
   useEffect(() => {
     reload().then(
-      () => setStatus({ kind: 'ready' }),
+      () => {
+        setStatus({ kind: 'ready' })
+        // The window, hidden until now, shows once the app is drawn.
+        reveal()
+      },
       (error: unknown) => setStatus({ kind: 'error', message: String(error) })
     )
   }, [reload])
@@ -103,13 +159,21 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
 
   const removeProject = useCallback(
     async (id: string) => {
-      // Its workspaces' dev servers stop with it: only what logit started there.
-      const owned = catalog.workspaces.filter((w) => w.projectId === id)
-      await Promise.all(owned.map(async (w) => stopServers(w.id).catch(() => {})))
-      await invoke('project_remove', { id })
+      // Its workspaces' dev servers stop with it (only what logit started there), in the
+      // background: the project leaves the sidebar at once.
+      for (const w of catalog.workspaces)
+        if (w.projectId === id) void stopServers(w.id).catch(() => {})
+      await optimistic(
+        (c) => ({
+          ...c,
+          projects: c.projects.filter((p) => p.id !== id),
+          workspaces: c.workspaces.filter((w) => w.projectId !== id),
+        }),
+        async () => invoke('project_remove', { id })
+      )
       await reload()
     },
-    [catalog.workspaces, reload]
+    [catalog.workspaces, optimistic, reload]
   )
 
   const createWorkspace = useCallback(
@@ -148,7 +212,9 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
 
   const removeWorkspace = useCallback(
     async (id: string, force: boolean) => {
-      await stopServers(id).catch(() => {})
+      // Its dev servers stop beside the removal, never before it: one slow to exit held the
+      // delete for up to ten seconds.
+      void stopServers(id).catch(() => {})
       await invoke('workspace_remove', { force, id })
       await reload()
     },
@@ -158,48 +224,70 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
   /** Settings › Projects: its name (empty gives the folder's back), tone and icon. */
   const updateProject = useCallback(
     async (id: string, look: { name: string; color: string; icon: string }) => {
-      await invoke('project_update', { id, ...look })
-      await reload()
+      const shown = (v: string) => (v.trim() === '' ? undefined : v.trim())
+      await optimistic(
+        withProject(id, (p) => ({
+          ...p,
+          color: shown(look.color),
+          icon: shown(look.icon),
+          name: shown(look.name) ?? p.name,
+        })),
+        async () => invoke<Project>('project_update', { id, ...look }),
+        (p) => withProject(id, () => p)
+      )
     },
-    [reload]
+    [optimistic]
   )
 
   /** The Claude accounts its new chats run as; empty is the default one. */
   const setProjectAccounts = useCallback(
     async (id: string, accounts: string[]) => {
-      await invoke('project_set_accounts', { accounts, id })
-      await reload()
+      await optimistic(
+        withProject(id, (p) => ({ ...p, accounts })),
+        async () => invoke<Project>('project_set_accounts', { accounts, id }),
+        (p) => withProject(id, () => p)
+      )
     },
-    [reload]
+    [optimistic]
   )
 
   /** Whether its workspaces may run on Boat, and the wallet that pays; null is off. */
   const setProjectBoat = useCallback(
     async (id: string, boat: BoatTarget | null) => {
-      await invoke('project_set_boat', { boat, id })
-      await reload()
+      await optimistic(
+        withProject(id, (p) => ({ ...p, boat })),
+        async () => invoke<Project>('project_set_boat', { boat, id }),
+        (p) => withProject(id, () => p)
+      )
     },
-    [reload]
+    [optimistic]
   )
 
   /** Its display name; the branch and folder keep their colour. Empty gives the colour back. */
   const renameWorkspace = useCallback(
     async (id: string, name: string) => {
-      await invoke('workspace_rename', { id, name })
-      await reload()
+      // Empty gives the colour back, which the store knows: the old name shows until it answers.
+      await optimistic(
+        withWorkspace(id, (w) => (name.trim() === '' ? w : { ...w, name: name.trim() })),
+        async () => invoke<Workspace>('workspace_rename', { id, name }),
+        (w) => withWorkspace(id, () => w)
+      )
     },
-    [reload]
+    [optimistic]
   )
 
   /** Put aside (muted in the sidebar) or taken back up. */
   const pauseWorkspace = useCallback(
     async (id: string, paused: boolean) => {
-      // Put aside: its dev servers stop; they start again when asked.
-      if (paused) await stopServers(id).catch(() => {})
-      await invoke('workspace_pause', { id, paused })
-      await reload()
+      // Put aside: its dev servers stop beside it; they start again when asked.
+      if (paused) void stopServers(id).catch(() => {})
+      await optimistic(
+        withWorkspace(id, (w) => ({ ...w, paused })),
+        async () => invoke<Workspace>('workspace_pause', { id, paused }),
+        (w) => withWorkspace(id, () => w)
+      )
     },
-    [reload]
+    [optimistic]
   )
 
   /** A paused workspace taken back up; any other is left as it is. */
@@ -223,17 +311,22 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
   )
   const closeArtifact = useCallback(
     async (workspaceId: string, url: string) => {
-      await invoke('artifact_close', { url, workspaceId })
-      await reload()
+      await optimistic(
+        withArtifact(workspaceId, url, (a) => ({ ...a, closed: true })),
+        async () => invoke('artifact_close', { url, workspaceId })
+      )
     },
-    [reload]
+    [optimistic]
   )
   const seeArtifact = useCallback(
     async (workspaceId: string, url: string) => {
-      await invoke('artifact_seen', { url, workspaceId })
-      await reload()
+      const at = Date.now()
+      await optimistic(
+        withArtifact(workspaceId, url, (a) => ({ ...a, seenAt: at })),
+        async () => invoke('artifact_seen', { url, workspaceId })
+      )
     },
-    [reload]
+    [optimistic]
   )
 
   /** Projects or one project's workspaces, dropped in a new order: shown at once, then kept. */
