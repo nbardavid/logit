@@ -9,7 +9,7 @@ import { type Account, DEFAULT_ACCOUNT, fullness, quotaOf } from '../model/accou
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
 import { Switch } from './settings-controls'
-import { reloadAccounts, useAccountQuotas, useAccounts } from './use-accounts'
+import { dropAccount, reloadAccounts, useAccountQuotas, useAccounts } from './use-accounts'
 
 const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
 const cardClass = 'bg-background divide-y overflow-hidden rounded-lg border'
@@ -64,6 +64,7 @@ function RemoveAccount({ account }: { account: Account }) {
       onMouseLeave={() => setArmed(false)}
       onClick={() => {
         if (!armed) return setArmed(true)
+        dropAccount(account.id)
         void invoke('account_remove', { id: account.id }).finally(() => void reloadAccounts())
       }}
     >

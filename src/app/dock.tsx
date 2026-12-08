@@ -14,6 +14,7 @@ import {
   isRunning,
   lastApps,
   rememberApps,
+  showRun,
   startServers,
   stopServers,
   useServerRuns,
@@ -84,6 +85,7 @@ export function Dock({ fail, hostReady, onBlocked, terminals, ws, ...props }: Pr
     const names = declaredApps(servers.text).map((d) => d.name)
     const last = lastApps(ws.id)?.filter((n) => names.includes(n))
     const apps = only ?? (last !== undefined && last.length > 0 ? last : names)
+    showRun(ws, names, apps, 'queued')
     void startServers(ws, apps)
       .then((r) => {
         setSelected(
@@ -91,12 +93,18 @@ export function Dock({ fail, hostReady, onBlocked, terminals, ws, ...props }: Pr
         )
         return serverRuns.refresh()
       })
-      .catch(fail("Couldn't start the servers"))
+      .catch((error: unknown) => {
+        void serverRuns.refresh()
+        fail("Couldn't start the servers")(error)
+      })
   }
   const stopApps = (apps?: string[]) => {
+    const names = declaredApps(servers.text).map((d) => d.name)
+    const running = (serverRun?.apps ?? []).map((a) => a.name)
+    showRun(ws, names, apps ?? running, 'stopped')
     void stopServers(ws.id, apps)
-      .then(() => serverRuns.refresh())
       .catch(fail("Couldn't stop the servers"))
+      .finally(() => void serverRuns.refresh())
   }
 
   const setupAction = async (what: 'edit' | 'run' | 'chat') => {

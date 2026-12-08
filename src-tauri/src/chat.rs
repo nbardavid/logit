@@ -145,9 +145,36 @@ pub fn claude_models() -> Result<String, String> {
 }
 
 /// The transcript Claude Code keeps for `session_id`, one JSON object per line, so a chat
-/// reopened after a restart shows what was said. Claude names the folder after the cwd.
+/// reopened after a restart shows what was said: the lines joined by `\n`, as raw bytes (a
+/// long chat is tens of megabytes; JSON would escape every quote of every line).
 #[tauri::command(async)]
 pub fn chat_history(
+    session_id: String,
+    workspace_id: Option<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let lines = history_lines(session_id, workspace_id)?;
+    Ok(tauri::ipc::Response::new(lines.join("\n").into_bytes()))
+}
+
+/// The most recent chats' transcripts slimmed and kept ahead, once the window is up: even their
+/// first opening reads the kept lines.
+pub fn warm_histories() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        let mut chats = crate::store::saved_catalog().chats;
+        chats.sort_by_key(|c| std::cmp::Reverse(c.active_at));
+        for c in chats.into_iter().take(WARM_CHATS) {
+            if let Some(session) = c.session_id.filter(|s| !s.is_empty()) {
+                let _ = history_lines(session, None);
+            }
+        }
+    });
+}
+
+const WARM_CHATS: usize = 30;
+
+/// `chat_history`'s lines. Claude names the transcript's folder after the cwd.
+pub fn history_lines(
     session_id: String,
     workspace_id: Option<String>,
 ) -> Result<Vec<String>, String> {
@@ -163,10 +190,150 @@ pub fn chat_history(
             return Ok(raw.lines().filter(|l| shown(l)).map(slim).collect());
         }
     };
-    let raw = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    let mut lines: Vec<String> = raw.lines().filter(|l| shown(l)).map(slim).collect();
+    let mut lines = slimmed(&file)?;
     lines.extend(agent_lines(&file.with_extension("").join("subagents")));
     Ok(lines)
+}
+
+/// What a transcript's slimmed lines were, kept beside them: how far into the source they go,
+/// how long the kept file is, and the source's first bytes (another file under that name
+/// starts over).
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct Kept {
+    offset: u64,
+    slim_len: u64,
+    head: String,
+}
+
+const KEPT_DAYS: u64 = 30;
+
+/// A transcript's shown lines, slimmed (`shown`, `slim`). Claude Code only appends to it, so
+/// they are kept in the data folder (`history/`) and a reopen slims only what was added since:
+/// a 200 MB chat read in tens of milliseconds instead of half a second each time.
+fn slimmed(file: &std::path::Path) -> Result<Vec<String>, String> {
+    // One at a time: the warm-up and an opening chat may read the same transcript.
+    static KEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = KEEPING.lock().unwrap_or_else(|e| e.into_inner());
+    slimmed_with(file, kept_paths(file))
+}
+
+fn slimmed_with(
+    file: &std::path::Path,
+    paths: Option<(std::path::PathBuf, std::path::PathBuf)>,
+) -> Result<Vec<String>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let fresh_of = |bytes: &[u8]| -> Vec<String> {
+        String::from_utf8_lossy(bytes)
+            .lines()
+            .filter(|l| shown(l))
+            .map(slim)
+            .collect()
+    };
+    let mut src = std::fs::File::open(file).map_err(|e| e.to_string())?;
+    let len = src.metadata().map_err(|e| e.to_string())?.len();
+    let mut head = vec![0u8; len.min(128) as usize];
+    src.read_exact(&mut head).map_err(|e| e.to_string())?;
+    let head = String::from_utf8_lossy(&head).into_owned();
+    let Some((meta_path, slim_path)) = paths else {
+        let mut raw = Vec::new();
+        src.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        src.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+        return Ok(fresh_of(&raw));
+    };
+    let mut kept = std::fs::read_to_string(&meta_path)
+        .ok()
+        .and_then(|m| serde_json::from_str::<Kept>(&m).ok())
+        .filter(|k| k.head == head && k.offset <= len)
+        .unwrap_or_default();
+    let mut lines: Vec<String> = Vec::new();
+    if kept.offset > 0 {
+        match std::fs::read(&slim_path) {
+            Ok(bytes) if bytes.len() as u64 >= kept.slim_len => lines.extend(
+                String::from_utf8_lossy(&bytes[..kept.slim_len as usize])
+                    .lines()
+                    .map(String::from),
+            ),
+            _ => kept = Kept::default(),
+        }
+    }
+    let mut rest = Vec::new();
+    src.seek(SeekFrom::Start(kept.offset))
+        .map_err(|e| e.to_string())?;
+    src.read_to_end(&mut rest).map_err(|e| e.to_string())?;
+    // Only whole lines are kept; one still being written shows, and is read again next time.
+    let whole = rest.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let fresh = fresh_of(&rest[..whole]);
+    if whole > 0 {
+        let start = kept.offset == 0;
+        if keep(&slim_path, &fresh, if start { 0 } else { kept.slim_len }).is_ok() {
+            let added: u64 = fresh.iter().map(|l| l.len() as u64 + 1).sum();
+            let next = Kept {
+                offset: kept.offset + whole as u64,
+                slim_len: if start { 0 } else { kept.slim_len } + added,
+                head,
+            };
+            if let Ok(json) = serde_json::to_string(&next) {
+                let _ = crate::store::write_atomic(&meta_path, &json);
+            }
+        }
+    }
+    lines.extend(fresh);
+    lines.extend(fresh_of(&rest[whole..]));
+    Ok(lines)
+}
+
+/// Appends `lines` to the kept file, cut first to `at` bytes (what its meta vouches for).
+fn keep(path: &std::path::Path, lines: &[String], at: u64) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom};
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)?;
+    f.set_len(at)?;
+    f.seek(SeekFrom::End(0))?;
+    let mut out = std::io::BufWriter::new(f);
+    for l in lines {
+        out.write_all(l.as_bytes())?;
+        out.write_all(b"\n")?;
+    }
+    out.flush()
+}
+
+/// Where a transcript's slimmed lines are kept, named after its path; None without a data
+/// folder. Kept files not touched for a month are dropped, once per launch.
+fn kept_paths(file: &std::path::Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    use std::hash::{Hash, Hasher};
+    // Tests never write to the real data folder.
+    if cfg!(test) && std::env::var_os("LOGIT_HOME").is_none() {
+        return None;
+    }
+    let dir = crate::store::data_dir().join("history");
+    std::fs::create_dir_all(&dir).ok()?;
+    static PRUNED: std::sync::Once = std::sync::Once::new();
+    PRUNED.call_once(|| prune(&dir));
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    file.hash(&mut h);
+    let name = format!("{:016x}", h.finish());
+    Some((
+        dir.join(format!("{name}.json")),
+        dir.join(format!("{name}.jsonl")),
+    ))
+}
+
+fn prune(dir: &std::path::Path) {
+    let month = std::time::Duration::from_secs(KEPT_DAYS * 24 * 3600);
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > month);
+        if old {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 /// Whether the window reads this transcript line: Claude Code also keeps its own records there
@@ -283,13 +450,16 @@ fn agent_lines(dir: &std::path::Path) -> Vec<String> {
         let Some(call) = meta["toolUseId"].as_str() else {
             continue;
         };
-        let Ok(raw) = std::fs::read_to_string(dir.join(format!("{agent}.jsonl"))) else {
+        let Ok(kept) = slimmed(&dir.join(format!("{agent}.jsonl"))) else {
             continue;
         };
-        for line in raw.lines().filter(|l| shown(l)) {
-            if let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str(&slim(line)) {
-                m.insert("logitAgent".into(), call.into());
-                lines.push(serde_json::Value::Object(m).to_string());
+        // Tagged in place: each line is one JSON object, read again only by the window.
+        let tag = serde_json::to_string(call).unwrap_or_default();
+        for line in kept {
+            match line.strip_prefix('{').map(str::trim_start) {
+                Some("}") => lines.push(format!("{{\"logitAgent\":{tag}}}")),
+                Some(rest) => lines.push(format!("{{\"logitAgent\":{tag},{rest}")),
+                None => {}
             }
         }
     }
@@ -366,6 +536,39 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(lines, [r#"{"logitAgent":"toolu_1","type":"user"}"#]);
         assert!(agent_lines(std::path::Path::new("/nope")).is_empty());
+    }
+
+    #[test]
+    fn kept_transcripts_read_what_was_added_and_start_over_on_another_file() {
+        let dir = std::env::temp_dir().join(format!("logit-kept-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("s.jsonl");
+        let paths = || Some((dir.join("k.json"), dir.join("k.jsonl")));
+        let fresh = |f: &std::path::Path| slimmed_with(f, None).unwrap();
+        let big = "x".repeat(RESULT_CHARS + 10);
+        let tool = format!(
+            r#"{{"type":"user","toolUseResult":"raw","message":{{"content":[{{"type":"tool_result","content":"{big}"}}]}}}}"#
+        );
+        std::fs::write(
+            &src,
+            format!("{{\"type\":\"user\"}}\n{{\"type\":\"queue\"}}\n{tool}\n"),
+        )
+        .unwrap();
+        assert_eq!(slimmed_with(&src, paths()).unwrap(), fresh(&src));
+        // Claude appends, one line still half written.
+        let mut more = std::fs::read_to_string(&src).unwrap();
+        more.push_str("{\"type\":\"assistant\"}\n{\"type\":\"system\"");
+        std::fs::write(&src, &more).unwrap();
+        let read = slimmed_with(&src, paths()).unwrap();
+        assert_eq!(read, fresh(&src));
+        assert_eq!(read.len(), 3, "{read:?}");
+        more.push_str(",\"x\":1}\n");
+        std::fs::write(&src, &more).unwrap();
+        assert_eq!(slimmed_with(&src, paths()).unwrap(), fresh(&src));
+        // Another file under the same name starts over.
+        std::fs::write(&src, "{\"type\":\"system\",\"other\":true}\n").unwrap();
+        assert_eq!(slimmed_with(&src, paths()).unwrap(), fresh(&src));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

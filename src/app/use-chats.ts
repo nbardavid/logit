@@ -127,6 +127,13 @@ function isSleep(line: string): boolean {
   }
 }
 
+/** A chat's transcript lines: `chat_history` sends them as raw bytes, joined by newlines. */
+async function readHistory(sessionId: string, workspaceId: string): Promise<string[]> {
+  const raw = await invoke<ArrayBuffer>('chat_history', { sessionId, workspaceId })
+  const text = new TextDecoder().decode(raw)
+  return text === '' ? [] : text.split('\n')
+}
+
 /** A sub-agent's line, which `chat_history` appends after the session's own (`logitAgent`). */
 function isAgentLine(line: string): boolean {
   try {
@@ -439,9 +446,7 @@ export function useChats(hooks: Hooks) {
       const start = async () => {
         await stopping.current.get(id)
         const history =
-          sessionId === null
-            ? []
-            : await invoke<string[]>('chat_history', { sessionId, workspaceId }).catch(() => [])
+          sessionId === null ? [] : await readHistory(sessionId, workspaceId).catch(() => [])
         // The host replays everything since Claude started: the transcript gives what came before.
         const lines = host ? historyBefore(history, host.historyLen) : history
         // The transcript says which model the session was on last: it resumes on that one.

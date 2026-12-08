@@ -716,7 +716,8 @@ function handle(cmd: string, args: Args): unknown {
     case 'claude_models':
       return JSON.stringify(INIT_ANSWER)
     case 'chat_history':
-      return history(str(args.sessionId))
+      // Raw bytes, as the app sends them.
+      return new TextEncoder().encode(history(str(args.sessionId)).join('\n')).buffer
     case 'chat_open': {
       const channel = args.onLine as Channel
       chats.set(str(args.id), channel)

@@ -159,13 +159,21 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
 
   const removeProject = useCallback(
     async (id: string) => {
-      // Its workspaces' dev servers stop with it: only what logit started there.
-      const owned = catalog.workspaces.filter((w) => w.projectId === id)
-      await Promise.all(owned.map(async (w) => stopServers(w.id).catch(() => {})))
-      await invoke('project_remove', { id })
+      // Its workspaces' dev servers stop with it (only what logit started there), in the
+      // background: the project leaves the sidebar at once.
+      for (const w of catalog.workspaces)
+        if (w.projectId === id) void stopServers(w.id).catch(() => {})
+      await optimistic(
+        (c) => ({
+          ...c,
+          projects: c.projects.filter((p) => p.id !== id),
+          workspaces: c.workspaces.filter((w) => w.projectId !== id),
+        }),
+        async () => invoke('project_remove', { id })
+      )
       await reload()
     },
-    [catalog.workspaces, reload]
+    [catalog.workspaces, optimistic, reload]
   )
 
   const createWorkspace = useCallback(

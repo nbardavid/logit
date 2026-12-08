@@ -159,6 +159,7 @@ pub fn run() {
                     let _ = window.show();
                 }
             });
+            chat::warm_histories();
             Ok(())
         })
         .plugin(tauri_plugin_notification::init())

@@ -73,6 +73,45 @@ function subscribe(listener: () => void) {
 
 const noop = () => () => {}
 
+/**
+ * A start or stop shown at once: `names` take `status` (every declared app is listed, a run not
+ * there yet is made up), then the host's next answer replaces it.
+ */
+export function showRun(
+  ws: { id: string; projectId: string; path: string },
+  declared: string[],
+  names: string[],
+  status: AppStatus
+) {
+  const run = runs[ws.id]
+  const blank = (name: string): ServerApp => ({
+    detail: null,
+    name,
+    optional: false,
+    port: null,
+    status: 'stopped',
+    term: '',
+    url: null,
+  })
+  const apps = run?.apps ?? declared.map(blank)
+  runs = {
+    ...runs,
+    [ws.id]: {
+      cwd: ws.path,
+      prepareTerm: null,
+      preparing: false,
+      projectId: ws.projectId,
+      slot: 0,
+      workspaceId: ws.id,
+      ...run,
+      apps: apps.map((a) => (names.includes(a.name) ? { ...a, detail: null, status } : a)),
+    },
+  }
+  // The next poll always lands, even when the host says what it said before.
+  lastSeen = ''
+  for (const l of listeners) l()
+}
+
 /** Every workspace's run, by workspace id, polled from the host while `enabled`. */
 export function useServerRuns(enabled: boolean) {
   const current = useSyncExternalStore(enabled ? subscribe : noop, () => runs)

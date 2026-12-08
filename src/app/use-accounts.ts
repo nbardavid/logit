@@ -37,6 +37,12 @@ export async function reloadAccounts() {
 }
 let reading: Promise<void> | null = null
 
+/** An account removed: gone from the list at once, before `claude auth` says so. */
+export function dropAccount(id: string) {
+  accounts = accounts.filter((a) => a.id !== id)
+  notify()
+}
+
 export const currentAccounts = () => accounts
 export const currentQuotas = () => quotas
 

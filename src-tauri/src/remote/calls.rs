@@ -197,7 +197,7 @@ pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String>
         "catalog" => to_value(store::saved_catalog()),
         "report_get" => to_value(crate::report::report_get(arg(args, "workspace")?)),
         "report_list" => to_value(crate::report::report_list()),
-        "chat_history" => to_value(crate::chat::chat_history(
+        "chat_history" => to_value(crate::chat::history_lines(
             arg(args, "sessionId")?,
             args["workspaceId"].as_str().map(str::to_string),
         )?),
