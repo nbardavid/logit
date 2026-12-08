@@ -5,6 +5,7 @@ import type { Catalog } from '../model/catalog'
 import type { QuotaCache } from '../model/quota'
 
 import { type Account, chatAccount } from '../model/accounts'
+import { currentCatalog } from './use-catalog'
 
 // Shared between the window and Settings: the Claude accounts and what their quotas read.
 
@@ -21,12 +22,20 @@ const subscribe = (listener: () => void) => {
 
 /** The accounts, the default one first, read again from disk. */
 export async function reloadAccounts() {
-  const list = await invoke<Account[]>('accounts_list').catch(() => null)
-  if (list) {
-    accounts = list
-    notify()
-  }
+  // One read at a time: each spawns `claude auth status`, and the quotas and a chat's account
+  // ask for it together at launch.
+  reading ??= invoke<Account[]>('accounts_list')
+    .catch(() => null)
+    .then((list) => {
+      reading = null
+      if (list) {
+        accounts = list
+        notify()
+      }
+    })
+  return reading
 }
+let reading: Promise<void> | null = null
 
 export const currentAccounts = () => accounts
 export const currentQuotas = () => quotas
@@ -51,7 +60,10 @@ export function useAccountQuotas(): QuotaCache {
  */
 export async function accountFor(workspaceId: string, chosen?: string): Promise<string> {
   if (accounts.length === 0) await reloadAccounts()
-  const catalog = await invoke<Catalog>('catalog').catch(() => null)
+  const known = currentCatalog()
+  const catalog = known.workspaces.some((w) => w.id === workspaceId)
+    ? known
+    : await invoke<Catalog>('catalog').catch(() => null)
   const projectId = catalog?.workspaces.find((w) => w.id === workspaceId)?.projectId
   const picked = catalog?.projects.find((p) => p.id === projectId)?.accounts
   return chatAccount(

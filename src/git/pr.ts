@@ -240,3 +240,15 @@ export function confirmWords(
 
 /** git refused to remove a worktree because of what is in it: `--force` would. */
 export const uncommittedRefusal = (error: string) => /modified|untracked|--force/.test(error)
+
+/**
+ * How long until the PR is read again. GitHub works out mergeability lazily (`UNKNOWN` at
+ * first, `Checking…` here) and says "open" for a few seconds after a merge: both are read
+ * again within seconds, not on the slow poll. `mergedHere`: the app merged it.
+ */
+export function prRecheckMs(pr: PullRequest | null, mergedHere: boolean) {
+  if (pr === null) return 60_000
+  if (pr.state === 'Open' && (mergedHere || prHeadline(pr).label === 'Checking…')) return 3000
+  if (pr.checks.some((c) => c.state === 'pending')) return 15_000
+  return 60_000
+}

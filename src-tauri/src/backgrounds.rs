@@ -128,7 +128,7 @@ pub fn backgrounds_list() -> Result<Backgrounds, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn background_delete(id: String) -> Result<(), String> {
     if !valid_id(&id) {
         return Err("not a background".into());

@@ -234,7 +234,7 @@ pub struct Pairing {
     expires_at: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mobile_status() -> Result<MobileStatus, String> {
     let m = update(|m| Ok(m.clone()))?;
     Ok(MobileStatus {
@@ -253,7 +253,7 @@ pub fn mobile_status() -> Result<MobileStatus, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mobile_set_relay(url: String) -> Result<(), String> {
     update(|m| {
         m.relay = if url.trim().is_empty() {
@@ -265,7 +265,7 @@ pub fn mobile_set_relay(url: String) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mobile_set_awake(on: bool) -> Result<(), String> {
     update(|m| {
         m.awake = on;
@@ -303,7 +303,7 @@ pub fn mobile_cancel_pair(token: String) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mobile_remove(id: String) -> Result<(), String> {
     update(|m| {
         m.devices.retain(|d| d.id != id);

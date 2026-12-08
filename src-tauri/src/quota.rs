@@ -13,7 +13,7 @@ fn quota_cache() -> PathBuf {
 }
 
 /// `{ claude?: { fetchedAt, snapshot } }`: what the last poll saw, so a launch has numbers.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_quota_cache() -> Value {
     std::fs::read_to_string(quota_cache())
         .ok()
@@ -21,7 +21,7 @@ pub fn read_quota_cache() -> Value {
         .unwrap_or(Value::Null)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_quota_cache(cache: Value) -> Result<(), String> {
     write_atomic(&quota_cache(), &cache.to_string())
 }

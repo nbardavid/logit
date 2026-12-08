@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test'
 
-import { confirmWords, mergeGate, prHeadline, toPullRequest, uncommittedRefusal } from './pr'
+import {
+  confirmWords,
+  mergeGate,
+  prHeadline,
+  prRecheckMs,
+  toPullRequest,
+  uncommittedRefusal,
+} from './pr'
 
 const base = {
   additions: 55,
@@ -158,4 +165,21 @@ test('git refusing over uncommitted changes is told apart from other failures', 
     uncommittedRefusal("fatal: '/x' contains modified or untracked files, use --force to delete it")
   ).toBe(true)
   expect(uncommittedRefusal('fatal: not a working tree')).toBe(false)
+})
+
+test('prRecheckMs: GitHub still deciding, or a merge it has not caught up with, is read again within seconds', () => {
+  const open = toPullRequest(
+    JSON.stringify({
+      mergeStateStatus: 'UNKNOWN',
+      number: 1,
+      state: 'OPEN',
+      url: 'https://github.com/o/r/pull/1',
+    })
+  )
+  expect(prRecheckMs(open, false)).toBe(3000)
+  const clean = { ...open, mergeState: 'CLEAN' }
+  expect(prRecheckMs(clean, false)).toBe(60_000)
+  expect(prRecheckMs(clean, true)).toBe(3000)
+  expect(prRecheckMs({ ...clean, state: 'Merged' }, true)).toBe(60_000)
+  expect(prRecheckMs(null, false)).toBe(60_000)
 })

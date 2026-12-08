@@ -32,8 +32,8 @@ import { resumeTarget, type Session } from './app/resume'
 import { type CommandPick, ResumePicker } from './app/resume-picker'
 import { RightPanel } from './app/right-panel'
 import { rowMenuItems } from './app/row-menu'
+import { SettingsView } from './app/settings-lazy'
 import { stepPane } from './app/settings-pane'
-import { SettingsView } from './app/settings-view'
 import { SidePeek } from './app/side-peek'
 import { colourWord, diffStat, type RowMenu, Sidebar } from './app/sidebar'
 import { parentsOf, signalsOf, treeRows } from './app/sidebar-tree'
@@ -997,6 +997,7 @@ export function App() {
                       onChanged: git.refresh,
                       onError: (title, error) => fail(title)(error),
                       onOpenFile: openFile,
+                      onWrite: git.write,
                       path: ws.path,
                       pr: git.pr,
                       report: reportTab(reports, wsChats, git.pr, (id) => selectTab(ws.id, id), {
@@ -1047,10 +1048,7 @@ export function App() {
           onUpdateProject={(id, look) =>
             void store.updateProject(id, look).catch(fail("Couldn't save the project"))
           }
-          onAsk={(prompt) => {
-            setSettingsOpen(false)
-            createTab('chat', prompt)
-          }}
+          onAsk={(prompt) => createTab('chat', prompt)}
           update={appUpdate}
           onClose={() => setSettingsOpen(false)}
         />

@@ -324,13 +324,13 @@ pub fn edit<T>(
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn catalog(store: State<'_, Store>) -> Catalog {
     let mut guard = store.0.lock().unwrap_or_else(|e| e.into_inner());
     guard.get_or_insert_with(load).clone()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn project_add(store: State<'_, Store>, path: String) -> Result<Project, String> {
     let dir = Path::new(&path);
     if !dir.is_dir() {
@@ -358,7 +358,7 @@ pub fn project_add(store: State<'_, Store>, path: String) -> Result<Project, Str
 }
 
 /// The project leaves the app; its folder and worktrees stay on disk.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn project_remove(store: State<'_, Store>, id: String) -> Result<(), String> {
     edit(&store, |c| {
         let gone: Vec<String> = c
@@ -407,7 +407,7 @@ pub fn update_project(
     Ok(p.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn project_update(
     store: State<'_, Store>,
     id: String,
@@ -420,7 +420,7 @@ pub fn project_update(
 
 /// Settings › a project: the Claude accounts its chats run as, in the user's order; empty
 /// gives the default one back.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn project_set_accounts(
     store: State<'_, Store>,
     id: String,
@@ -438,7 +438,7 @@ pub fn project_set_accounts(
 }
 
 /// Settings › a project: whether its workspaces may run on Boat, and which wallet pays.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn project_set_boat(
     store: State<'_, Store>,
     id: String,
@@ -455,7 +455,7 @@ pub fn project_set_boat(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn project_open(store: State<'_, Store>, id: String) -> Result<(), String> {
     edit(&store, |c| {
         if let Some(p) = c.projects.iter_mut().find(|p| p.id == id) {
@@ -473,7 +473,7 @@ pub fn reorder(c: &mut Catalog, ids: &[String]) {
     c.workspaces.sort_by_key(|w| rank(&w.id));
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn catalog_reorder(store: State<'_, Store>, ids: Vec<String>) -> Result<(), String> {
     edit(&store, |c| {
         reorder(c, &ids);
@@ -844,7 +844,7 @@ pub fn rename_workspace(c: &mut Catalog, id: &str, name: &str) -> Result<Workspa
     Ok(w.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_rename(
     store: State<'_, Store>,
     id: String,
@@ -868,7 +868,7 @@ pub fn pause_workspace(c: &mut Catalog, id: &str, paused: bool) -> Result<Worksp
     Ok(w.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_pause(
     store: State<'_, Store>,
     id: String,
@@ -877,7 +877,7 @@ pub fn workspace_pause(
     edit(&store, |c| pause_workspace(c, &id, paused))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_save(store: State<'_, Store>, chat: ChatRecord) -> Result<(), String> {
     edit(&store, |c| {
         match c.chats.iter_mut().find(|r| r.id == chat.id) {
@@ -888,7 +888,7 @@ pub fn chat_save(store: State<'_, Store>, chat: ChatRecord) -> Result<(), String
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_forget(store: State<'_, Store>, id: String) -> Result<(), String> {
     edit(&store, |c| {
         c.chats.retain(|r| r.id != id);
@@ -966,7 +966,7 @@ pub fn see_artifact(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn artifact_add(
     store: State<'_, Store>,
     workspace_id: String,
@@ -980,7 +980,7 @@ pub fn artifact_add(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn artifact_close(
     store: State<'_, Store>,
     workspace_id: String,
@@ -989,7 +989,7 @@ pub fn artifact_close(
     edit(&store, |c| close_artifact(c, &workspace_id, &url))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn artifact_seen(
     store: State<'_, Store>,
     workspace_id: String,
@@ -1024,13 +1024,13 @@ fn compact_window_of(value: Option<&Value>) -> Option<u64> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_settings() -> Value {
     serde_json::json!({ "path": settings_file(), "settings": read_settings_map() })
 }
 
 /// Sets one setting (`null` resets it), keeping the others.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_setting(id: String, value: Value) -> Result<(), String> {
     if !matches!(
         value,
@@ -1073,14 +1073,14 @@ fn setup_path(project_id: &str) -> Result<PathBuf, String> {
 }
 
 /// The project's setup script: whether it exists, and where.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn setup_status(project_id: String) -> Result<Value, String> {
     let path = setup_path(&project_id)?;
     Ok(serde_json::json!({ "exists": path.exists(), "path": path }))
 }
 
 /// Writes the stub if there is no script yet; returns the script's path.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ensure_setup_script(project_id: String) -> Result<String, String> {
     let path = setup_path(&project_id)?;
     if !path.exists() {
@@ -1103,7 +1103,7 @@ pub fn edit_setup_script(project_id: String) -> Result<(), String> {
         .map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn setup_ran(
     store: State<'_, Store>,
     workspace_id: String,
