@@ -21,7 +21,7 @@ pub mod store;
 pub mod update;
 
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 /// This binary's path: the app runs it with `--boat-setup` in a workspace's Setup terminal.
 #[tauri::command]
@@ -150,7 +150,15 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             keep_secure_input_off(app.handle().clone());
-            let _ = app;
+            // The window opens hidden and the page shows it once painted (`reveal.ts`), so it
+            // never flashes empty; this shows it anyway if the page never gets there.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.show();
+                }
+            });
             Ok(())
         })
         .plugin(tauri_plugin_notification::init())

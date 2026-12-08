@@ -10,6 +10,7 @@ import {
   type Workspace,
 } from '../model/catalog'
 import { noteProjects } from './project-look'
+import { reveal } from './reveal'
 import { stopServers } from './use-servers'
 
 export type CatalogStatus =
@@ -60,7 +61,11 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
 
   useEffect(() => {
     reload().then(
-      () => setStatus({ kind: 'ready' }),
+      () => {
+        setStatus({ kind: 'ready' })
+        // The window, hidden until now, shows once the app is drawn.
+        reveal()
+      },
       (error: unknown) => setStatus({ kind: 'error', message: String(error) })
     )
   }, [reload])

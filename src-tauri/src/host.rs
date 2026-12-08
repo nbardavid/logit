@@ -278,7 +278,7 @@ struct ChatProc {
     stdin: ChildStdin,
     // ponytail: a chat's buffer keeps every line for the process's life; compact stream_event lines once onAssistant can rebuild multi-block messages from assistant lines alone.
     lines: Vec<String>,
-    subs: Vec<UnixStream>,
+    subs: Vec<Sub>,
     flags: ChatFlags,
     history_len: usize,
     /// The Claude account it was started as; none is the default one.
@@ -350,7 +350,7 @@ struct TermProc {
     writer: Box<dyn Write + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     output: TermBuffer,
-    subs: Vec<UnixStream>,
+    subs: Vec<Sub>,
     info: HostTerm,
     /// The shell's pid: the root of the process tree a dev server stops.
     pid: Option<u32>,
@@ -377,9 +377,56 @@ fn lock(state: &Shared) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Writes `line` to every subscriber, dropping those that fail; true if one got it.
-fn broadcast(subs: &mut Vec<UnixStream>, line: &str) -> bool {
-    subs.retain_mut(|s| writeln!(s, "{line}").is_ok());
+/// A window reading a chat or a terminal. Its lines go through a queue to a thread of its own
+/// that writes them, so a window slow to read (a long chat's replay) never holds the host's
+/// lock, which every other chat and terminal waits on.
+struct Sub {
+    queue: mpsc::Sender<String>,
+    /// False once the window has hung up, as a write to its socket would tell at once.
+    open: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Sub {
+    fn new(stream: UnixStream) -> Self {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let open = Arc::new(AtomicBool::new(true));
+        // The window never writes on this socket: a read returns only when it hangs up.
+        if let Ok(mut hangup) = stream.try_clone() {
+            let open = open.clone();
+            std::thread::spawn(move || {
+                let mut byte = [0u8; 64];
+                while matches!(hangup.read(&mut byte), Ok(n) if n > 0) {}
+                open.store(false, Ordering::Relaxed);
+            });
+        }
+        let (queue, lines) = mpsc::channel::<String>();
+        let writing = open.clone();
+        std::thread::spawn(move || {
+            let mut out = std::io::BufWriter::new(stream);
+            while let Ok(line) = lines.recv() {
+                // What else is queued goes out in the same write.
+                let sent = std::iter::once(line)
+                    .chain(lines.try_iter())
+                    .try_for_each(|l| writeln!(out, "{l}"))
+                    .and_then(|()| out.flush());
+                if sent.is_err() {
+                    writing.store(false, Ordering::Relaxed);
+                    return;
+                }
+            }
+        });
+        Sub { queue, open }
+    }
+
+    fn send(&self, line: &str) -> bool {
+        self.open.load(std::sync::atomic::Ordering::Relaxed)
+            && self.queue.send(line.to_owned()).is_ok()
+    }
+}
+
+/// Queues `line` for every subscriber, dropping those gone; true if one is still there.
+fn broadcast(subs: &mut Vec<Sub>, line: &str) -> bool {
+    subs.retain(|s| s.send(line));
     !subs.is_empty()
 }
 
@@ -642,7 +689,9 @@ fn ask_window(state: &Shared, mut ask: Value) -> Result<Value, String> {
         let id = s.serial;
         ask["askId"] = id.into();
         let line = serde_json::json!({ "ask": ask }).to_string();
-        if !broadcast(&mut s.window_streams, &line) {
+        s.window_streams
+            .retain_mut(|w| writeln!(w, "{line}").is_ok());
+        if s.window_streams.is_empty() {
             return Err("logit's window is closed: ask the user to open logit.".into());
         }
         s.asks.insert(id, tx);
@@ -696,9 +745,10 @@ fn chat_open(
     start: Option<ChatStart>,
     mut stream: UnixStream,
 ) -> std::io::Result<()> {
-    let mut s = lock(state);
-    let gone = s.chats.get(&id).is_none_or(|c| c.ended);
-    if let Some(start) = start.filter(|_| gone) {
+    let gone = |s: &State| s.chats.get(&id).is_none_or(|c| c.ended);
+    // Claude starts outside the lock: every other chat and terminal goes on meanwhile.
+    let start = start.filter(|_| gone(&lock(state)));
+    let spawned = start.map(|start| {
         let args = claude_args(
             start.resume.as_deref(),
             start.model.as_deref(),
@@ -715,10 +765,20 @@ fn chat_open(
             start.account.as_deref(),
             boat.as_deref(),
         );
+        (spawned, start)
+    });
+    let mut s = lock(state);
+    if let Some((spawned, start)) = spawned {
         let mut child = match spawned {
             Ok(child) => child,
             Err(e) => return writeln!(stream, "{}", serde_json::json!({ "error": e })),
         };
+        // Another window started it meanwhile: that one stays.
+        if !gone(&s) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return chat_join(&mut s, &id, stream);
+        }
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -760,19 +820,25 @@ fn chat_open(
             },
         );
     }
-    // Replay then subscribe under one lock: no line is lost or doubled in between.
-    let Some(chat) = s.chats.get_mut(&id) else {
+    chat_join(&mut s, &id, stream)
+}
+
+/// Replays chat `id` to `stream`, then subscribes it, under one lock: no line is lost or
+/// doubled in between.
+fn chat_join(s: &mut State, id: &str, mut stream: UnixStream) -> std::io::Result<()> {
+    let Some(chat) = s.chats.get_mut(id) else {
         return writeln!(stream, "{EXIT}");
     };
+    let sub = Sub::new(stream);
     for line in &chat.lines {
-        writeln!(stream, "{line}")?;
+        sub.send(line);
     }
-    writeln!(stream, "{LIVE}")?;
+    sub.send(LIVE);
     if chat.ended {
-        writeln!(stream, "{EXIT}")?;
-        s.chats.remove(&id);
+        sub.send(EXIT);
+        s.chats.remove(id);
     } else {
-        chat.subs.push(stream);
+        chat.subs.push(sub);
     }
     Ok(())
 }
@@ -864,16 +930,17 @@ fn term_open(
     let Some(term) = s.terms.get_mut(&id) else {
         return writeln!(stream, r#"{{"exit":null}}"#);
     };
+    let sub = Sub::new(stream);
     let text = term.output.contents();
     if !text.is_empty() {
-        writeln!(stream, "{}", serde_json::json!({ "d": text }))?;
+        sub.send(&serde_json::json!({ "d": text }).to_string());
     }
-    writeln!(stream, r#"{{"live":true}}"#)?;
+    sub.send(r#"{"live":true}"#);
     if term.info.ended {
-        writeln!(stream, "{}", serde_json::json!({ "exit": term.info.code }))?;
+        sub.send(&serde_json::json!({ "exit": term.info.code }).to_string());
         s.terms.remove(&id);
     } else {
-        term.subs.push(stream);
+        term.subs.push(sub);
     }
     Ok(())
 }
@@ -1475,6 +1542,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_window_slow_to_read_never_holds_the_host() {
+        let (window, sub) = UnixStream::pair().unwrap();
+        let mut subs = vec![Sub::new(sub)];
+        // Far more than a socket's buffer, with nobody reading: it is all queued at once.
+        let line = "x".repeat(1024);
+        let start = Instant::now();
+        for _ in 0..20_000 {
+            assert!(broadcast(&mut subs, &line));
+        }
+        assert!(start.elapsed() < Duration::from_secs(2));
+        // The window hangs up: the next line drops it.
+        drop(window);
+        let gone = Instant::now();
+        while broadcast(&mut subs, "y") {
+            assert!(
+                gone.elapsed() < Duration::from_secs(2),
+                "still counted as reading"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
     fn a_turn_finished_with_no_window_is_unread() {
         let mut f = ChatFlags::default();
         f.observe_in(r#"{"type":"user","message":{}}"#);
@@ -1587,7 +1677,7 @@ mod tests {
         assert!(!runs_a_command(pid), "no Bash command under it");
 
         let (mut window, sub) = UnixStream::pair().unwrap();
-        chat.subs.push(sub);
+        chat.subs.push(Sub::new(sub));
         let mut st = State {
             serial: 1,
             chats: HashMap::from([("c".to_string(), chat)]),

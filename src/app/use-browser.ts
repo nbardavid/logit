@@ -54,11 +54,20 @@ export function serial() {
   }
 }
 
-/** The boxes of what floats in body's portals (menus, dialogs, tooltips), two levels deep. */
+/**
+ * The boxes of what floats in body's portals (menus, dialogs, tooltips), two levels deep. A
+ * visual effect laid over the window for a moment (`data-effect`) is left out: measuring its
+ * copy of the chat every frame stalls the effect itself.
+ */
 function floating(): Box[] {
   const root = document.querySelector('#root')
   return [...document.body.children]
-    .filter((el) => el !== root && el.tagName !== 'SCRIPT')
+    .filter(
+      (el) =>
+        el !== root &&
+        el.tagName !== 'SCRIPT' &&
+        !(el instanceof HTMLElement && el.dataset.effect !== undefined)
+    )
     .flatMap((el) => [el, ...el.querySelectorAll(':scope > *, :scope > * > *')])
     .map((el) => el.getBoundingClientRect())
 }
@@ -70,11 +79,15 @@ function floating(): Box[] {
 export function useCovered(target: HTMLElement | null): boolean {
   const [covered, setCovered] = useState(false)
   useEffect(() => {
+    // No page to keep clear of.
+    if (!target) {
+      setCovered(false)
+      return
+    }
     let frame = 0
     const measure = () => {
-      const box = target?.getBoundingClientRect()
       const boxes = floating()
-      setCovered(box !== undefined && covers(boxes, box))
+      setCovered(covers(boxes, target.getBoundingClientRect()))
       frame = boxes.length > 0 ? requestAnimationFrame(measure) : 0
     }
     const observer = new MutationObserver(() => {

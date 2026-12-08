@@ -7,6 +7,32 @@ import { frameAt, litDots, type Loader, LOADERS, stillFrame } from './loaders'
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
+ * One timer per frame rate for every loader on screen, rather than one each: a sidebar of
+ * working rows wakes the window once per frame. Nothing is drawn while the window is hidden.
+ */
+const clocks = new Map<number, { draws: Set<() => void>; timer: number }>()
+function onTick(interval: number, draw: () => void): () => void {
+  let clock = clocks.get(interval)
+  if (!clock) {
+    const draws = new Set<() => void>()
+    const timer = window.setInterval(() => {
+      if (document.hidden) return
+      for (const d of draws) d()
+    }, interval)
+    clock = { draws, timer }
+    clocks.set(interval, clock)
+  }
+  const { draws, timer } = clock
+  draws.add(draw)
+  return () => {
+    draws.delete(draw)
+    if (draws.size > 0) return
+    clearInterval(timer)
+    clocks.delete(interval)
+  }
+}
+
+/**
  * A braille loader. It writes its frames straight into the DOM, so a list of them costs
  * no React renders; with reduced motion it holds one frame.
  */
@@ -20,8 +46,7 @@ export function BrailleSpinner({ className, loader }: { loader: Loader; classNam
     }
     draw()
     if (reducedMotion()) return
-    const timer = setInterval(draw, LOADERS[loader].interval)
-    return () => clearInterval(timer)
+    return onTick(LOADERS[loader].interval, draw)
   }, [loader])
   return (
     <span
@@ -48,7 +73,10 @@ export function BrailleDots({ className, loader }: { loader: Loader; className?:
   const columns = (LOADERS[loader].frames[0] ?? '').length * 2
   useLayoutEffect(() => {
     const dots = [...(ref.current?.children ?? [])]
+    let drawn: string | null = null
     const show = (frame: string) => {
+      if (frame === drawn) return
+      drawn = frame
       const lit = new Set(litDots(frame).map(([row, col]) => row * columns + col))
       for (const [i, dot] of dots.entries())
         dot.setAttribute('visibility', lit.has(i) ? 'visible' : 'hidden')
@@ -59,8 +87,7 @@ export function BrailleDots({ className, loader }: { loader: Loader; className?:
     }
     const draw = () => show(frameAt(loader, Date.now()))
     draw()
-    const timer = setInterval(draw, LOADERS[loader].interval)
-    return () => clearInterval(timer)
+    return onTick(LOADERS[loader].interval, draw)
   }, [loader, columns])
   const width = columns * PITCH - (PITCH - SIZE)
   const height = 4 * PITCH - (PITCH - SIZE)

@@ -257,6 +257,7 @@ function particles(colors: string[], grains: Grain[]) {
   canvas.height = innerHeight * dpr
   canvas.style.cssText =
     'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:100'
+  canvas.dataset.effect = ''
   document.body.append(canvas)
   const ctx = canvas.getContext('2d')
   const stars: Star[] = []
@@ -369,6 +370,7 @@ async function brush(c: Capture, fx: ReturnType<typeof particles>) {
   el.innerHTML = brushSvg(height)
   el.style.cssText = `position:absolute;left:0;top:${rect.height * 0.04}px;will-change:transform;filter:drop-shadow(14px 18px 16px rgb(40 39 37 / .22))`
   frame.append(el)
+  frame.dataset.effect = ''
   document.body.append(frame)
   const width = (height * 140) / 320
   const dust = fx.color('rgb(176 170 164)')
@@ -419,6 +421,7 @@ async function glint(c: Capture) {
   band.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;overflow:hidden;z-index:95;pointer-events:none`
   band.innerHTML =
     '<div style="position:absolute;inset:0 auto 0 -220px;width:220px;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255 / .95) 50%,transparent 80%)"></div>'
+  band.dataset.effect = ''
   document.body.append(band)
   const light = band.firstElementChild as HTMLElement
   const crossing = light.animate(
@@ -461,6 +464,7 @@ async function dust(c: Capture) {
 
 async function play(effect: CleanupEffect, c: Capture) {
   if (c.ghost) {
+    c.ghost.dataset.effect = ''
     document.body.append(c.ghost)
     c.restoreScroll()
   }
