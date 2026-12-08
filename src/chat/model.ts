@@ -232,7 +232,8 @@ export function parseCommands(json: unknown): SlashCommand[] {
 /** What a tool's result keeps: past it, a long output (a big file, a log) is cut. */
 export const RESULT_CHARS = 20_000
 
-export function resultText(content: unknown): string {
+/** `more`: what the host already cut off a long result (`logitMore`, `chat_history`). */
+export function resultText(content: unknown, more = 0): string {
   let text = typeof content === 'string' ? content : ''
   if (Array.isArray(content)) {
     text = content
@@ -240,8 +241,9 @@ export function resultText(content: unknown): string {
       .filter((t) => t !== '')
       .join('\n')
   }
-  if (text.length <= RESULT_CHARS) return text
-  return `${text.slice(0, RESULT_CHARS)}\n… ${(text.length - RESULT_CHARS).toLocaleString('en')} more characters`
+  const left = more + Math.max(0, text.length - RESULT_CHARS)
+  if (left === 0) return text
+  return `${text.slice(0, RESULT_CHARS)}\n… ${left.toLocaleString('en')} more characters`
 }
 
 function blockOf(raw: unknown): Block | null {
@@ -366,7 +368,10 @@ function onUser(state: ChatState, message: Json): ChatState {
   for (const raw of content) {
     const part = obj(raw)
     if (part.type !== 'tool_result') continue
-    const result = { isError: part.is_error === true, text: resultText(part.content) }
+    const result = {
+      isError: part.is_error === true,
+      text: resultText(part.content, num(part.logitMore)),
+    }
     next = editTool(next, str(part.tool_use_id), (b) => ({ ...b, result }))
   }
   return next
@@ -710,7 +715,8 @@ export function replayTranscript(lines: readonly string[]): ChatState {
     Object.entries(state.agents).map(([id, turns]) => [id, stopTools({ ...state, turns }).turns])
   )
   state = { ...state, agents }
-  return { ...state, sessionId: null, status: 'starting' }
+  // Shown at once, ready for a prompt: Claude resumes behind it (a prompt waits for it).
+  return { ...state, sessionId: null, status: 'idle' }
 }
 
 /** The local echo of what the user sent, shown before Claude answers. */

@@ -49,18 +49,37 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
   const [tick, setTick] = useState(0)
   const refresh = useCallback(() => setTick((t) => t + 1), [])
   const key = paths.join('\n')
+  /** The list and write the last full read was for. */
+  const readAll = useRef('')
 
   useEffect(() => {
     const all = key === '' ? [] : key.split('\n')
     const read = async (targets: string[]) => {
       if (!document.hasFocus() && targets.length === 1) return
       const results = await Promise.all(targets.map(async (p) => [p, await status(p)] as const))
-      setChanges((state) => ({ ...state, ...Object.fromEntries(results) }))
+      // Unchanged, the state stays the same object: a poll alone never redraws the window.
+      setChanges((state) => {
+        const moved = results.filter(([p, c]) => JSON.stringify(state[p]) !== JSON.stringify(c))
+        return moved.length === 0 ? state : { ...state, ...Object.fromEntries(moved) }
+      })
       if (activePath !== undefined && targets.includes(activePath)) {
         setBranch(await invoke<BranchState>('git_branch', { path: activePath }).catch(() => null))
       }
     }
-    void read(all)
+    // The active one at once; all of them only when the list or a write changed them, after
+    // the window is up: a switch of workspace no longer starts two git runs per workspace.
+    const everything = `${key}\0${tick}`
+    let later: ReturnType<typeof setTimeout> | undefined
+    if (activePath !== undefined) void read([activePath])
+    if (readAll.current !== everything) {
+      later = setTimeout(
+        () => {
+          readAll.current = everything
+          void read(all)
+        },
+        activePath === undefined ? 0 : 400
+      )
+    }
     const active =
       activePath === undefined ? undefined : setInterval(() => void read([activePath]), ACTIVE_MS)
     // Away from the window, nothing is read: coming back reads them all.
@@ -68,6 +87,7 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
     const onFocus = () => void read(all)
     window.addEventListener('focus', onFocus)
     return () => {
+      clearTimeout(later)
       clearInterval(active)
       clearInterval(others)
       window.removeEventListener('focus', onFocus)

@@ -148,7 +148,9 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
 
   const removeWorkspace = useCallback(
     async (id: string, force: boolean) => {
-      await stopServers(id).catch(() => {})
+      // Its dev servers stop beside the removal, never before it: one slow to exit held the
+      // delete for up to ten seconds.
+      void stopServers(id).catch(() => {})
       await invoke('workspace_remove', { force, id })
       await reload()
     },

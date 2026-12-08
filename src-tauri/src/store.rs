@@ -705,32 +705,81 @@ pub fn make_worktree(
     })
 }
 
-/// Removes a worktree folder; the branch stays. Without `force`, git refuses to drop changes, and
-/// that is the only refusal: when git fails otherwise (a process still writing in the folder
-/// leaves it "not empty"), the folder is removed by hand and git forgets the worktree.
+/// Removes a worktree folder; the branch stays. Without `force`, a worktree holding changes is
+/// refused (git's own words), and that is the only refusal. The folder leaves at once, moved to
+/// a `.trash` beside it (`trash`) and erased in the background: git erasing it file by file (a
+/// big `node_modules`) took seconds. When it cannot be moved, git removes it.
 fn remove_worktree(repo: &str, path: &str, force: bool) -> Result<(), String> {
-    if Path::new(path).exists() {
-        let mut args = vec!["worktree", "remove"];
-        if force {
-            args.push("--force");
+    let dir = Path::new(path);
+    if dir.exists() {
+        if !force && git(path, &["status", "--porcelain"]).is_ok_and(|s| !s.trim().is_empty()) {
+            return Err(format!(
+                "'{path}' contains modified or untracked files, use --force to delete it"
+            ));
         }
-        args.push(path);
-        if let Err(error) = git(repo, &args) {
-            if !force && holds_changes(&error) {
-                return Err(error);
-            }
-            remove_dir_hard(Path::new(path)).map_err(|e| format!("{error}\n{e}"))?;
-            // A locked worktree would survive the prune.
-            let _ = git(repo, &["worktree", "unlock", path]);
+        // A locked worktree would survive the prune.
+        let _ = git(repo, &["worktree", "unlock", path]);
+        if trash(dir).is_err() {
+            remove_by_git(repo, path)?;
         }
     }
     let _ = git(repo, &["worktree", "prune"]);
     Ok(())
 }
 
-/// Git's refusal to remove a worktree that holds work.
-fn holds_changes(error: &str) -> bool {
-    error.contains("modified") || error.contains("untracked") || error.contains("--force")
+/// Moves `dir` into a `.trash` beside it (the same volume, so the move is instant) and erases
+/// it there on a thread of its own; what a quit leaves behind goes at the next launch
+/// (`empty_trash`).
+fn trash(dir: &Path) -> std::io::Result<()> {
+    let bin = dir
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent"))?
+        .join(TRASH);
+    std::fs::create_dir_all(&bin)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let name = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("worktree");
+    let to = bin.join(format!("{name}-{stamp}"));
+    std::fs::rename(dir, &to)?;
+    std::thread::spawn(move || {
+        let _ = std::fs::remove_dir_all(&to);
+    });
+    Ok(())
+}
+
+/// Where removed worktrees wait to be erased, beside the others of their project.
+const TRASH: &str = ".trash";
+
+/// Erases what removed worktrees left in their projects' trash, in the background.
+pub fn empty_trash() {
+    let Ok(projects) = std::fs::read_dir(data_dir().join("worktrees")) else {
+        return;
+    };
+    let bins: Vec<_> = projects
+        .flatten()
+        .map(|p| p.path().join(TRASH))
+        .filter(|b| b.exists())
+        .collect();
+    if !bins.is_empty() {
+        std::thread::spawn(move || {
+            for bin in bins {
+                let _ = std::fs::remove_dir_all(&bin);
+            }
+        });
+    }
+}
+
+/// The slow way, off the data folder's volume: git removes the folder, or it is removed by
+/// hand when git fails (a process still writing in it leaves it "not empty").
+fn remove_by_git(repo: &str, path: &str) -> Result<(), String> {
+    if let Err(error) = git(repo, &["worktree", "remove", "--force", path]) {
+        remove_dir_hard(Path::new(path)).map_err(|e| format!("{error}\n{e}"))?;
+    }
+    Ok(())
 }
 
 /// `remove_dir_all`, tried again while something keeps writing files into the folder.

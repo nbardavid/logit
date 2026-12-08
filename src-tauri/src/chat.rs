@@ -160,11 +160,11 @@ pub fn chat_history(
                 return Err(e);
             };
             let raw = crate::boat::transcript(workspace, &session_id)?;
-            return Ok(raw.lines().filter(|l| shown(l)).map(String::from).collect());
+            return Ok(raw.lines().filter(|l| shown(l)).map(slim).collect());
         }
     };
     let raw = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    let mut lines: Vec<String> = raw.lines().filter(|l| shown(l)).map(String::from).collect();
+    let mut lines: Vec<String> = raw.lines().filter(|l| shown(l)).map(slim).collect();
     lines.extend(agent_lines(&file.with_extension("").join("subagents")));
     Ok(lines)
 }
@@ -179,6 +179,64 @@ fn shown(line: &str) -> bool {
     }
     serde_json::from_str::<Kind>(line)
         .is_ok_and(|k| matches!(k.kind, Some("user" | "assistant" | "system")))
+}
+
+/// What a tool's result keeps in the window (`RESULT_CHARS` in `chat/model.ts`), in UTF-16 units.
+const RESULT_CHARS: usize = 20_000;
+
+/// A transcript line cut to what the window reads: Claude Code also keeps each tool's raw
+/// result (`toolUseResult`: whole files, whole logs) and the full output the window cuts at
+/// `RESULT_CHARS` anyway, often nine tenths of a long chat. A result cut here says how much
+/// it left out (`logitMore`), so the window says so as it does for one it cut itself.
+fn slim(line: &str) -> String {
+    if !line.contains("\"toolUseResult\"")
+        && !line.contains("\"wireToolInputs\"")
+        && !line.contains("\"tool_result\"")
+    {
+        return line.to_string();
+    }
+    let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str(line) else {
+        return line.to_string();
+    };
+    m.remove("toolUseResult");
+    m.remove("wireToolInputs");
+    if let Some(parts) = m
+        .get_mut("message")
+        .and_then(|message| message.get_mut("content"))
+        .and_then(|content| content.as_array_mut())
+    {
+        for part in parts.iter_mut().filter(|p| p["type"] == "tool_result") {
+            let text = match &part["content"] {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Array(items) => items
+                    .iter()
+                    .filter_map(|i| i["text"].as_str())
+                    .filter(|t| !t.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                _ => String::new(),
+            };
+            let (kept, more) = cut_utf16(&text, RESULT_CHARS);
+            part["content"] = kept.into();
+            if more > 0 {
+                part["logitMore"] = more.into();
+            }
+        }
+    }
+    serde_json::Value::Object(m).to_string()
+}
+
+/// `text`'s first `max` UTF-16 units (never half a character), and how many units it left out.
+fn cut_utf16(text: &str, max: usize) -> (&str, usize) {
+    let mut units = 0;
+    for (at, c) in text.char_indices() {
+        if units + c.len_utf16() > max {
+            let total = units + text[at..].encode_utf16().count();
+            return (&text[..at], total - units);
+        }
+        units += c.len_utf16();
+    }
+    (text, 0)
 }
 
 /// Where Claude Code keeps session `session_id`'s transcript.
@@ -229,7 +287,7 @@ fn agent_lines(dir: &std::path::Path) -> Vec<String> {
             continue;
         };
         for line in raw.lines().filter(|l| shown(l)) {
-            if let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str(line) {
+            if let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str(&slim(line)) {
                 m.insert("logitAgent".into(), call.into());
                 lines.push(serde_json::Value::Object(m).to_string());
             }
@@ -253,6 +311,44 @@ mod tests {
         assert!(!shown(r#"{"type":"api-request-blob","data":"…"}"#));
         assert!(!shown("not json"));
         assert!(!shown(""));
+    }
+
+    #[test]
+    fn slim_drops_what_the_window_never_reads() {
+        let plain = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}"#;
+        assert_eq!(slim(plain), plain);
+        let long = "é".repeat(RESULT_CHARS + 5);
+        let line = serde_json::json!({
+            "type": "user",
+            "toolUseResult": {"file": "huge"},
+            "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": [
+                    {"type": "text", "text": "a"},
+                    {"type": "image", "source": {"data": "xxx"}},
+                    {"type": "text", "text": "b"},
+                ]},
+                {"type": "tool_result", "tool_use_id": "t2", "content": long},
+            ]},
+        })
+        .to_string();
+        let m: serde_json::Value = serde_json::from_str(&slim(&line)).unwrap();
+        assert!(m.get("toolUseResult").is_none());
+        let parts = &m["message"]["content"];
+        assert_eq!(parts[0]["content"], "a\nb");
+        assert!(parts[0].get("logitMore").is_none());
+        assert_eq!(
+            parts[1]["content"].as_str().unwrap().chars().count(),
+            RESULT_CHARS
+        );
+        assert_eq!(parts[1]["logitMore"], 5);
+        assert_eq!(parts[1]["tool_use_id"], "t2");
+    }
+
+    #[test]
+    fn cut_never_splits_a_character() {
+        assert_eq!(cut_utf16("abc", 2), ("ab", 1));
+        assert_eq!(cut_utf16("a😀b", 2), ("a", 3));
+        assert_eq!(cut_utf16("ab", 5), ("ab", 0));
     }
 
     #[test]

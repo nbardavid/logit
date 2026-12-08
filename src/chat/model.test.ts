@@ -464,7 +464,7 @@ test('a transcript replays prompts, joined blocks and tool results', () => {
   expect(blocks.map((b) => b.kind)).toEqual(['thinking', 'tool'])
   const tool = blocks[1]
   expect(tool?.kind === 'tool' ? tool.result?.text : null).toBe('a.ts')
-  expect(state.status).toBe('starting')
+  expect(state.status).toBe('idle')
 })
 
 describe('commands', () => {

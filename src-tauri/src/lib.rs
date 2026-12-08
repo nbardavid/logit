@@ -144,6 +144,7 @@ fn keep_secure_input_off<R: Runtime>(app: AppHandle<R>) {
 pub fn run() {
     store::migrate_legacy();
     migrate_webview_data();
+    store::empty_trash();
     tauri::Builder::default()
         .menu(menu)
         .setup(|app| {

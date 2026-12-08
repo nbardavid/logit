@@ -40,12 +40,17 @@ const POLL_MS = 1000
 
 // One poll for the whole window, shared by the dock and the sidebar.
 let runs: Record<string, ServerRun> = {}
+let lastSeen = ''
 const listeners = new Set<() => void>()
 let timer: ReturnType<typeof setInterval> | undefined
 
 async function refreshRuns() {
   const list = await invoke<ServerRun[]>('servers_list').catch(() => null)
   if (list === null) return
+  // Nothing new, nobody redraws: the poll runs every second.
+  const seen = JSON.stringify(list)
+  if (seen === lastSeen) return
+  lastSeen = seen
   runs = Object.fromEntries(list.map((r) => [r.workspaceId, r]))
   for (const l of listeners) l()
 }

@@ -164,6 +164,9 @@ function settleUnqueue(line: string, waiting: Map<string, (cancelled: boolean) =
   }
 }
 
+/** Chats last shown whose transcript stays loaded once left: going back to one is instant. */
+const KEEP = 6
+
 /** Lines applied per render while a replay pours in. */
 const SLICE = 400
 
@@ -212,6 +215,8 @@ export function useChats(hooks: Hooks) {
   const accountOn = useRef(new Map<string, string>())
   /** The chat on screen (`view`): it is never unloaded. */
   const shown = useRef<string>(undefined)
+  /** The chats shown last, latest first (`KEEP`): they stay loaded too. */
+  const recent = useRef<string[]>([])
   /** Chats whose idle Claude the host stopped: the screen stays, the next prompt resumes it. */
   const asleep = useRef(new Set<string>())
   /** Queued prompts being taken back, by request id: their answer says if Claude let go. */
@@ -261,7 +266,7 @@ export function useChats(hooks: Hooks) {
    */
   const unload = useCallback(
     (id: string) => {
-      if (procs.current.has(id) || shown.current === id) return
+      if (procs.current.has(id) || shown.current === id || recent.current.includes(id)) return
       asleep.current.delete(id)
       edit(id, (c) =>
         c.state.turns.length === 0 || c.state.status === 'exited'
@@ -446,16 +451,19 @@ export function useChats(hooks: Hooks) {
   )
 
   /**
-   * The chat is on screen: its Claude runs, and what it finished is read. The cleanup, once it
-   * is left, unloads it when no Claude runs (or later, when its Claude goes to sleep).
+   * The chat is on screen: its Claude runs, and what it finished is read. Left, it stays
+   * loaded among the last `KEEP` shown; past them, it unloads when no Claude runs (or later,
+   * when its Claude goes to sleep).
    */
   const view = useCallback(
     (id: string) => {
       shown.current = id
+      const order = [id, ...recent.current.filter((r) => r !== id)]
+      recent.current = order.slice(0, KEEP)
+      for (const old of order.slice(KEEP)) unload(old)
       void wake(id).catch(() => {})
       return () => {
         if (shown.current === id) shown.current = undefined
-        unload(id)
       }
     },
     [wake, unload]
@@ -480,11 +488,16 @@ export function useChats(hooks: Hooks) {
       }))
       latest.current.chats = list
       setChats(list)
-      for (const h of host) {
-        if (!h.alive || !list.some((c) => c.record.id === h.id)) continue
-        hosted.current.set(h.id, h)
-        void wake(h.id).catch(() => {})
+      const alive = host.filter((h) => h.alive && list.some((c) => c.record.id === h.id))
+      for (const h of alive) hosted.current.set(h.id, h)
+      // The chat on screen reattaches first (`view`); the others one at a time behind it, so
+      // its transcript never waits in line behind ten others.
+      const attachRest = async () => {
+        for (const h of alive) {
+          if (hosted.current.has(h.id)) await wake(h.id).catch(() => {})
+        }
       }
+      setTimeout(() => void attachRest(), 300)
     },
     [wake]
   )
