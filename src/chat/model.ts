@@ -970,15 +970,23 @@ export interface AgentRun {
  * A call that runs a sub-agent: an `Agent` call, or a `SendMessage` that resumed one (Claude
  * Code then runs it as a task of that call, its lines under that call's id).
  */
-const runsAgent = (state: ChatState, b: Block): b is Block & { kind: 'tool' } =>
+const runsAgent = (state: Pick<ChatState, 'tasks'>, b: Block): b is Block & { kind: 'tool' } =>
   b.kind === 'tool' &&
   (AGENT_TOOLS.has(b.name) || (b.name === 'SendMessage' && b.id in state.tasks))
 
 /** The sub-agent started by call `id`, or null when there is no such call. */
 export function agentRun(state: ChatState, id: string): AgentRun | null {
-  const call = state.turns
-    .flatMap((t) => t.blocks)
-    .find((b): b is Block & { kind: 'tool' } => runsAgent(state, b) && b.id === id)
+  const blocks = state.turns.flatMap((t) => t.blocks)
+  return agentRunIn(blocks, state, id)
+}
+
+/** `agentRun`, looking for the call among `blocks` only (an exchange's, say). */
+export function agentRunIn(
+  blocks: readonly Block[],
+  state: Pick<ChatState, 'agents' | 'tasks'>,
+  id: string
+): AgentRun | null {
+  const call = blocks.find((b): b is Block & { kind: 'tool' } => runsAgent(state, b) && b.id === id)
   if (!call) return null
   const resumed = call.name === 'SendMessage'
   // Claude Code's task events know best: a sub-agent outlives the turn that started it.
@@ -1004,10 +1012,10 @@ export function agentRun(state: ChatState, id: string): AgentRun | null {
 
 /** The sub-agents still at work, in the order they started. */
 export function runningAgents(state: ChatState): AgentRun[] {
-  return state.turns
-    .flatMap((t) => t.blocks)
-    .filter((b) => runsAgent(state, b))
-    .map((b) => agentRun(state, b.id))
+  // Looked up among the calls only: a long chat is walked once, not once per call.
+  const calls = state.turns.flatMap((t) => t.blocks).filter((b) => runsAgent(state, b))
+  return calls
+    .map((b) => agentRunIn(calls, state, b.id))
     .filter((a): a is AgentRun => a?.running === true)
 }
 

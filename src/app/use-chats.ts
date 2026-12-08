@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ChatRecord, Signal } from '../model/catalog'
 
@@ -37,7 +37,7 @@ import {
   USAGE,
   userLine,
 } from '../chat/model'
-import { reportedSince } from '../chat/reports'
+import { REPORT_TOOL, reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { movedOn } from './needs'
 import { HOST_BLOCKED, type HostChat } from './use-host'
@@ -201,7 +201,16 @@ export function chatSignal(chat: ChatTab): Signal | null {
  * it is opened: then its transcript is read and Claude resumes it.
  */
 export function useChats(hooks: Hooks) {
-  const [chats, setChats] = useState<ChatTab[]>([])
+  /**
+   * What the window around the chats reads (sidebar, tabs, needs, pages): a new list only when
+   * one of those changes (`digest`), never for a word streamed in. The chat on screen reads
+   * its own state live (`useLiveChat`).
+   */
+  const [chats, setShown] = useState<ChatTab[]>([])
+  /** Each chat's `digest` as last shown to the window. */
+  const digests = useRef(new Map<string, readonly unknown[]>())
+  /** Who draws each chat live, by chat id. */
+  const watchers = useRef(new Map<string, Set<() => void>>())
   const procs = useRef(new Map<string, Promise<void>>())
   /** Chats the host was running at launch, until they are reattached. */
   const hosted = useRef(new Map<string, HostChat>())
@@ -223,42 +232,90 @@ export function useChats(hooks: Hooks) {
   const unqueues = useRef(new Map<string, (cancelled: boolean) => void>())
   /** `/mcp`'s requests in flight, by request id. */
   const mcpWaiting = useRef(new Map<string, (answer: ReturnType<typeof mcpAnswer>) => void>())
-  const latest = useRef({ chats, hooks })
-  latest.current = { chats, hooks }
+  /** The chats as they are now (the window's list may be behind on what it does not read). */
+  const latest = useRef({ chats: [] as ChatTab[], hooks })
+  latest.current.hooks = hooks
 
-  const edit = useCallback((id: string, f: (chat: ChatTab) => ChatTab) => {
-    setChats((list) =>
-      list.map((c) => {
-        if (c.record.id !== id) return c
-        const next = f(c)
-        if (next.record !== c.record) {
-          const { record } = next
-          queueMicrotask(() => latest.current.hooks.onRecord(record))
-        }
-        return next
-      })
-    )
+  const setChats = useCallback((next: ChatTab[] | ((list: ChatTab[]) => ChatTab[])) => {
+    const before = latest.current.chats
+    const after = typeof next === 'function' ? next(before) : next
+    latest.current.chats = after
+    const was = new Map(before.map((c) => [c.record.id, c]))
+    let window = after.length !== digests.current.size
+    for (const c of after) {
+      const id = c.record.id
+      if (was.get(id) === c && digests.current.has(id)) continue
+      for (const draw of watchers.current.get(id) ?? []) draw()
+      const now = digest(c)
+      const old = digests.current.get(id)
+      if (old?.every((v, i) => v === now[i]) !== true) {
+        digests.current.set(id, now)
+        window = true
+      }
+    }
+    if (window) {
+      const ids = new Set(after.map((c) => c.record.id))
+      for (const id of digests.current.keys()) if (!ids.has(id)) digests.current.delete(id)
+      setShown(after)
+    }
   }, [])
+
+  /** For `useLiveChat`: a chat's state now, and a call each time it changes. */
+  const live$ = useMemo<LiveChats>(
+    () => ({
+      get: (id) => latest.current.chats.find((c) => c.record.id === id)?.state,
+      watch: (id, draw) => {
+        const set = watchers.current.get(id) ?? new Set()
+        set.add(draw)
+        watchers.current.set(id, set)
+        return () => {
+          set.delete(draw)
+          if (set.size === 0) watchers.current.delete(id)
+        }
+      },
+    }),
+    []
+  )
+
+  const edit = useCallback(
+    (id: string, f: (chat: ChatTab) => ChatTab) => {
+      setChats((list) =>
+        list.map((c) => {
+          if (c.record.id !== id) return c
+          const next = f(c)
+          if (next.record !== c.record) {
+            const { record } = next
+            queueMicrotask(() => latest.current.hooks.onRecord(record))
+          }
+          return next
+        })
+      )
+    },
+    [setChats]
+  )
 
   // Lines in since the last frame, applied together by `flush`.
   const queuedRef = useRef<{ apply: (c: ChatTab) => ChatTab; id: string }[]>([])
-  const flush = useCallback(function flush() {
-    // A slice at a time: a long replay leaves the window answering between slices.
-    const batch = queuedRef.current.splice(0, SLICE)
-    if (batch.length === 0) return
-    if (queuedRef.current.length > 0) setTimeout(flush, 0)
-    setChats((list) =>
-      list.map((c) => {
-        let next = c
-        for (const q of batch) if (q.id === c.record.id) next = q.apply(next)
-        if (next.record !== c.record) {
-          const { record } = next
-          queueMicrotask(() => latest.current.hooks.onRecord(record))
-        }
-        return next
-      })
-    )
-  }, [])
+  const flush = useCallback(
+    function flush() {
+      // A slice at a time: a long replay leaves the window answering between slices.
+      const batch = queuedRef.current.splice(0, SLICE)
+      if (batch.length === 0) return
+      if (queuedRef.current.length > 0) setTimeout(flush, 0)
+      setChats((list) =>
+        list.map((c) => {
+          let next = c
+          for (const q of batch) if (q.id === c.record.id) next = q.apply(next)
+          if (next.record !== c.record) {
+            const { record } = next
+            queueMicrotask(() => latest.current.hooks.onRecord(record))
+          }
+          return next
+        })
+      )
+    },
+    [setChats]
+  )
 
   /**
    * Drops the turns of a chat no Claude runs and nobody looks at: a long one holds tens of
@@ -486,7 +543,6 @@ export function useChats(hooks: Hooks) {
         state: { ...initialChat, status: 'idle' as const },
         unread: host.some((h) => h.id === record.id && h.unread),
       }))
-      latest.current.chats = list
       setChats(list)
       const alive = host.filter((h) => h.alive && list.some((c) => c.record.id === h.id))
       for (const h of alive) hosted.current.set(h.id, h)
@@ -499,19 +555,18 @@ export function useChats(hooks: Hooks) {
       }
       setTimeout(() => void attachRest(), 300)
     },
-    [wake]
+    [setChats, wake]
   )
 
   const add = useCallback(
     (record: ChatRecord, cwd: string) => {
       const chat = { cwd, record, state: initialChat, unread: false }
-      latest.current.chats = [...latest.current.chats, chat]
       setChats((list) => [...list, chat])
       latest.current.hooks.onRecord(record)
       void wake(record.id)
       return record.id
     },
-    [wake]
+    [setChats, wake]
   )
 
   const create = useCallback(
@@ -791,8 +846,7 @@ export function useChats(hooks: Hooks) {
         c.record.id === id
           ? { ...c, record: { ...c.record, sessionId: null }, state: initialChat, unread: false }
           : c
-      // `wake` reads the record before the next render: no session, no resume.
-      latest.current.chats = latest.current.chats.map(reset)
+      // `wake` reads the record at once: no session, no resume.
       edit(id, reset)
       void wake(id).catch(() => {})
     },
@@ -809,13 +863,16 @@ export function useChats(hooks: Hooks) {
   )
 
   /** Stops the process; the tab goes. */
-  const close = useCallback((id: string) => {
-    const proc = procs.current.get(id)
-    procs.current.delete(id)
-    live.current.delete(id)
-    setChats((list) => list.filter((c) => c.record.id !== id))
-    void proc?.then(async () => invoke('chat_stop', { id })).catch(() => {})
-  }, [])
+  const close = useCallback(
+    (id: string) => {
+      const proc = procs.current.get(id)
+      procs.current.delete(id)
+      live.current.delete(id)
+      setChats((list) => list.filter((c) => c.record.id !== id))
+      void proc?.then(async () => invoke('chat_stop', { id })).catch(() => {})
+    },
+    [setChats]
+  )
 
   return useMemo(
     () => ({
@@ -826,6 +883,7 @@ export function useChats(hooks: Hooks) {
       close,
       create,
       interrupt,
+      live$,
       mcp,
       openSession,
       rename,
@@ -851,6 +909,7 @@ export function useChats(hooks: Hooks) {
       close,
       create,
       interrupt,
+      live$,
       mcp,
       openSession,
       rename,
@@ -867,6 +926,46 @@ export function useChats(hooks: Hooks) {
       wake,
     ]
   )
+}
+
+/**
+ * What the window around a chat reads of it, as values compared one by one: the sidebar's
+ * signal, the tabs' titles, the needs and pages (a question, a report, turns ended). Streamed
+ * text changes none of them.
+ */
+function digest(c: ChatTab): readonly unknown[] {
+  const s = c.state
+  const tools = s.turns.flatMap((t) => t.blocks.filter((b) => b.kind === 'tool'))
+  const answered = (name: string) =>
+    tools.filter((b) => b.name === name && b.result !== undefined).length
+  return [
+    c.record,
+    c.cwd,
+    c.unread,
+    c.moved,
+    s.status,
+    s.pending,
+    s.queued,
+    s.commands,
+    s.errors,
+    runningAgents(s).length,
+    s.turns.filter((t) => t.end !== undefined).length,
+    movedOn(s),
+    answered(REPORT_TOOL),
+    answered('AskUserQuestion'),
+  ]
+}
+
+export interface LiveChats {
+  get: (id: string) => ChatState | undefined
+  watch: (id: string, draw: () => void) => () => void
+}
+
+/** A chat's state, live: what draws it redraws on every line it gets, and nothing else does. */
+export function useLiveChat(chats: { live$: LiveChats }, id: string): ChatState | undefined {
+  const { live$ } = chats
+  const watch = useCallback((draw: () => void) => live$.watch(id, draw), [live$, id])
+  return useSyncExternalStore(watch, () => live$.get(id))
 }
 
 /** Turns ended by a workspace's chats: the PR is read again after each (Claude may open it). */

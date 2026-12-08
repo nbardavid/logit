@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { notify, playChosenSound, waitingAttention } from './app/attention'
 import { browserId } from './app/browser-tabs'
 import { readChatSettings, saveChatSettings } from './app/chat-settings'
-import { ChatView } from './app/chat-view'
+import { ChatView, LiveChatView } from './app/chat-view'
 import { cleanupOf, useCardCleanup } from './app/cleanup-effect'
 import { ContextMenu, type MenuState, useNoBrowserMenu } from './app/context-menu'
 import { Dock } from './app/dock'
@@ -920,11 +920,11 @@ export function App() {
                   )}
                   {launch}
                   {launch === null && chat && (
-                    <ChatView
+                    <LiveChatView
+                      chats={chats}
                       above={toastsOverChat}
                       id={chat.record.id}
                       cwd={chat.cwd}
-                      state={chat.state}
                       agent={agentOf(chat)}
                       models={models}
                       onAgent={(next, typed) => setAgent(chat, next, typed)}

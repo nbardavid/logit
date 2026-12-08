@@ -49,6 +49,7 @@ import { PixelWipe } from './pixel-wipe'
 import { type CardHandle, numbersOf, QuestionCard } from './question-card'
 import { Dot } from './status-dot'
 import { QueuedPrompts, Transcript } from './transcript'
+import { type LiveChats, useLiveChat } from './use-chats'
 import { ChatVeil } from './wallpaper'
 
 /** What the marks behind the prompt copy from it, to wrap its text at the same places. */
@@ -247,6 +248,18 @@ function savedTexts(): Record<string, string> {
 }
 
 /**
+ * A chat drawn live: the window around it redraws only when what it shows changes, this one on
+ * every line Claude writes.
+ */
+export function LiveChatView({
+  chats,
+  ...props
+}: Omit<Parameters<typeof ChatView>[0], 'state'> & { chats: { live$: LiveChats } }) {
+  const state = useLiveChat(chats, props.id)
+  return state === undefined ? null : <ChatView {...props} state={state} />
+}
+
+/**
  * Each tab's unsent prompt and images: switching tabs or workspaces never loses them, and the
  * text survives quitting too (images stay in memory: too big to keep).
  */
@@ -323,9 +336,13 @@ export function ChatView({
   const twin = useRef<HTMLTextAreaElement>(null)
   // The commands the prompt names, marked behind its text: drawn in a copy laid out like it.
   const marks = useRef<HTMLDivElement>(null)
+  // Shell mode's `$`, set at the field's first line.
+  const dollar = useRef<HTMLSpanElement>(null)
   // A stable handler, so typing (which redraws this view) leaves the transcript alone.
   const latestOpen = useRef(onOpenFile)
-  latestOpen.current = onOpenFile
+  useLayoutEffect(() => {
+    latestOpen.current = onOpenFile
+  })
   const openFile = useCallback((path: string | null) => latestOpen.current?.(path), [])
   // A sub-agent's chat open in place of the conversation (its call's id), per chat.
   const [viewing, setViewing] = useState<{ chat: string; agent: string } | null>(null)
@@ -358,7 +375,9 @@ export function ChatView({
   // the transcript alone. The composer answers it too (`card`).
   const card = useRef<CardHandle | null>(null)
   const answerRef = useRef(onAnswer)
-  answerRef.current = onAnswer
+  useLayoutEffect(() => {
+    answerRef.current = onAnswer
+  })
   const stopping = state.stopping
   const questionCard = useMemo(() => {
     const asked = permission ? questionsOf(permission) : null
@@ -399,15 +418,17 @@ export function ChatView({
     onInterrupt,
     working,
   })
-  keys.current = {
-    agent,
-    answerable,
-    models,
-    onAgent,
-    onAnswer,
-    onInterrupt,
-    working,
-  }
+  useLayoutEffect(() => {
+    keys.current = {
+      agent,
+      answerable,
+      models,
+      onAgent,
+      onAnswer,
+      onInterrupt,
+      working,
+    }
+  })
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const k = keys.current
@@ -453,7 +474,8 @@ export function ChatView({
       copy.style.height = height
       copy.scrollTop = el.scrollTop
     }
-  }, [draft, shown])
+    if (dollar.current) dollar.current.style.top = `${el.offsetTop + 14}px`
+  }, [draft, shown, shellMode])
   const named = shellMode ? [] : commandTokens(draft, commands)
 
   // The `/word` at the caret, wherever it stands; mid-sentence, the app's own commands (which
@@ -471,9 +493,9 @@ export function ChatView({
       ? commands.find((c) => c.name === chosen.name && c.argumentHint !== '')
       : undefined
 
-  const edit = (text: string, at = text.length) => {
+  const edit = (text: string, at?: number) => {
     setDraft(text)
-    setCaret(at)
+    setCaret(at ?? text.length)
     setHot(0)
   }
 
@@ -779,9 +801,9 @@ export function ChatView({
             )}
             {shellMode && (
               <span
+                ref={dollar}
                 aria-hidden
                 className="text-tan pointer-events-none absolute left-4 z-10 text-base leading-6 font-semibold"
-                style={{ top: field.current ? field.current.offsetTop + 14 : undefined }}
               >
                 $
               </span>

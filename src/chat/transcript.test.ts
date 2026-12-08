@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { keepExchanges } from './keep-exchanges'
 import {
   addNote,
   addUserTurn,
@@ -43,6 +44,18 @@ const shape = (items: Item[]) =>
   items.map((i) =>
     i.kind === 'group' ? `G${i.blocks.length}${i.shown > 0 ? `+${i.shown}` : ''}` : i.block.kind
   )
+
+describe('keepExchanges', () => {
+  test('an exchange that did not change keeps its object; the live one is new', () => {
+    const done = [user('u1'), said('a1', [tool('Read'), text('Done.')])]
+    const before = exchanges([...done, user('u2'), said('a2', [text('wri')], false)], true)
+    const writing = [...done, user('u2'), said('a2', [text('writing')], false)]
+    const after = keepExchanges(before, exchanges(writing, true))
+    expect(after[0]).toBe(before[0] as never)
+    expect(after[1]).not.toBe(before[1] as never)
+    expect(after[1]?.answer).toBe('writing')
+  })
+})
 
 describe('the collapse rule', () => {
   test('every message stays out; the work between messages folds', () => {
