@@ -1044,6 +1044,7 @@ fn term_exit(state: &Shared, id: &str, serial: u64, code: Option<u32>) {
 /// How many lines of output a failure quotes.
 const LOG_TAIL: usize = 30;
 const PORT_POLL: Duration = Duration::from_secs(1);
+const PREPARE_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1191,7 +1192,7 @@ fn reserve_slot(
                     prepare: None,
                     preparing: false,
                     prepare_tail: String::new(),
-                    generation: 0,
+                    generation: next_generation(),
                     apps: BTreeMap::new(),
                 },
             );
@@ -1247,7 +1248,8 @@ fn servers_start(
                 },
             );
         }
-        run.generation += 1;
+        // Never a new generation here: a boot still running for an earlier start keeps going
+        // (a second start used to strand its apps, queued or starting, for good).
         (run.generation, todo)
     };
     if !todo.is_empty() {
@@ -1257,6 +1259,13 @@ fn servers_start(
     let s = lock(state);
     let run = s.servers.get(workspace).ok_or("stopped meanwhile")?;
     serde_json::to_value(run_info(workspace, run)).map_err(|e| e.to_string())
+}
+
+/// A run's generation, unique for the host's life: a boot of a run stopped and started again
+/// never takes the new one for its own.
+fn next_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// What a boot step sees of its run: None once it was stopped or restarted.
@@ -1301,10 +1310,11 @@ fn server_start(
     }
 }
 
-/// Prepares then starts `apps`, then waits for their ports, holding the project's gate.
+/// Prepares then starts `apps` holding the project's gate, then waits for their ports without
+/// it: another workspace's boot never waits on this one's servers to come up.
 fn boot(state: &Shared, workspace: &str, project: &str, generation: u64, apps: &[String]) {
     let gate = project_gate(project);
-    let _gate = gate.lock().unwrap_or_else(|e| e.into_inner());
+    let held = gate.lock().unwrap_or_else(|e| e.into_inner());
     let Some((config, cwd, slot)) = ({
         let mut s = lock(state);
         current(&mut s, workspace, generation).map(|r| (r.config.clone(), r.cwd.clone(), r.slot))
@@ -1330,6 +1340,7 @@ fn boot(state: &Shared, workspace: &str, project: &str, generation: u64, apps: &
         if let Err(e) = spawned {
             return fail_queued(state, workspace, apps, &format!("prepare: {e}"));
         }
+        let began = Instant::now();
         let code = loop {
             std::thread::sleep(PORT_POLL / 2);
             let mut s = lock(state);
@@ -1339,6 +1350,24 @@ fn boot(state: &Shared, workspace: &str, project: &str, generation: u64, apps: &
             if let Some(code) = run.prepare {
                 run.preparing = false;
                 break (code, run.prepare_tail.clone());
+            }
+            // A prepare that hangs (a prompt, a lock) fails out loud instead of holding the
+            // apps queued for good.
+            if began.elapsed() > PREPARE_TIMEOUT {
+                run.preparing = false;
+                let tail = s
+                    .terms
+                    .get(&id)
+                    .map(|t| servers::tail(&t.output.contents(), LOG_TAIL))
+                    .unwrap_or_default();
+                drop(s);
+                let secs = PREPARE_TIMEOUT.as_secs();
+                return fail_queued(
+                    state,
+                    workspace,
+                    apps,
+                    &format!("prepare still running after {secs} s:\n{tail}"),
+                );
             }
         };
         if code.0 != Some(0) {
@@ -1390,6 +1419,7 @@ fn boot(state: &Shared, workspace: &str, project: &str, generation: u64, apps: &
         }
     }
 
+    drop(held);
     // Ports, probed outside the lock.
     let ports = config.ports(slot);
     loop {
@@ -1954,5 +1984,21 @@ mod tests {
         assert!(app_status(&sock, "wa").is_none());
         request(&sock, r#"{"op":"servers_stop","workspace_id":"wb"}"#);
         assert!(!servers::port_busy(pb));
+    }
+
+    #[test]
+    fn a_second_start_during_a_boot_never_strands_the_first() {
+        let sock = temp_sock();
+        spawn_serve(&sock);
+        let cwd = servers_dir("again", 47_350);
+        let start = format!(
+            r#"{{"op":"servers_start","workspace_id":"wc","project_id":"q","cwd":"{cwd}"}}"#
+        );
+        request(&sock, &start);
+        // Claude, or the window's Start, asks again while the first boot prepares.
+        request(&sock, &start);
+        let port = wait_ready(&sock, "wc");
+        request(&sock, r#"{"op":"servers_stop","workspace_id":"wc"}"#);
+        assert!(!servers::port_busy(port));
     }
 }
