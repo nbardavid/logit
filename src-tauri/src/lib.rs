@@ -162,6 +162,10 @@ pub fn run() {
             chat::warm_histories();
             Ok(())
         })
+        .register_asynchronous_uri_scheme_protocol("shot", |_ctx, request, responder| {
+            let uri = request.uri().to_string();
+            std::thread::spawn(move || responder.respond(blocks::shot_response(&uri)));
+        })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
