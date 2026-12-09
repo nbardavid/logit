@@ -21,6 +21,8 @@ export interface BlockActions {
   cwd?: string
   /** Reads a screen the blocks name by path (a chat's `show`); absent, they are URLs. */
   image?: (src: string) => Shot
+  /** A screen `image` gave as ready could not be drawn. */
+  imageFailed?: (src: string) => void
 }
 
 /** A screen read from disk: on its way, there, or not to be had (and why). */

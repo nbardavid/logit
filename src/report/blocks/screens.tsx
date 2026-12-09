@@ -50,7 +50,7 @@ function Frame({
   word: string | null
   onOpen: ((from: HTMLButtonElement) => void) | null
 }) {
-  const { image } = useBlockActions()
+  const { image, imageFailed } = useBlockActions()
   if (!has(src)) {
     return (
       <div className="bg-chrome border-border text-faint hidden aspect-[16/10] place-items-center rounded-lg border border-dashed text-xs @min-[420px]/report:grid">
@@ -74,6 +74,7 @@ function Frame({
             alt={word ?? 'Screen'}
             draggable={false}
             loading="lazy"
+            onError={() => imageFailed?.(src)}
             className={cn(
               'block aspect-[16/10] w-full object-cover object-top',
               // Read from disk after the block rose: it fades in over its placeholder's place.

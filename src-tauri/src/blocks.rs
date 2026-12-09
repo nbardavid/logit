@@ -657,26 +657,63 @@ pub fn check_shown(worktree: &Path, args: &Value) -> Result<usize, String> {
     Ok(blocks.len())
 }
 
-/// A screen `show` named, for the window: a `data:` URL, only for an image inside one of the
-/// app's workspaces (`cwd` must be one) or copied from its Boat sandbox, with an allowed
-/// extension, under the size limit.
-#[tauri::command(async)]
-pub fn shown_image(cwd: String, path: String) -> Result<String, String> {
+/// The file of a screen `show` named: only inside one of the app's workspaces (`cwd` must be
+/// one) or copied from its Boat sandbox, with an allowed extension, under the size limit.
+fn shown_file(cwd: &str, path: &str) -> Result<PathBuf, String> {
     let catalog = crate::store::saved_catalog();
     let Some(w) = catalog.workspaces.iter().find(|w| w.path == cwd) else {
         return Err(format!("{cwd} is not a workspace"));
     };
     // A chat on Boat named a file in its sandbox: its copy on this Mac.
-    let path = match w
+    let local = w
         .boat
         .as_ref()
-        .and_then(|_| crate::boat::local_screen(&w.id, &path))
-    {
-        Some(local) => local.to_string_lossy().into_owned(),
-        None => path,
-    };
-    let file = image_in(Path::new(&cwd), &path, "image")?;
+        .and_then(|_| crate::boat::local_screen(&w.id, path));
+    let path = local.as_deref().map_or(path.into(), |l| l.to_string_lossy());
+    image_in(Path::new(cwd), &path, "image")
+}
+
+/// A screen `show` named, as a `data:` URL: what the mobile app and the error path read.
+#[tauri::command(async)]
+pub fn shown_image(cwd: String, path: String) -> Result<String, String> {
+    let file = shown_file(&cwd, &path)?;
     crate::report::data_url(&file).ok_or_else(|| format!("could not read {}", file.display()))
+}
+
+/// The `shot:` scheme the window's `<img>` loads screens from (`shot://localhost/?cwd=…&path=…`),
+/// read on a thread of its own: no queue behind slow commands, no base64 over IPC.
+pub fn shot_response(uri: &str) -> tauri::http::Response<Vec<u8>> {
+    let query = uri.split_once('?').map_or("", |(_, q)| q);
+    let (mut cwd, mut path) = (String::new(), String::new());
+    for (k, v) in tauri::Url::parse(&format!("shot://localhost/?{query}"))
+        .map(|u| u.query_pairs().into_owned().collect::<Vec<_>>())
+        .unwrap_or_default()
+    {
+        match k.as_str() {
+            "cwd" => cwd = v,
+            "path" => path = v,
+            _ => {}
+        }
+    }
+    let answer = shown_file(&cwd, &path).and_then(|file| {
+        let mime = match file.extension().and_then(|e| e.to_str()).unwrap_or("") {
+            "png" => "image/png",
+            "webp" => "image/webp",
+            _ => "image/jpeg",
+        };
+        std::fs::read(&file)
+            .map(|bytes| (mime, bytes))
+            .map_err(|e| format!("could not read {}: {e}", file.display()))
+    });
+    let builder = tauri::http::Response::builder().header("Cache-Control", "no-cache");
+    match answer {
+        Ok((mime, bytes)) => builder.header("Content-Type", mime).body(bytes),
+        Err(reason) => builder
+            .status(404)
+            .header("Content-Type", "text/plain")
+            .body(reason.into_bytes()),
+    }
+    .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -874,5 +911,14 @@ mod tests {
         )
         .unwrap_err();
         assert!(e.contains("steps has 9, at most 8"), "{e}");
+    }
+
+    #[test]
+    fn the_shot_scheme_answers_only_workspace_screens_with_why_not() {
+        let r = shot_response("shot://localhost/?cwd=%2Fnot%20a%2Fworkspace&path=shots%2Fa.png");
+        assert_eq!(r.status(), 404);
+        let body = String::from_utf8(r.body().clone()).unwrap();
+        assert_eq!(body, "/not a/workspace is not a workspace");
+        assert_eq!(shot_response("shot://localhost/").status(), 404);
     }
 }
