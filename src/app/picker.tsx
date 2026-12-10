@@ -266,7 +266,7 @@ export function Picker({
         aria-label={title}
         initialFocus={firstFocus}
         overlayClassName="bg-transparent"
-        className="shadow-popover data-open:slide-in-from-top-[4px]! data-open:zoom-in-[0.98] top-[18vh] w-[min(640px,calc(100%-32px))] border-0 data-open:duration-160"
+        className="shadow-popover data-open:slide-in-from-top-[4px]! data-open:zoom-in-[0.97] top-[18vh] w-[min(640px,calc(100%-32px))] border-0 data-open:duration-240 data-open:ease-out"
       >
         {body}
       </DialogContent>

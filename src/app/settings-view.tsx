@@ -66,6 +66,7 @@ import {
   usePane,
   usePaneId,
 } from './settings-pane'
+import { keepSetting, lastSettings, readSettings } from './settings-read'
 import { ProjectAvatar } from './sidebar'
 import { SimplePane } from './simple-panes'
 import { DEFAULT_FONT } from './terminal-font'
@@ -897,8 +898,7 @@ export function SettingsView({
   /** Terminals that restarting the background process would close. */
   terminals: number
 }) {
-  const [stored, setStored] = useState<Stored | null>(null)
-  const [path, setPath] = useState('settings.json')
+  const [stored, setStored] = useState<Stored | null>(lastSettings()?.settings ?? null)
   const [error, setError] = useState<string | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const pane = usePane()
@@ -907,10 +907,10 @@ export function SettingsView({
   const projectId = paneProject(paneId)
   const project = projects.find((p) => p.id === projectId)
 
+  // What was read last shows at once; the file is read again behind it.
   useEffect(() => {
-    void invoke<{ path: string; settings: Stored }>('read_settings').then(
+    void readSettings().then(
       (read) => {
-        setPath(read.path)
         setStored(read.settings)
       },
       () => {
@@ -928,6 +928,7 @@ export function SettingsView({
   // Shown at once, then saved; a refusal puts the old value back.
   const apply = (id: string, value: SettingValue | null) => {
     noteSetting(id, value)
+    keepSetting(id, value)
     setStored((state) => {
       const next = { ...state }
       if (value === null) delete next[id]
@@ -979,7 +980,7 @@ export function SettingsView({
             {/* The pane fades in and rises a hair; the old one leaves at once. */}
             <div
               key={paneId}
-              className="animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-6 duration-160 ease-out"
+              className="animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-6 duration-300 ease-out"
             >
               {error !== null && <div className={cn(fieldError, 'px-1')}>{error}</div>}
               {project !== undefined && (
@@ -1010,7 +1011,7 @@ export function SettingsView({
                 <HostPane chats={chats} terminals={terminals} onRestart={onRestartHost} />
               )}
               {project === undefined && pane.id === 'about' && (
-                <AboutPane update={update} path={path} />
+                <AboutPane update={update} path={lastSettings()?.path ?? 'settings.json'} />
               )}
             </div>
           </div>

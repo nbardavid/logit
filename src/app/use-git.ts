@@ -44,8 +44,10 @@ async function status(path: string): Promise<FileChange[] | null> {
  */
 export function useGit(activePath: string | undefined, paths: string[], settled = 0) {
   const [changes, setChanges] = useState<Record<string, FileChange[] | null>>({})
-  const [pr, setPr] = useState<PullRequest | null>(null)
-  const [branch, setBranch] = useState<BranchState | null>(null)
+  // Kept per worktree: a switch of workspace shows its branch and PR at once, never the last
+  // workspace's for the length of a git or gh read.
+  const [branches, setBranches] = useState<Record<string, BranchState | null>>({})
+  const [prByPath, setPrByPath] = useState<Record<string, PullRequest | null>>({})
   // Bumped after a write (commit, push, merge…) to read everything again at once.
   const [tick, setTick] = useState(0)
   const refresh = useCallback(() => setTick((t) => t + 1), [])
@@ -78,14 +80,24 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
     const all = key === '' ? [] : key.split('\n')
     const read = async (targets: string[]) => {
       if (!document.hasFocus() && targets.length === 1) return
+      // The branch is read beside the status, not after it.
+      const branchRead =
+        activePath !== undefined && targets.includes(activePath)
+          ? invoke<BranchState>('git_branch', { path: activePath }).catch(() => null)
+          : undefined
       const results = await Promise.all(targets.map(async (p) => [p, await status(p)] as const))
       // Unchanged, the state stays the same object: a poll alone never redraws the window.
       setChanges((state) => {
         const moved = results.filter(([p, c]) => JSON.stringify(state[p]) !== JSON.stringify(c))
         return moved.length === 0 ? state : { ...state, ...Object.fromEntries(moved) }
       })
-      if (activePath !== undefined && targets.includes(activePath)) {
-        setBranch(await invoke<BranchState>('git_branch', { path: activePath }).catch(() => null))
+      if (activePath !== undefined && branchRead !== undefined) {
+        const next = await branchRead
+        setBranches((state) =>
+          JSON.stringify(state[activePath]) === JSON.stringify(next)
+            ? state
+            : { ...state, [activePath]: next }
+        )
       }
     }
     // The active one at once; all of them only when the list or a write changed them, after
@@ -125,9 +137,15 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
     if (next?.state !== 'Open' || !merged.current.has(next.url)) return next
     return { ...next, state: 'Merged' as const }
   }, [])
-  useEffect(() => {
-    setPr(activePath === undefined ? null : (prs.current.get(activePath) ?? null))
-  }, [activePath])
+  /** One worktree's PR, kept for the panel and shown as soon as it is on screen. */
+  const showPr = useCallback((path: string, next: PullRequest | null) => {
+    prs.current.set(path, next)
+    setPrByPath((state) =>
+      path in state && JSON.stringify(state[path]) === JSON.stringify(next)
+        ? state
+        : { ...state, [path]: next }
+    )
+  }, [])
 
   useEffect(() => {
     if (activePath === undefined) return
@@ -151,8 +169,7 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
         // gh didn't answer (offline, asleep): what showed stays, the next poll tries again.
       }
       if (!live || seq !== latest) return
-      prs.current.set(activePath, next)
-      setPr(next)
+      showPr(activePath, next)
       // Its cards in the chats and the report are as fresh as the panel.
       const ref = next === null ? null : prRef(next.url)
       if (ref !== null && next !== null) seedPr(ref, next)
@@ -173,7 +190,7 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
       clearTimeout(timer)
       window.removeEventListener('focus', onFocus)
     }
-  }, [activePath, tick, settled, known])
+  }, [activePath, tick, settled, known, showPr])
 
   // The other worktrees' PRs, read ahead two at a time: after launch, then every few minutes
   // and on coming back to the window.
@@ -195,7 +212,7 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
           )
           if (answer === null || !live) continue
           const next = known(answer.raw === null ? null : toPullRequest(answer.raw))
-          prs.current.set(path, next)
+          showPr(path, next)
           const ref = next === null ? null : prRef(next.url)
           if (ref !== null && next !== null) seedPr(ref, next)
         }
@@ -212,7 +229,7 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
       clearInterval(every)
       window.removeEventListener('focus', onFocus)
     }
-  }, [activePath, key, known])
+  }, [activePath, key, known, showPr])
 
   // A PR merged in the app: the panel shows it merged at once, then reads it (and the branch)
   // again; gh takes a second to say so.
@@ -220,15 +237,16 @@ export function useGit(activePath: string | undefined, paths: string[], settled 
     () =>
       onPrMerged((m) => {
         merged.current.add(m.url)
-        setPr((shown) => (shown?.url === m.url ? { ...shown, state: 'Merged' } : shown))
         for (const [path, known] of prs.current)
-          if (known?.url === m.url) prs.current.set(path, { ...known, state: 'Merged' })
+          if (known?.url === m.url) showPr(path, { ...known, state: 'Merged' })
         refresh()
       }),
-    [refresh]
+    [refresh, showPr]
   )
 
   /** Whether a worktree's PR was last seen merged. */
   const mergedOf = useCallback((path: string) => prs.current.get(path)?.state === 'Merged', [])
+  const branch = activePath === undefined ? null : (branches[activePath] ?? null)
+  const pr = activePath === undefined ? null : (prByPath[activePath] ?? null)
   return { branch, changes, mergedOf, pr, refresh, write }
 }

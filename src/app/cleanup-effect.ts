@@ -8,12 +8,12 @@
  * The sidebar row always crumbles. Reduced motion: the copy fades, nothing moves.
  */
 
-import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef } from 'react'
 
 import type { Workspace } from '../model/catalog'
 
 import { setCardPlaces } from '../cards/pr-store'
+import { readSettings } from './settings-read'
 
 export const CLEANUP_EFFECTS = ['Dust', 'Brush', 'Glint', 'None'] as const
 export type CleanupEffect = (typeof CLEANUP_EFFECTS)[number]
@@ -488,7 +488,7 @@ async function play(effect: CleanupEffect, c: Capture) {
 /** Settings › Appearance; Dust when unset or unreadable. */
 async function chosenEffect(): Promise<CleanupEffect> {
   try {
-    const read = await invoke<{ settings: Record<string, unknown> }>('read_settings')
+    const read = await readSettings()
     return CLEANUP_EFFECTS.find((e) => e === read.settings['ui.cleanupEffect']) ?? 'Dust'
   } catch {
     return 'Dust'

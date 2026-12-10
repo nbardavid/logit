@@ -35,7 +35,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      className="bg-line-strong aria-checked:bg-foreground relative h-[18px] w-8 flex-none rounded-full transition-[background-color] duration-150 ease-[ease] after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(43_40_38/0.2)] after:transition-transform after:duration-150 after:ease-[cubic-bezier(0.2,0,0,1)] aria-checked:after:translate-x-3.5"
+      className="bg-line-strong aria-checked:bg-foreground relative h-[18px] w-8 flex-none rounded-full transition-[background-color] duration-150 ease-[ease] after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(43_40_38/0.2)] after:transition-transform after:duration-300 after:ease-out aria-checked:after:translate-x-3.5"
       onClick={() => onChange(!checked)}
     />
   )

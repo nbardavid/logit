@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Signal } from '../model/catalog'
@@ -315,7 +316,7 @@ function TabButton({
               armed && 'opacity-0'
             )}
           >
-            {item.title}
+            <Swap on={item.title}>{item.title}</Swap>
           </span>
           <span
             className={cn(

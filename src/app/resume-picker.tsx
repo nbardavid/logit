@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
 
+import { keyedCache, useCached } from '@/lib/keyed-cache'
+
 import { Picker, type PickerItem } from './picker'
 import { listable, orderSessions, originLabel, type Session } from './resume'
 
@@ -37,17 +39,21 @@ function age(ms: number): string {
   return `${Math.round(m / (60 * 24))}d ago`
 }
 
+/** Each project's sessions as last read: `/resume` lists them at once and reads again behind. */
+const lists = keyedCache<Session[]>()
+
 /** `/resume`: the project's earlier Claude sessions, wherever in it they ran. */
 export function ResumePicker(props: Props) {
   const { currentPath, mainPath, projectId, workspaces } = props
-  const [sessions, setSessions] = useState<Session[] | null>(null)
+  const read = useCached(lists, projectId)
+  const sessions = read === undefined ? null : orderSessions(read, currentPath)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     void invoke<Session[]>('claude_sessions', { projectId })
-      .then((list) => setSessions(orderSessions(list.filter(listable), currentPath)))
+      .then((list) => lists.set(projectId, list.filter(listable)))
       .catch((error_: unknown) => setError(String(error_)))
-  }, [currentPath, projectId])
+  }, [projectId])
 
   // An open session says so in place of its age: it is live, and picking it goes to its tab.
   const when = (s: Session) => {
@@ -65,7 +71,7 @@ export function ResumePicker(props: Props) {
     }
   })
   let empty = 'No earlier sessions in this project.'
-  if (error !== null) empty = error
+  if (error !== null && sessions === null) empty = error
   else if (sessions === null) empty = 'Loading sessions…'
 
   return (

@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { BranchState, FileChange } from './use-git'
@@ -29,6 +30,7 @@ import {
 } from '../git/pr'
 import { REPORT_STATE, type ReportState } from '../model/report'
 import { isBrowser, type PanelView } from './browser-tabs'
+import { EnterScope, In } from './enter'
 import { countClass, Empty, type FileActions, FileList } from './file-list'
 import { ReportDot } from './report-view'
 import { Dot } from './status-dot'
@@ -239,7 +241,7 @@ function Head({
         }
       >
         <ArrowUpIcon />
-        {pushText}
+        <Swap on={pushText}>{pushText}</Swap>
       </Button>
     )
 
@@ -276,7 +278,11 @@ function Head({
     <section className="flex flex-none flex-col px-5 pt-5 pb-2" aria-label="Pull request">
       {/* The eyebrow: the PR's status as a dot and a word, its number a link; without a PR, the
           branch and its ↑/↓ counts. */}
-      <div className="text-faint flex h-5 min-w-0 items-center gap-2 text-xs">
+      <In
+        key={pr ? `eyebrow-${pr.number}` : 'branch'}
+        enter={swap}
+        className="text-faint flex h-5 min-w-0 items-center gap-2 text-xs"
+      >
         {pr && headline && (
           <>
             <span className="grid size-[11px] flex-none place-items-center">
@@ -309,9 +315,12 @@ function Head({
             )}
           </>
         )}
-      </div>
+      </In>
       {pr && (
-        <>
+        <In
+          key={`title-${pr.number}`}
+          enter="animate-in fade-in slide-in-from-bottom-[4px] duration-300 ease-out"
+        >
           <h2 className="text-foreground mt-1 text-title font-semibold text-balance select-text">
             {pr.title}
           </h2>
@@ -327,7 +336,7 @@ function Head({
               {pr.head} → {pr.base}
             </span>
           </div>
-        </>
+        </In>
       )}
       {pr && asking && path !== undefined && (
         <div
@@ -408,7 +417,11 @@ function Head({
                 onClick={() => setAsking(true)}
               >
                 {action === 'merge' && blocked === null && <GitMergeIcon />}
-                {action === 'merge' ? (blocked ?? 'Merge') : (cleanup?.label ?? 'Clean up')}
+                <Swap
+                  on={action === 'merge' ? (blocked ?? 'Merge') : (cleanup?.label ?? 'Clean up')}
+                >
+                  {action === 'merge' ? (blocked ?? 'Merge') : (cleanup?.label ?? 'Clean up')}
+                </Swap>
               </Button>
             </span>
           )}
@@ -487,8 +500,16 @@ function Tab({
     >
       {cue}
       {label}
-      {count > 0 && <span className={cn(countClass, 'hidden @[20rem]/tabs:inline')}>{count}</span>}
-      {dot && <Dot tone="done" label="New" />}
+      {count > 0 && (
+        <span key={count} className={cn(countClass, 'swap-in hidden @[20rem]/tabs:inline')}>
+          {count}
+        </span>
+      )}
+      {dot && (
+        <span className="swap-in flex">
+          <Dot tone="done" label="New" />
+        </span>
+      )}
     </button>
   )
 }
@@ -533,11 +554,13 @@ function Checks({ pr }: { pr: PullRequest }) {
             aria-label={`${check.name}, ${CHECK_WORD[check.state]}: open on GitHub`}
             onClick={() => void openUrl(check.url)}
           >
-            <CheckDot state={check.state} />
+            <Swap on={check.state} className="flex flex-none">
+              <CheckDot state={check.state} />
+            </Swap>
             <span className="min-w-0 flex-1 truncate">{check.name}</span>
             <span className="text-faint grid flex-none text-xs">
               <span className="col-start-1 row-start-1 transition-opacity duration-120 ease-out group-hover/check:opacity-0 group-focus-visible/check:opacity-0">
-                {CHECK_WORD[check.state]}
+                <Swap on={check.state}>{CHECK_WORD[check.state]}</Swap>
               </span>
               <ArrowUpRightIcon className="col-start-1 row-start-1 size-3 self-center justify-self-end opacity-0 transition-opacity duration-120 ease-out group-hover/check:opacity-100 group-focus-visible/check:opacity-100" />
             </span>
@@ -666,54 +689,69 @@ export function GitPanel(props: GitPanelProps) {
           />
         </div>
       </div>
-      {isBrowser(shown) && props.browser}
+      {isBrowser(shown) && (
+        <div key={`${path ?? ''}:browser`} className="nav-in flex min-h-0 flex-1 flex-col">
+          {props.browser}
+        </div>
+      )}
       {shown === 'report' && report && (
-        <div key={`${path ?? ''}:report-pane`} className="flex min-h-0 flex-1 flex-col">
+        <div key={`${path ?? ''}:report-pane`} className="nav-in flex min-h-0 flex-1 flex-col">
           {report.body}
         </div>
       )}
       {/* A fresh container per workspace and view: WKWebView kept painting the old one. */}
       <div
         key={`${path ?? ''}:${isBrowser(shown) ? 'browser' : shown}`}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4"
+        className="nav-in min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4"
         hidden={isBrowser(shown) || shown === 'report'}
       >
-        {shown === 'changes' && (
-          <Head
-            path={path}
-            pr={pr}
-            branch={props.branch}
-            cleanup={props.cleanup}
-            onChanged={props.onChanged}
-            onError={props.onError}
-            claude={props.claude}
-            changes={changes}
-            onAskPr={props.onAskPr}
-            wsBranch={props.wsBranch}
-            mergeAsk={props.mergeAsk}
-            askSeen={askSeen}
-          />
-        )}
-        <div className="flex flex-col gap-6 px-3 pt-4">
-          {shown === 'changes' && pr && <Checks pr={pr} />}
-          {shown === 'changes' && changes && (
-            <FileList changes={changes} onOpen={onOpenFile} actions={actions} />
-          )}
-          {shown === 'changes' && changes === null && (
-            <Empty icon={FolderXIcon} text="Not a git repository" />
-          )}
-          {shown === 'changes' && changes === undefined && (
-            <div className="grid place-items-center pt-24" aria-label="Reading">
-              {spinner}
-            </div>
-          )}
-          {shown === 'artifacts' && (
-            <Empty
-              icon={GlobeIcon}
-              text="Artifacts Claude publishes in this workspace show here."
+        {/* A workspace or view shown draws at once; what arrives after (the list, a PR) fades in. */}
+        <EnterScope>
+          {shown === 'changes' && (
+            <Head
+              path={path}
+              pr={pr}
+              branch={props.branch}
+              cleanup={props.cleanup}
+              onChanged={props.onChanged}
+              onError={props.onError}
+              claude={props.claude}
+              changes={changes}
+              onAskPr={props.onAskPr}
+              wsBranch={props.wsBranch}
+              mergeAsk={props.mergeAsk}
+              askSeen={askSeen}
             />
           )}
-        </div>
+          <div className="flex flex-col gap-6 px-3 pt-4">
+            {shown === 'changes' && pr && (
+              <In enter="animate-in fade-in duration-160 ease-out">
+                <Checks pr={pr} />
+              </In>
+            )}
+            {shown === 'changes' && changes && (
+              <In enter="animate-in fade-in duration-160 ease-out">
+                <FileList changes={changes} onOpen={onOpenFile} actions={actions} />
+              </In>
+            )}
+            {shown === 'changes' && changes === null && (
+              <In enter="animate-in fade-in duration-160 ease-out">
+                <Empty icon={FolderXIcon} text="Not a git repository" />
+              </In>
+            )}
+            {shown === 'changes' && changes === undefined && (
+              <div className="grid place-items-center pt-24" aria-label="Reading">
+                {spinner}
+              </div>
+            )}
+            {shown === 'artifacts' && (
+              <Empty
+                icon={GlobeIcon}
+                text="Artifacts Claude publishes in this workspace show here."
+              />
+            )}
+          </div>
+        </EnterScope>
       </div>
       {!isBrowser(shown) && setup}
     </aside>

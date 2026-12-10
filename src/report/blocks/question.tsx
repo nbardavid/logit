@@ -1,5 +1,6 @@
 import { CheckIcon } from 'lucide-react'
 
+import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { QuestionBlock } from './types'
@@ -81,12 +82,16 @@ export function Question({
           status === 'pending' ? 'text-warn-ink font-medium' : 'text-muted-foreground'
         )}
       >
-        {status === 'pending' && <span className="bg-warn breathe size-1.5 rounded-full" />}
-        {status === 'answered' && <CheckIcon className="text-good size-3.5" strokeWidth={2} />}
-        {STATUS[status]}
-        {status === 'answered' && answer.length > 0 && (
-          <span className="text-foreground min-w-0 truncate font-medium">{answer.join(', ')}</span>
-        )}
+        <Swap on={status} className="flex min-w-0 items-center gap-1.5">
+          {status === 'pending' && <span className="bg-warn breathe size-1.5 rounded-full" />}
+          {status === 'answered' && <CheckIcon className="text-good size-3.5" strokeWidth={2} />}
+          {STATUS[status]}
+          {status === 'answered' && answer.length > 0 && (
+            <span className="text-foreground min-w-0 truncate font-medium">
+              {answer.join(', ')}
+            </span>
+          )}
+        </Swap>
       </p>
     </section>
   )

@@ -2,10 +2,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { PencilIcon, XIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { Arrive, Presences } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { notify, playChosenSound, waitingAttention } from './app/attention'
@@ -82,8 +83,6 @@ const SPLASH = 'text-muted-foreground grid h-full place-items-center p-6 text-ce
 // White sheets on the ground (DESIGN.md › Surfaces): the chat, and git mode's page.
 const SHEET =
   'bg-background shadow-sheet my-gap mr-gap ml-[calc(var(--gap)-1px)] flex-col overflow-hidden rounded-xl'
-/** A key cap on the ink button. */
-const KBD_INK = 'text-white/60'
 
 export function App() {
   const [removing, markRemoving] = useLeaving()
@@ -211,7 +210,8 @@ export function App() {
   // A host too old to keep gives nothing back until it is restarted.
   const agentAsk = useAgentAsks()
   const restored = useRef(false)
-  useEffect(() => {
+  // Before paint: the empty workspace's composer, held back until now, never flashes first.
+  useLayoutEffect(() => {
     if (status.kind !== 'ready' || host.state.kind === 'loading' || restored.current) return
     restored.current = true
     const list = host.state.kind === 'ready' ? host.state.list : { chats: [], terms: [] }
@@ -372,7 +372,7 @@ export function App() {
           <span>Each piece of work then gets its own worktree, with its chats and terminals.</span>
           <Button onClick={() => void newProject()}>
             Open a folder
-            <Kbd className={KBD_INK}>⌘O</Kbd>
+            <Kbd className="text-white/60">⌘O</Kbd>
           </Button>
         </div>
       </main>
@@ -918,67 +918,68 @@ export function App() {
                       )
                     )
                   )}
-                  {launch}
-                  {launch === null && chat && (
-                    <LiveChatView
-                      chats={chats}
-                      above={toastsOverChat}
-                      id={chat.record.id}
-                      cwd={chat.cwd}
-                      agent={agentOf(chat)}
-                      models={models}
-                      onAgent={(next, typed) => setAgent(chat, next, typed)}
-                      account={{ chosen: chat.record.account, project: project?.accounts }}
-                      onAccount={(a, note) => chats.setAccount(chat.record.id, a, note)}
-                      blocked={host.state.kind === 'blocked'}
-                      commands={availableCommands(chat.state.commands, appWideCommands)}
-                      onSend={(text, images) => void chats.send(chat.record.id, text, images)}
-                      onCommand={(name, args) => runCommand(chat, name, args)}
-                      onAnswer={(...answer) => void chats.answer(chat.record.id, ...answer)}
-                      onInterrupt={() => chats.interrupt(chat.record.id)}
-                      onUnqueue={(ids) => chats.unqueue(chat.record.id, ids)}
-                      onShell={(command) => chats.shell(chat.record.id, command)}
-                      onAskUsage={() => chats.askUsage(chat.record.id)}
-                      onStopTask={(task) => chats.stopTask(chat.record.id, task)}
-                      onOpenFile={openChangedFile}
-                      place={ws?.name}
-                    />
-                  )}
-                  {launch === null && term && (
-                    <TerminalView tabId={term.id} attach={terminals.attach} />
-                  )}
-                  {launch === null && ws === undefined && (
-                    <NoWorkspace
-                      name={project?.name ?? 'No project'}
-                      onNew={() => projectId !== null && setComposeIn(projectId)}
-                    />
-                  )}
-                  {launch === null && ws !== undefined && active === undefined && (
-                    // No tab yet: the chat composer itself, focused; the first Enter makes
-                    // the chat, on the model picked here (the one new chats start on).
-                    <ChatView
-                      above={toastsOverChat}
-                      id={`draft:${ws.id}`}
-                      cwd={ws.path}
-                      place={ws.name}
-                      state={DRAFT}
-                      agent={selection}
-                      models={models}
-                      onAgent={(next) => setSelection(next)}
-                      blocked={host.state.kind === 'blocked'}
-                      commands={appWideCommands}
-                      onSend={(text, images) => {
-                        if (host.state.kind === 'ready') newChat(ws, text, images)
-                        else setNotice({ text: HOST_BLOCKED, title: "Couldn't start a chat" })
-                      }}
-                      onCommand={() => createTab('chat')}
-                      onAnswer={() => {}}
-                      onInterrupt={() => {}}
-                      intro={<DraftIntro onTerminal={() => createTab('terminal')} />}
-                    />
-                  )}
-                  {mode === 'normal' && !chat && active !== undefined && toasts}
-                  {ws === undefined && toasts}
+                  <Arrive on={active?.id ?? ws?.id} className="flex min-h-0 flex-1 flex-col">
+                    {launch}
+                    {launch === null && chat && (
+                      <LiveChatView
+                        chats={chats}
+                        above={toastsOverChat}
+                        id={chat.record.id}
+                        cwd={chat.cwd}
+                        agent={agentOf(chat)}
+                        models={models}
+                        onAgent={(next, typed) => setAgent(chat, next, typed)}
+                        account={{ chosen: chat.record.account, project: project?.accounts }}
+                        onAccount={(a, note) => chats.setAccount(chat.record.id, a, note)}
+                        blocked={host.state.kind === 'blocked'}
+                        commands={availableCommands(chat.state.commands, appWideCommands)}
+                        onSend={(text, images) => void chats.send(chat.record.id, text, images)}
+                        onCommand={(name, args) => runCommand(chat, name, args)}
+                        onAnswer={(...answer) => void chats.answer(chat.record.id, ...answer)}
+                        onInterrupt={() => chats.interrupt(chat.record.id)}
+                        onUnqueue={(ids) => chats.unqueue(chat.record.id, ids)}
+                        onShell={(command) => chats.shell(chat.record.id, command)}
+                        onAskUsage={() => chats.askUsage(chat.record.id)}
+                        onStopTask={(task) => chats.stopTask(chat.record.id, task)}
+                        onOpenFile={openChangedFile}
+                        place={ws?.name}
+                      />
+                    )}
+                    {launch === null && term && (
+                      <TerminalView tabId={term.id} attach={terminals.attach} />
+                    )}
+                    {launch === null && ws === undefined && (
+                      <NoWorkspace
+                        name={project?.name ?? 'No project'}
+                        onNew={() => projectId !== null && setComposeIn(projectId)}
+                      />
+                    )}
+                    {launch === null && ws && !active && host.state.kind !== 'loading' && (
+                      // No tab yet: the chat composer itself, focused; the first Enter makes
+                      // the chat, on the model picked here (the one new chats start on).
+                      <ChatView
+                        above={toastsOverChat}
+                        id={`draft:${ws.id}`}
+                        cwd={ws.path}
+                        place={ws.name}
+                        state={DRAFT}
+                        agent={selection}
+                        models={models}
+                        onAgent={(next) => setSelection(next)}
+                        blocked={host.state.kind === 'blocked'}
+                        commands={appWideCommands}
+                        onSend={(text, images) => {
+                          if (host.state.kind === 'ready') newChat(ws, text, images)
+                          else setNotice({ text: HOST_BLOCKED, title: "Couldn't start a chat" })
+                        }}
+                        onCommand={() => createTab('chat')}
+                        onAnswer={() => {}}
+                        onInterrupt={() => {}}
+                        intro={<DraftIntro onTerminal={() => createTab('terminal')} />}
+                      />
+                    )}
+                  </Arrive>
+                  {(ws === undefined || (!chat && active !== undefined)) && toasts}
                 </main>
                 <RightPanel
                   open={layout.gitOpen && ws !== undefined}
@@ -1031,82 +1032,83 @@ export function App() {
                 onSelect={setGitFile}
               />
             )}
-            {mode === 'git' && ws === undefined && (
-              <div className={QUIET}>No workspace selected</div>
-            )}
+            {mode === 'git' && !ws && <div className={QUIET}>No workspace selected</div>}
           </div>
         </div>
       </div>
 
-      {settingsOpen && (
-        <SettingsView
-          chats={chats.chats.filter((c) => c.state.status === 'working').length}
-          terminals={terminals.tabs.filter((t) => t.exited === undefined).length}
-          onRestartHost={host.restart}
-          onSetProjectAccounts={store.setProjectAccounts}
-          onSetProjectBoat={store.setProjectBoat}
-          onUpdateProject={(id, look) =>
-            void store.updateProject(id, look).catch(fail("Couldn't save the project"))
-          }
-          onAsk={(prompt) => createTab('chat', prompt)}
-          update={appUpdate}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-      {composeIn !== null && (
-        <NewWorkspace
-          projects={projects}
-          projectId={composeIn}
-          selection={selection}
-          models={models}
-          onSelection={setSelection}
-          onCreate={startWork}
-          onClose={() => setComposeIn(null)}
-        />
-      )}
-      {ctxMenu && <ContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />}
-      {overlay === 'projects' && (
-        <Picker
-          title="Go to a workspace, chat, project or action"
-          items={searchItems()}
-          filterable
-          onClose={() => setOverlay(null)}
-          onPick={goToItem}
-        />
-      )}
-      {commandPick?.name === 'mcp' && (
-        <McpPanel
-          request={async (request) => chats.mcp(commandPick.chatId, request)}
-          onClose={() => setCommandPick(null)}
-        />
-      )}
-      {commandPick?.name === 'resume' && project && ws && (
-        <ResumePicker
-          projectId={project.id}
-          mainPath={project.path}
-          workspaces={workspaces[project.id] ?? []}
-          currentPath={ws.path}
-          currentSession={pickFor?.record.sessionId ?? null}
-          openSessions={Object.fromEntries(
-            chats.chats.flatMap((c) =>
-              c.record.sessionId === null ? [] : [[c.record.sessionId, c.record.title]]
-            )
-          )}
-          initialQuery={commandPick.args}
-          onPick={resume}
-          onClose={() => setCommandPick(null)}
-        />
-      )}
-      {overlay === 'new-tab' && (
-        <Picker
-          title={`New tab in ${ws?.name ?? 'this workspace'}`}
-          items={NEW_TAB}
-          filterable={false}
-          anchor={menuAt ?? undefined}
-          onClose={() => setOverlay(null)}
-          onPick={createTab}
-        />
-      )}
+      <Presences>
+        {settingsOpen && (
+          <SettingsView
+            chats={chats.chats.filter((c) => c.state.status === 'working').length}
+            terminals={terminals.tabs.filter((t) => t.exited === undefined).length}
+            onRestartHost={host.restart}
+            onSetProjectAccounts={store.setProjectAccounts}
+            onSetProjectBoat={store.setProjectBoat}
+            onUpdateProject={(id, look) =>
+              void store.updateProject(id, look).catch(fail("Couldn't save the project"))
+            }
+            onAsk={(prompt) => createTab('chat', prompt)}
+            update={appUpdate}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+        {composeIn !== null && (
+          <NewWorkspace
+            projects={projects}
+            projectId={composeIn}
+            selection={selection}
+            models={models}
+            onSelection={setSelection}
+            onCreate={startWork}
+            onClose={() => setComposeIn(null)}
+          />
+        )}
+        {ctxMenu && <ContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />}
+        {overlay === 'projects' && (
+          <Picker
+            title="Go to a workspace, chat, project or action"
+            items={searchItems()}
+            filterable
+            onClose={() => setOverlay(null)}
+            onPick={goToItem}
+          />
+        )}
+        {commandPick?.name === 'mcp' && (
+          <McpPanel
+            chatId={commandPick.chatId}
+            request={async (request) => chats.mcp(commandPick.chatId, request)}
+            onClose={() => setCommandPick(null)}
+          />
+        )}
+        {commandPick?.name === 'resume' && project && ws && (
+          <ResumePicker
+            projectId={project.id}
+            mainPath={project.path}
+            workspaces={workspaces[project.id] ?? []}
+            currentPath={ws.path}
+            currentSession={pickFor?.record.sessionId ?? null}
+            openSessions={Object.fromEntries(
+              chats.chats.flatMap((c) =>
+                c.record.sessionId === null ? [] : [[c.record.sessionId, c.record.title]]
+              )
+            )}
+            initialQuery={commandPick.args}
+            onPick={resume}
+            onClose={() => setCommandPick(null)}
+          />
+        )}
+        {overlay === 'new-tab' && (
+          <Picker
+            title={`New tab in ${ws?.name ?? 'this workspace'}`}
+            items={NEW_TAB}
+            filterable={false}
+            anchor={menuAt ?? undefined}
+            onClose={() => setOverlay(null)}
+            onPick={createTab}
+          />
+        )}
+      </Presences>
     </div>
   )
 }

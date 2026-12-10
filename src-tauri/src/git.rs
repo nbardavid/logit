@@ -105,11 +105,15 @@ pub fn tool_path() -> String {
     format!("{home}/.bun/bin:{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:{path}")
 }
 
+/// Reads never take git's index lock (they run side by side, and beside a stage or discard).
+const NO_LOCKS: (&str, &str) = ("GIT_OPTIONAL_LOCKS", "0");
+
 fn run(program: &str, cwd: &str, args: &[&str]) -> Result<(bool, String), String> {
     let output = Command::new(program)
         .args(args)
         .current_dir(cwd)
         .env("PATH", tool_path())
+        .env(NO_LOCKS.0, NO_LOCKS.1)
         .output()
         .map_err(|e| format!("{program}: {e}"))?;
     Ok((
@@ -120,17 +124,27 @@ fn run(program: &str, cwd: &str, args: &[&str]) -> Result<(bool, String), String
 
 #[tauri::command(async)]
 pub fn git_status(path: String) -> Result<Vec<FileChange>, String> {
-    let (ok, status) = run(
-        "git",
-        &path,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-    )?;
+    // The two reads are independent: side by side, the panel waits for the slower one only.
+    let (status, numstat) = std::thread::scope(|s| {
+        let numstat = s.spawn(|| run("git", &path, &["diff", "--numstat", "-z", "HEAD"]));
+        let status = run(
+            "git",
+            &path,
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        );
+        (
+            status,
+            numstat
+                .join()
+                .unwrap_or_else(|_| Err("git diff panicked".into())),
+        )
+    });
+    let (ok, status) = status?;
     if !ok {
         return Err(format!("{path} is not a git repository"));
     }
     // A repository without commits has no HEAD to diff against: counts stay empty.
-    let numstat = run("git", &path, &["diff", "--numstat", "-z", "HEAD"])
-        .map(|(_, out)| parse_numstat(&out))?;
+    let numstat = numstat.map(|(_, out)| parse_numstat(&out))?;
     Ok(parse_porcelain(&status)
         .into_iter()
         .map(|e| {
@@ -197,6 +211,7 @@ fn output_within(
         .args(args)
         .current_dir(cwd)
         .env("PATH", tool_path())
+        .env(NO_LOCKS.0, NO_LOCKS.1)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -326,16 +341,31 @@ pub struct Branches {
 
 #[tauri::command(async)]
 pub fn git_branches(path: String) -> Result<Branches, String> {
-    let (ok, out) = run(
-        "git",
-        &path,
-        &[
-            "for-each-ref",
-            "--sort=-committerdate",
-            "refs/heads",
-            "--format=%(refname:short)",
-        ],
-    )?;
+    // The default branch is asked beside the list, not after it.
+    let (list, head) = std::thread::scope(|s| {
+        let head = s.spawn(|| {
+            run(
+                "git",
+                &path,
+                &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            )
+        });
+        let list = run(
+            "git",
+            &path,
+            &[
+                "for-each-ref",
+                "--sort=-committerdate",
+                "refs/heads",
+                "--format=%(refname:short)",
+            ],
+        );
+        (
+            list,
+            head.join().unwrap_or_else(|_| Err("git panicked".into())),
+        )
+    });
+    let (ok, out) = list?;
     if !ok {
         return Err(format!("{path} is not a git repository"));
     }
@@ -344,11 +374,7 @@ pub fn git_branches(path: String) -> Result<Branches, String> {
         .filter(|l| !l.is_empty())
         .map(String::from)
         .collect();
-    let origin = match run(
-        "git",
-        &path,
-        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-    ) {
+    let origin = match head {
         Ok((true, head)) => {
             let head = head.trim();
             Some(head.strip_prefix("origin/").unwrap_or(head).to_string())

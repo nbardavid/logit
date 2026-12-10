@@ -1,6 +1,7 @@
 // The terminals' font, from Settings › Terminal: read once, then kept in step as it changes,
 // so open terminals follow at once.
-import { invoke } from '@tauri-apps/api/core'
+
+import { readSettings } from './settings-read'
 
 export const DEFAULT_FONT = '"Geist Mono", ui-monospace, Menlo, monospace'
 export const DEFAULT_SIZE = 12.5
@@ -25,7 +26,7 @@ let stored: Record<string, unknown> = {}
 let current: TerminalFont = fontFrom(stored)
 const listeners = new Set<(font: TerminalFont) => void>()
 
-void invoke<{ settings: Record<string, unknown> }>('read_settings')
+void readSettings()
   .then((read) => {
     stored = read.settings
     current = fontFrom(stored)

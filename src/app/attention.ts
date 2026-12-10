@@ -1,7 +1,6 @@
 // How a chat that finished or asks something gets heard: a sound (the aimux TUI's three,
 // played by the window itself) and, with the window in the back, a system notification.
 // Everything here fails quietly; a sound that cannot play is a silent one.
-import { invoke } from '@tauri-apps/api/core'
 import {
   isPermissionGranted,
   requestPermission,
@@ -16,6 +15,7 @@ import ding from '../assets/sounds/ding.wav'
 import plane from '../assets/sounds/plane.wav'
 import { toolSummary } from '../chat/model'
 import { effectiveValue, rowById, type SettingValue } from '../settings/schema'
+import { readSettings } from './settings-read'
 
 const FILES: Record<string, string> = { Bell: bell, Ding: ding, Plane: plane }
 
@@ -52,7 +52,7 @@ export function playSettingsSound(settings: Record<string, SettingValue | undefi
 /** Plays the chosen sound, read fresh so a change in Settings applies at once. */
 export async function playChosenSound(): Promise<void> {
   try {
-    const { settings } = await invoke<{ settings: Record<string, SettingValue> }>('read_settings')
+    const { settings } = await readSettings()
     playSettingsSound(settings)
   } catch {
     // Unreadable settings: stay quiet.

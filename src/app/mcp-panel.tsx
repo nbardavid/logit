@@ -2,6 +2,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { keyedCache } from '@/lib/keyed-cache'
 import { cn } from '@/lib/utils'
 
 import {
@@ -33,15 +34,22 @@ const TONE: Record<McpServer['state'], Tone> = {
 const AUTH_POLL = 2000
 const AUTH_WAIT = 5 * 60_000
 
+/** Each chat's servers as last listed: `/mcp` opens on them while it asks again. */
+const lists = keyedCache<McpServer[]>()
+
 interface Props {
   /** Sends one control request to the chat's Claude; rejects with what went wrong. */
   request: (request: McpRequest) => Promise<Record<string, unknown>>
+  /** The chat it was typed in: its last list shows at once. */
+  chatId?: string
   onClose: () => void
 }
 
 /** `/mcp`: the chat's MCP servers, their state, and what can be done to each. */
-export function McpPanel({ onClose, request }: Props) {
-  const [servers, setServers] = useState<McpServer[] | null>(null)
+export function McpPanel({ chatId, onClose, request }: Props) {
+  const [servers, setServers] = useState<McpServer[] | null>(() =>
+    chatId === undefined ? null : (lists.get(chatId) ?? null)
+  )
   const [error, setError] = useState<string | null>(null)
   /** Rows with an action in flight, and what it is. */
   const [busy, setBusy] = useState<Record<string, McpAction>>({})
@@ -62,8 +70,9 @@ export function McpPanel({ onClose, request }: Props) {
     if (list === null) throw new Error('Claude Code sent no server list.')
     setServers(list)
     setError(null)
+    if (chatId !== undefined) lists.set(chatId, list)
     return list
-  }, [])
+  }, [chatId])
 
   useEffect(() => {
     open.current = true
@@ -139,7 +148,7 @@ export function McpPanel({ onClose, request }: Props) {
         aria-label="MCP servers"
         initialFocus={() => root.current ?? true}
         overlayClassName="bg-transparent"
-        className="shadow-popover data-open:slide-in-from-top-[4px]! data-open:zoom-in-[0.98] top-[18vh] w-[min(640px,calc(100%-32px))] border-0 data-open:duration-160"
+        className="shadow-popover data-open:slide-in-from-top-[4px]! data-open:zoom-in-[0.97] top-[18vh] w-[min(640px,calc(100%-32px))] border-0 data-open:duration-240 data-open:ease-out"
       >
         <div ref={root} tabIndex={-1} className="flex flex-col outline-none" onKeyDown={onKeyDown}>
           <div className="border-border flex h-12 items-center border-b px-4">
@@ -164,8 +173,9 @@ export function McpPanel({ onClose, request }: Props) {
             ))}
             {note !== null && (
               <div
+                key={note}
                 className={cn(
-                  'flex h-12 items-center gap-2 px-2.5 text-sm',
+                  'animate-in fade-in flex h-12 items-center gap-2 px-2.5 text-sm duration-160 ease-out',
                   error === null ? 'text-faint' : 'text-critical-ink'
                 )}
               >
@@ -229,7 +239,11 @@ function Row({ act, busy, error, hot, loader, onHover, onRun, server }: RowProps
           {server.name}
         </span>
         <span
-          className={cn('truncate text-xs', detail === null ? 'text-faint' : 'text-critical-ink')}
+          key={detail ?? meta}
+          className={cn(
+            'animate-in fade-in truncate text-xs duration-160 ease-out',
+            detail === null ? 'text-faint' : 'text-critical-ink'
+          )}
           title={detail ?? meta}
         >
           {detail ?? meta}

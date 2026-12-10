@@ -9,7 +9,7 @@
 /** The popup. Sized by its content; a dropdown adds its own width rule. Enters in 150ms with
  * a fade, a 3px slide from its anchor and a 0.98 scale; leaves in 110ms with a fade. */
 export const menuPopupClass =
-  'bg-popover text-popover-foreground shadow-popover z-50 flex max-h-(--available-height) min-w-[200px] origin-(--transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-xl p-1 text-sm outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.98] data-open:duration-150 data-open:ease-out data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 data-closed:ease-in data-[side=bottom]:slide-in-from-top-[3px] data-[side=top]:slide-in-from-bottom-[3px] data-[side=left]:slide-in-from-right-[3px] data-[side=right]:slide-in-from-left-[3px]'
+  'bg-popover text-popover-foreground shadow-popover z-50 flex max-h-(--available-height) min-w-[200px] origin-(--transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-xl p-1 text-sm outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.98] data-open:duration-240 data-open:ease-out data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 data-closed:ease-in data-[side=bottom]:slide-in-from-top-[4px] data-[side=top]:slide-in-from-bottom-[4px] data-[side=left]:slide-in-from-right-[3px] data-[side=right]:slide-in-from-left-[3px]'
 
 /** One 28px row. Icons are 14px faint, ink when highlighted. `data-variant="destructive"`
  * reads red. */

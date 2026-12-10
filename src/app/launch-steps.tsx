@@ -121,7 +121,7 @@ export function LaunchSteps({
               return (
                 <li
                   key={step.key}
-                  className="animate-in fade-in slide-in-from-bottom-[4px] flex gap-3 duration-200 ease-out"
+                  className="animate-in fade-in slide-in-from-bottom-[4px] flex gap-3 duration-300 ease-out"
                   style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}
                 >
                   <div className="flex flex-col items-center">

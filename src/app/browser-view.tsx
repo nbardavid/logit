@@ -75,7 +75,7 @@ export function BrowserView({
             <span className="min-w-0 truncate font-medium">{artifact.title || 'Artifact'}</span>
             <ChevronDownIcon
               className={cn(
-                'text-label size-3.5 flex-none transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)]',
+                'text-label size-3.5 flex-none transition-transform duration-250 ease-out',
                 picking && 'rotate-180'
               )}
             />

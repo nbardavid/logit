@@ -24,6 +24,14 @@ type Stored = Omit<ReportEntry, 'unread'>
 
 const FIRST: Stored = { error: null, loading: true, report: null }
 
+/** Whether a page holds screens: the list's copy has none of its images, so it waits. */
+const hasScreens = (node: unknown): boolean =>
+  Array.isArray(node)
+    ? node.some(hasScreens)
+    : typeof node === 'object' &&
+      node !== null &&
+      ((node as { kind?: unknown }).kind === 'screens' || Object.values(node).some(hasScreens))
+
 /** The entry once a read answered: what it read, with no error and no loading. */
 export const settle = (report: Report | null): Stored => ({ error: null, loading: false, report })
 
@@ -101,6 +109,12 @@ export function useReports(workspaceId: string | undefined) {
     report !== null && !isSeen(seen, wsId, report.at)
   const entryOf = (wsId: string): ReportEntry | undefined => {
     const own = entries[wsId]
+    // Not read yet: the list's copy draws the page at once (its text; the screens follow).
+    if (own === undefined || (own.report === null && own.loading)) {
+      const listed = list.reports?.find((r) => r.workspaceId === wsId)
+      if (listed !== undefined && !hasScreens(listed.sections))
+        return { ...FIRST, report: listed, unread: unreadOf(wsId, listed) }
+    }
     return own === undefined ? undefined : { ...own, unread: unreadOf(wsId, own.report) }
   }
 

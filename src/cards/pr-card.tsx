@@ -258,7 +258,7 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
       <MetaItem>{repo}</MetaItem>
       {loading && <Bar className="w-28" />}
       {branch !== '' && (
-        <MetaItem className="max-w-full" title={branch}>
+        <MetaItem className={cn(SWAP, 'max-w-full')} title={branch}>
           <span className="truncate font-mono">{branch}</span>
         </MetaItem>
       )}
@@ -276,9 +276,13 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
           )}
         </MetaItem>
       )}
-      {open && review !== null && <MetaItem className={review[1]}>{review[0]}</MetaItem>}
+      {open && review !== null && (
+        <MetaItem key={review[0]} className={cn(SWAP, review[1])}>
+          {review[0]}
+        </MetaItem>
+      )}
       {pr !== null && pr.additions + pr.deletions > 0 && (
-        <MetaItem className="font-mono tabular-nums">
+        <MetaItem className={cn(SWAP, 'font-mono tabular-nums')}>
           <span className="text-good">+{pr.additions}</span>
           <span className="text-critical">−{pr.deletions}</span>
         </MetaItem>

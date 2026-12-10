@@ -1,10 +1,12 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+
 // What Claude shows with logit's `show` tool, drawn in the transcript where it called it: the
 // report's blocks, in the chat's column. Its screens are paths in the worktree: in the app the
 // `<img>` loads them straight from the `shot:` scheme (images inside a workspace only, read on a
 // thread of their own); a screen it can't load, and every screen in the web preview, goes
 // through `shown_image`, which says why it is missing, and is kept while the window lives.
-import { invoke, isTauri } from '@tauri-apps/api/core'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Presence } from '@/lib/presence'
 
 import type { Block } from '../chat/model'
 import type { Shot } from '../report/blocks/primitives'
@@ -146,7 +148,9 @@ export function ShownBlocks({
         }}
       />
       <PrCards links={cards} cwd={cwd} />
-      {zoom !== null && <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />}
+      <Presence>
+        {zoom !== null && <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />}
+      </Presence>
     </div>
   )
 }

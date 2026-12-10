@@ -134,7 +134,7 @@ export function QuestionBar({
         className={cn(
           'group/bar bg-background hover:bg-hover shadow-composer flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-left text-sm transition-[background-color,opacity] duration-120',
           away
-            ? 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-140 ease-out'
+            ? 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
             : 'opacity-0 duration-100 ease-in'
         )}
         // The composer keeps the focus: Enter and the numbers still answer.

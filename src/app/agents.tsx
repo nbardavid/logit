@@ -83,7 +83,7 @@ export function RunningAgents({
 }) {
   if (runs.length === 0) return null
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-[4px] flex flex-wrap gap-1.5 duration-160 ease-out">
+    <div className="animate-in fade-in slide-in-from-bottom-[4px] flex flex-wrap gap-1.5 duration-300 ease-out">
       {runs.map((run) => {
         const task = run.task
         return (

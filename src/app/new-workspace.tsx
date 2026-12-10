@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
+import { keyedCache, useCached } from '@/lib/keyed-cache'
 import { cn } from '@/lib/utils'
 
 import type { Image } from '../chat/model'
@@ -85,23 +86,22 @@ interface Branches {
   default: string | null
 }
 
+/** Each project's branches as last read (kept across launches): the composer opens with its
+ * base already picked, and reads them again behind. */
+const branchLists = keyedCache<Branches>('logit.branches', 20)
+
+/** Reads a project's branches into the cache; failures keep what was there. */
+export async function readBranches(path: string) {
+  const branches = await invoke<Branches>('git_branches', { path }).catch(() => null)
+  if (branches !== null) branchLists.set(path, branches)
+}
+
 /** The project's branches, and the one a new workspace forks from unless you pick another. */
 function useBranches(path: string | undefined) {
-  const [state, setState] = useState<{ path?: string; branches: Branches | null }>({
-    branches: null,
-  })
   useEffect(() => {
-    if (path === undefined) return
-    let live = true
-    invoke<Branches>('git_branches', { path }).then(
-      (branches) => live && setState({ branches, path }),
-      () => live && setState({ branches: null, path })
-    )
-    return () => {
-      live = false
-    }
+    if (path !== undefined) void readBranches(path)
   }, [path])
-  return state.path === path ? state.branches : null
+  return useCached(branchLists, path ?? null) ?? null
 }
 
 /** One box for a new piece of work: where, what to ask, and who does it. Enter starts it. */
@@ -127,6 +127,11 @@ export function NewWorkspace(props: Props) {
   const [onBoat, setOnBoat] = useState(false)
   const boat = onBoat && project?.boat !== null && project?.boat !== undefined
   const branches = useBranches(project?.path)
+  // The other projects' branches too, behind: switching project here shows its base at once.
+  const paths = props.projects.map((p) => p.path).join('\n')
+  useEffect(() => {
+    for (const path of paths.split('\n')) if (path !== '') void readBranches(path)
+  }, [paths])
   const [picked, setPicked] = useState<{ projectId: string; base: string } | null>(null)
   const base = picked?.projectId === projectId ? picked.base : (branches?.default ?? null)
   const recent = (recentBases()[projectId] ?? []).filter(
@@ -204,23 +209,25 @@ export function NewWorkspace(props: Props) {
           </Menu>
           <span className="min-w-0 flex-1" />
           {base !== null && (
-            <Combo
-              className="text-muted-foreground h-7 pr-1.5 pl-2 font-mono text-xs font-normal"
-              align="end"
-              alignOffset={6}
-              popupClassName="w-[280px]"
-              finalFocus={field}
-              button={
-                <>
-                  <GitBranchIcon className="size-3.5 flex-none" />
-                  <span className="max-w-[180px] truncate">{base}</span>
-                </>
-              }
-              options={baseOptions}
-              selected={base}
-              placeholder="Search branches"
-              onPick={(b) => setPicked({ base: b, projectId })}
-            />
+            <span className="animate-in fade-in flex duration-160 ease-out">
+              <Combo
+                className="text-muted-foreground h-7 pr-1.5 pl-2 font-mono text-xs font-normal"
+                align="end"
+                alignOffset={6}
+                popupClassName="w-[280px]"
+                finalFocus={field}
+                button={
+                  <>
+                    <GitBranchIcon className="size-3.5 flex-none" />
+                    <span className="max-w-[180px] truncate">{base}</span>
+                  </>
+                }
+                options={baseOptions}
+                selected={base}
+                placeholder="Search branches"
+                onPick={(b) => setPicked({ base: b, projectId })}
+              />
+            </span>
           )}
         </div>
         <ImageStrip
@@ -251,7 +258,14 @@ export function NewWorkspace(props: Props) {
             }
           }}
         />
-        {error !== null && <div className="text-critical-ink px-4 pb-2 text-sm">{error}</div>}
+        {error !== null && (
+          <div
+            key={error}
+            className="text-critical-ink animate-in fade-in slide-in-from-top-[2px] px-4 pb-2 text-sm duration-300 ease-out"
+          >
+            {error}
+          </div>
+        )}
         <div className="flex h-12 flex-none items-center gap-3 pr-2.5 pl-2">
           <ModelSelect value={props.selection} models={props.models} onChange={props.onSelection} />
           {project?.boat && (
@@ -279,8 +293,28 @@ export function NewWorkspace(props: Props) {
               : '⇧↩ new line'}
           </span>
           <Button size="sm" disabled={busy} onClick={create}>
-            {busy ? 'Creating…' : 'Create'}
-            {!busy && <Kbd className="text-white/60">↩</Kbd>}
+            {/* Both labels share one cell: the button keeps its width as they cross-fade. */}
+            <span className="grid">
+              <span
+                aria-hidden={busy}
+                className={cn(
+                  'col-start-1 row-start-1 flex items-center gap-1.5 transition-opacity duration-120 ease-out',
+                  busy && 'opacity-0'
+                )}
+              >
+                Create
+                <Kbd className="text-white/60">↩</Kbd>
+              </span>
+              <span
+                aria-hidden={!busy}
+                className={cn(
+                  'col-start-1 row-start-1 text-center transition-opacity duration-120 ease-out',
+                  !busy && 'opacity-0'
+                )}
+              >
+                Creating…
+              </span>
+            </span>
           </Button>
         </div>
       </DialogContent>

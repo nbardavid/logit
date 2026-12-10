@@ -31,18 +31,26 @@ isn't. Reference for layout, density and feel: Conductor.build. For craft: Linea
 Motion explains change: where something came from, what replaced what. Never ornamental,
 never in the way. Every state change that would otherwise "pop" gets a transition.
 
+Motion is alive, never bouncy: anything that appears, leaves or changes in place fades
+(a short fade, a few pixels of rise at most), on one soft landing curve (`--ease-soft`, which
+every `ease-out` uses). No overshoot, no scale pops. Heights and panels glide (`--glide`).
+Fades never hold input: what is clicked or typed acts at once. Exits stay short and plain.
+
 | What                                            | Duration  | Curve       | Movement                                                |
 | ----------------------------------------------- | --------- | ----------- | ------------------------------------------------------- |
 | Hover / pressed colours                         | 120ms     | ease-out    | colour only                                             |
-| Menus, popovers, combos, tooltips (enter)       | 140–160ms | ease-out    | fade + 2–4px slide from the anchor, scale 0.98 → 1      |
+| Menus, popovers, combos, tooltips (enter)       | 240ms     | soft out    | fade + 4px slide from the anchor, scale 0.98 → 1        |
 | Same (exit)                                     | 100–120ms | ease-in     | fade only                                               |
-| Composer dialog                                 | 180ms     | ease-out    | fade + 6px rise; veil (12 % ink) fades                  |
-| New message / block / card                      | 200–280ms | ease-out    | fade + 6px rise; only what arrives (`enter.tsx`)        |
+| Composer dialog                                 | 300ms     | soft out    | fade + 6px rise; veil (12 % ink) fades                  |
+| New message / block / card                      | 300ms     | soft out    | fade + 6px rise; only what arrives (`enter.tsx`)        |
 | Expand / collapse (tool rows, "Show all")       | 180ms     | ease-in-out | height + fade, no jump                                  |
 | A question answered (its card folds away)       | 180ms     | ease-in-out | height + fade; its one-line record rises in its place   |
 | Tabs: open, close, reorder                      | 160ms     | ease-out    | width and position slide; neighbours make room          |
-| Panels (sidebar ⌘S, git ⌥⌘B)                    | 200ms     | ease-in-out | layout lands at once; transform slide (FLIP), no reflow |
+| Panels (sidebar ⌘S, git ⌥⌘B)                    | 350ms     | glide       | layout lands at once; transform slide (FLIP), no reflow |
 | Status changes (dots, badges, counts)           | 160ms     | ease-out    | cross-fade; waiting dots breathe (opacity only)         |
+| Navigation (workspace, chat, panel page)        | 260ms     | soft out    | fade + 4px rise of the new page (`Arrive`, `nav-in`)    |
+| A control swaps (Send ↔ Stop, a label)          | 200ms     | soft out    | fade in place (`swap-in`)                               |
+| A row appears or leaves (queue, permission)     | 300ms     | glide       | grid rows + fade (`Fold`), kept drawn while it folds    |
 | Sidebar row finishes / waits (flash)            | 1.2s      | ease-out    | opacity only: swell, hold, fade back to nothing         |
 | Inline confirmations (⌘W twice, discard, merge) | 120ms     | ease-out    | label cross-fade in place, no layout shift              |
 | Clean up (a merged workspace leaves)            | 340–760ms | per style   | Dust, Brush or Glint (Settings › Appearance)            |
@@ -62,9 +70,16 @@ never in the way. Every state change that would otherwise "pop" gets a transitio
   blocks nothing, a sidebar row's flash, a notification that moves nothing, and the chat
   background, a scene the user chose that plays behind everything and stops when motion is reduced. Nothing that delays an action the user already took.
 - Respect `prefers-reduced-motion`: keep fades, drop movement.
-- Entrances play for what is new, never for what was already there: a chat switched back to,
-  the sidebar shown again, a task page for another workspace draw at once. `EnterScope` and
-  `In` (`app/enter.tsx`) decide it per element as it mounts.
+- Messages, blocks and cards rise only when they are new (`EnterScope` and `In`,
+  `app/enter.tsx`): a chat switched back to does not replay its transcript. Navigation is
+  different: the page that replaces another (`Arrive`, `lib/presence.tsx`) fades in with a
+  4px rise, played by the Web Animations API on the same element, so nothing remounts and no
+  key or click waits on it.
+- What leaves fades out: dialogs, popovers, menus and zoomed screenshots stay drawn through
+  `Presence` while Base UI plays their exit (`useClosing`); rows fold with `Fold`.
+- Nothing waits on a spinner when it was already known: settings, branches, PRs, diffs,
+  servers and quotas are kept in memory (`settings-read.ts`, `lib/keyed-cache.ts`) and drawn
+  at once, refreshed behind. A sent prompt shows before any IPC answers.
 - Panels stay mounted while hidden: their box takes its final width at once and the sheet
   slides in by `transform` (Web Animations), the content beside it following by FLIP. Nothing
   reflows mid-way; reduced motion skips the slide.

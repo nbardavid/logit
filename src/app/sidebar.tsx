@@ -21,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Project, Signal, Workspace } from '../model/catalog'
@@ -429,7 +430,7 @@ export function Sidebar(props: Props) {
                       <span className="min-w-0 flex-[0_1_auto] truncate">{project.name}</span>
                       <ChevronRightIcon
                         className={cn(
-                          'size-3.5 opacity-0 transition-[opacity,rotate] duration-[120ms,150ms] ease-[ease,cubic-bezier(0.2,0,0,1)] group-hover/row:opacity-100',
+                          'size-3.5 opacity-0 transition-[opacity,rotate] duration-[120ms,250ms] ease-[ease,var(--ease-soft)] group-hover/row:opacity-100',
                           open && 'rotate-90'
                         )}
                       />
@@ -479,8 +480,9 @@ export function Sidebar(props: Props) {
                           const at = rows.indexOf(top)
                           const id = top.row.ws.id
                           return (
-                            <div
+                            <In
                               key={id}
+                              enter="nav-in"
                               data-reorder-id={id}
                               className={cn(
                                 'flex flex-col rounded-md transition-[box-shadow,background-color] duration-120',
@@ -500,7 +502,7 @@ export function Sidebar(props: Props) {
                                   />
                                 </TreeFold>
                               ))}
-                            </div>
+                            </In>
                           )
                         })}
                       </div>
@@ -805,7 +807,9 @@ function WorkspaceRow(
               )}
             >
               {icon}
-              <span className={titleClass}>{title}</span>
+              <Swap on={title} className={titleClass}>
+                {title}
+              </Swap>
             </span>
             {meta}
           </TooltipTrigger>
@@ -829,7 +833,7 @@ function WorkspaceRow(
               {kids}
               <ChevronRightIcon
                 className={cn(
-                  'size-3.5 transition-[rotate] duration-150 ease-[cubic-bezier(0.2,0,0,1)]',
+                  'size-3.5 transition-[rotate] duration-250 ease-out',
                   !tree.folded && 'rotate-90'
                 )}
               />
@@ -885,7 +889,7 @@ function KidsCount({ tree }: { tree: RowTree }) {
         {asks ? tree.asking : n}
         <ChevronRightIcon
           className={cn(
-            'size-3 transition-[rotate] duration-150 ease-[cubic-bezier(0.2,0,0,1)]',
+            'size-3 transition-[rotate] duration-250 ease-out',
             !tree.folded && 'rotate-90'
           )}
         />
@@ -1010,10 +1014,7 @@ function ParkedHead({
       <span>Parked</span>
       <span className="font-normal tabular-nums">{count}</span>
       <ChevronRightIcon
-        className={cn(
-          'size-3.5 transition-[rotate] duration-150 ease-[cubic-bezier(0.2,0,0,1)]',
-          open && 'rotate-90'
-        )}
+        className={cn('size-3.5 transition-[rotate] duration-250 ease-out', open && 'rotate-90')}
       />
     </button>
   )

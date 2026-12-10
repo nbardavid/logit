@@ -94,7 +94,10 @@ export function TopBar(props: Props) {
         {props.tools}
         {props.canDiff && (
           // A disabled button gets no hover of its own: the tip says why on its wrapper.
-          <span className="flex" data-tip={props.noChanges ? 'No changes' : 'Review the diff · ⌘G'}>
+          <span
+            className="swap-in flex"
+            data-tip={props.noChanges ? 'No changes' : 'Review the diff · ⌘G'}
+          >
             <Button
               variant="ghost"
               className={cn(barButtonClass(props.gitMode), 'disabled:opacity-45')}
@@ -111,7 +114,7 @@ export function TopBar(props: Props) {
           <Button
             variant="ghost"
             size="icon"
-            className={cn(props.gitOpen && 'text-foreground')}
+            className={cn('swap-in', props.gitOpen && 'text-foreground')}
             aria-label="Git panel (⌥⌘B)"
             aria-pressed={props.gitOpen}
             data-tip="Git panel · ⌥⌘B"

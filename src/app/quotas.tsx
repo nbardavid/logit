@@ -125,7 +125,10 @@ export function Quotas({
       <Popover>
         <PopoverTrigger className="text-faint hover:text-muted-foreground hover:bg-hover data-popup-open:bg-hover inline-flex h-7 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs whitespace-nowrap transition-[background-color,color,scale] duration-120 active:scale-[0.96]">
           {tight ? (
-            <>
+            <span
+              key={`${current}|${tight.label}`}
+              className="animate-in fade-in inline-flex items-center gap-1.5 duration-160 ease-out"
+            >
               <span
                 className={cn('size-1.5 flex-none rounded-full', barTone(tight.percent ?? 0))}
               />
@@ -134,9 +137,11 @@ export function Quotas({
                 {Math.round(tight.percent ?? 0)}%
               </span>
               {tight.timeRemaining !== null && <span>· {tight.timeRemaining}</span>}
-            </>
+            </span>
           ) : (
-            <span className="text-faint">Quotas unavailable</span>
+            <span className="text-faint animate-in fade-in duration-160 ease-out">
+              Quotas unavailable
+            </span>
           )}
         </PopoverTrigger>
         <PopoverContent
@@ -156,7 +161,9 @@ export function Quotas({
             </div>
           ))}
           {error !== null && (
-            <div className="text-critical-ink py-3 text-xs [overflow-wrap:anywhere]">{error}</div>
+            <div className="text-critical-ink animate-in fade-in py-3 text-xs duration-160 ease-out [overflow-wrap:anywhere]">
+              {error}
+            </div>
           )}
         </PopoverContent>
       </Popover>

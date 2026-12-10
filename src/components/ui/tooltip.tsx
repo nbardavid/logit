@@ -39,7 +39,7 @@ function TooltipContent({
       >
         <TooltipPrimitive.Popup
           className={cn(
-            'bg-foreground text-background data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-[side=bottom]:slide-in-from-top-[2px] data-[side=top]:slide-in-from-bottom-[2px] z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap duration-120 select-none',
+            'bg-foreground text-background data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-[side=bottom]:slide-in-from-top-[2px] data-[side=top]:slide-in-from-bottom-[2px] z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap duration-120 data-open:duration-250 data-open:ease-out data-open:zoom-in-[0.98] select-none',
             className
           )}
           data-slot="tooltip-content"

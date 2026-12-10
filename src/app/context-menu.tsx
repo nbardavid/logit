@@ -10,6 +10,7 @@ import {
   menuSeparatorClass,
   menuShortcutClass,
 } from '@/lib/menu-styles'
+import { useClosing } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 export interface MenuAction {
@@ -44,6 +45,7 @@ export interface MenuState {
 
 /** A right-click menu at the pointer; a destructive item asks for confirmation in the menu itself. */
 export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
+  const closing = useClosing()
   const [asking, setAsking] = useState<MenuAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -80,7 +82,7 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
   )
 
   return (
-    <Menu.Root open onOpenChange={(open) => !open && onClose()}>
+    <Menu.Root open={!closing} onOpenChange={(open) => !open && onClose()}>
       <Menu.Portal>
         <Menu.Positioner
           anchor={point}
@@ -92,7 +94,7 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
         >
           <Menu.Popup className={cn(menuPopupClass, 'max-w-[300px]')}>
             {asking?.confirm ? (
-              <div className="flex flex-col gap-2.5 px-2 pt-2 pb-1.5">
+              <div className="swap-in flex flex-col gap-2.5 px-2 pt-2 pb-1.5">
                 <div>
                   {retry ? retry.text : asking.confirm.text}
                   {asking.confirm.warning !== undefined && (

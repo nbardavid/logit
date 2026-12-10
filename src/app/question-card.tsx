@@ -318,8 +318,7 @@ export function QuestionCard({
         disabled && 'opacity-60',
         'gap-2.5',
         // It rises with the transcript; one already there when the chat came back draws still.
-        enter &&
-          'animate-in fade-in slide-in-from-bottom-[6px] duration-280 ease-[var(--ease-settle)]'
+        enter && 'animate-in fade-in slide-in-from-bottom-[6px] duration-300 ease-out'
       )}
       aria-disabled={disabled || undefined}
       role="alertdialog"
@@ -371,7 +370,7 @@ export function QuestionCard({
                 })}
                 {/* A free answer written while other questions wait: picked, as an option is. */}
                 {typed !== '' && (
-                  <div className="animate-in fade-in slide-in-from-top-[2px] duration-160 ease-out">
+                  <div className="animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out">
                     <OptionRow
                       checked
                       multi={q.multiSelect}

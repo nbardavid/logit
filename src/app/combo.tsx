@@ -108,7 +108,7 @@ export function Combo({
       <ComboboxTrigger
         ref={trigger}
         className={cn(
-          'rounded-lg [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 [&>svg:last-child]:ease-[cubic-bezier(0.2,0,0,1)] data-popup-open:[&>svg:last-child]:rotate-180',
+          'rounded-lg [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-250 [&>svg:last-child]:ease-out data-popup-open:[&>svg:last-child]:rotate-180',
           className
         )}
       >

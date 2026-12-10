@@ -890,8 +890,13 @@ fn machine_of(workspace_id: &str) -> Result<(Machine, Option<String>), String> {
 #[tauri::command(async)]
 pub fn boat_info(workspace_id: String) -> Result<Value, String> {
     let (m, org) = machine_of(&workspace_id)?;
-    let info = boat(&["info", &m.id], org.as_deref())?;
-    let usage = boat(&["usage", &m.id], org.as_deref()).unwrap_or(Value::Null);
+    // Two network calls to Boat, side by side: the tab waits for the slower one only.
+    let (info, usage) = std::thread::scope(|s| {
+        let usage = s.spawn(|| boat(&["usage", &m.id], org.as_deref()).unwrap_or(Value::Null));
+        let info = boat(&["info", &m.id], org.as_deref());
+        (info, usage.join().unwrap_or(Value::Null))
+    });
+    let info = info?;
     Ok(serde_json::json!({
         "id": m.id,
         "ready": m.ready,

@@ -1,9 +1,12 @@
 //! The project's earlier Claude sessions, for `/resume`: Claude Code keeps one transcript per
 //! session under `projects/<cwd as a slug>/<id>.jsonl`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
+use tauri::State;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,7 +29,7 @@ fn slug(path: &Path) -> String {
 
 pub fn sessions_in(root: &Path, roots: &[PathBuf]) -> Vec<Session> {
     let slugs: Vec<String> = roots.iter().map(|r| slug(r)).collect();
-    let mut out: Vec<Session> = std::fs::read_dir(root)
+    let files = std::fs::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()
@@ -35,23 +38,87 @@ pub fn sessions_in(root: &Path, roots: &[PathBuf]) -> Vec<Session> {
             slugs.iter().any(|s| name.starts_with(s.as_str()))
         })
         .flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten().flatten())
-        .filter_map(|f| session(&f.path(), roots))
-        .collect();
+        .map(|f| f.path())
+        .collect::<Vec<_>>();
+    // Transcripts are read side by side, a few workers sharing the list: a project with
+    // hundreds of them opens at once.
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let mut out: Vec<Session> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut found = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(file) = files.get(i) else { break };
+                        found.extend(session(file, roots));
+                    }
+                    found
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    });
     out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     out
 }
 
 const HARNESS: [&str; 4] = ["<command-", "<local-command-", "<system-reminder", "<bash-"];
 
+/// What a transcript says of itself, read once per version of the file: a session row
+/// without its cwd filter, or `None` for a transcript that is not one.
+type Parsed = Option<Session>;
+
+/// Transcripts already read, by path, with the modification time and size they were read at:
+/// `/resume` opened again reads only what changed since.
+type Seen = Mutex<HashMap<PathBuf, (u64, u64, Parsed)>>;
+
+fn cache() -> &'static Seen {
+    static CACHE: OnceLock<Seen> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
 /// One transcript as a row, if it is a main session whose cwd lies in one of `roots`.
 fn session(file: &Path, roots: &[PathBuf]) -> Option<Session> {
-    use std::io::BufRead;
     let name = file.file_name()?.to_str()?;
     let id = name.strip_suffix(".jsonl")?;
     if id.starts_with("agent-") {
         return None;
     }
     let meta = std::fs::metadata(file).ok()?;
+    let updated_at = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis() as u64;
+    let hit = cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(file)
+        .filter(|(at, len, _)| *at == updated_at && *len == meta.len())
+        .map(|(_, _, parsed)| parsed.clone());
+    let parsed = hit.unwrap_or_else(|| {
+        let parsed = parse(file, id, updated_at, meta.len());
+        cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(file.to_path_buf(), (updated_at, meta.len(), parsed.clone()));
+        parsed
+    })?;
+    roots
+        .iter()
+        .any(|r| Path::new(&parsed.cwd).starts_with(r))
+        .then_some(parsed)
+}
+
+/// Reads a transcript to its end (a title can come anywhere): its cwd, title and first prompt.
+fn parse(file: &Path, id: &str, updated_at: u64, size_bytes: u64) -> Parsed {
+    use std::io::BufRead;
     let reader = std::io::BufReader::new(std::fs::File::open(file).ok()?);
     let (mut cwd, mut prompt) = (None::<String>, None::<String>);
     let (mut custom, mut ai) = (None::<String>, None::<String>);
@@ -75,9 +142,6 @@ fn session(file: &Path, roots: &[PathBuf]) -> Option<Session> {
         }
         if wants_cwd {
             if let Some(c) = v["cwd"].as_str() {
-                if !roots.iter().any(|r| Path::new(c).starts_with(r)) {
-                    return None;
-                }
                 cwd = Some(c.into());
             }
         }
@@ -92,34 +156,25 @@ fn session(file: &Path, roots: &[PathBuf]) -> Option<Session> {
             }
         }
     }
-    let updated_at = meta
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_millis() as u64;
     Some(Session {
         id: id.into(),
         cwd: cwd?,
         title: custom.or(ai).unwrap_or_default(),
         first_prompt: prompt.unwrap_or_default(),
         updated_at,
-        size_bytes: meta.len(),
+        size_bytes,
     })
 }
 
 /// Every session of a project: its main checkout, its git worktrees, and the app's worktrees
 /// folder for it (so deleted workspaces' sessions still show).
 #[tauri::command(async)]
-pub fn claude_sessions(project_id: String) -> Result<Vec<Session>, String> {
+pub fn claude_sessions(
+    store: State<'_, crate::store::Store>,
+    project_id: String,
+) -> Result<Vec<Session>, String> {
     let data = crate::store::data_dir();
-    let raw = std::fs::read_to_string(data.join("catalog.json")).map_err(|e| e.to_string())?;
-    let catalog: crate::store::Catalog = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    let project = catalog
-        .projects
-        .into_iter()
-        .find(|p| p.id == project_id)
-        .ok_or("unknown project")?;
+    let project = store.project(&project_id).ok_or("unknown project")?;
     let mut roots = vec![
         PathBuf::from(&project.path),
         data.join("worktrees").join(&project.id),
