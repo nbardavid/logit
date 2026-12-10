@@ -148,7 +148,7 @@ export function LatestButton(p: {
             p.fresh > 0 && 'text-foreground shadow-composer pr-1.5 pl-2.5 text-xs font-medium',
             p.hidden
               ? 'opacity-0 transition-opacity duration-100 ease-in'
-              : 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-140 ease-out'
+              : 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
           )}
           onClick={p.onClick}
         >

@@ -5,6 +5,7 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { keyedCache, useCached } from '@/lib/keyed-cache'
 
 import type { BoatTarget, Workspace } from '../model/catalog'
 
@@ -118,20 +119,23 @@ function cost(usage: Record<string, unknown> | null) {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : v
 }
 
+/** Each workspace's sandbox as Boat last said it: the pane opens on it while it asks again. */
+const infos = keyedCache<BoatInfo>()
+
 /** The dock's Boat pane: the sandbox as Boat sees it, polled while shown. */
 export function BoatPane({ workspace }: { workspace: Workspace }) {
-  const [data, setData] = useState<BoatInfo | null>(null)
+  const id = workspace.id
+  const data = useCached(infos, id) ?? null
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const loaders = useLoaderChoice()
-  const id = workspace.id
 
   const load = useCallback(
     () =>
       invoke<BoatInfo>('boat_info', { workspaceId: id }).then(
         (d) => {
-          setData(d)
+          infos.set(id, d)
           setError(null)
         },
         (error_: unknown) => setError(said(error_))
@@ -146,7 +150,10 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
 
   if (data === null)
     return (
-      <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-xs">
+      <div
+        key={error ?? ''}
+        className="text-muted-foreground animate-in fade-in flex flex-1 items-center justify-center gap-2 text-xs duration-160 ease-out"
+      >
         {error ?? (
           <>
             <BrailleSpinner loader={loaders.working} /> Asking Boat…
@@ -195,7 +202,14 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
             </div>
           ))}
       </dl>
-      {error !== null && <div className="text-critical-ink">{error}</div>}
+      {error !== null && (
+        <div
+          key={error}
+          className="text-critical-ink animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out"
+        >
+          {error}
+        </div>
+      )}
       <div className="flex gap-1.5">
         <Button
           type="button"

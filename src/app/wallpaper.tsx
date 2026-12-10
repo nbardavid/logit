@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { FromWorker, ToWorker } from './scene-worker'
 
+import { readSettings } from './settings-read'
 import {
   NO_WALLPAPER,
   pickedScene,
@@ -256,7 +257,7 @@ function subscribe(listener: () => void) {
   listeners.add(listener)
   if (!loaded) {
     loaded = true
-    invoke<{ settings: Record<string, unknown> }>('read_settings')
+    readSettings()
       .then((read) =>
         set({
           blur: numberFrom(read.settings[WALLPAPER_BLUR_SETTING], 40, 0),

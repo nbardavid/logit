@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 
+import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { FileChange } from './use-git'
@@ -28,10 +29,39 @@ const LINE = {
 const bar = 'flex h-bar flex-none items-center gap-2 border-b pr-3 pl-5'
 const lineNo = 'text-faint pr-2 text-right tabular-nums'
 
+/**
+ * Diffs already read, by worktree, file and counts: walking the list shows each one at once
+ * (then git confirms it), and the files beside the selection are read ahead.
+ */
+const diffs = new Map<string, DiffLine[]>()
+const DIFFS_KEPT = 200
+const diffKey = (path: string, f: FileChange) =>
+  `${path}|${f.path}|${f.untracked}|${f.add}|${f.del}`
+
+async function readDiff(path: string, f: FileChange): Promise<DiffLine[]> {
+  const raw = await invoke<string>('git_diff', { file: f.path, path, untracked: f.untracked })
+  const lines = parseUnifiedDiff(raw)
+  const key = diffKey(path, f)
+  diffs.delete(key)
+  diffs.set(key, lines)
+  // The oldest go first once there are too many.
+  for (const old of diffs.keys()) {
+    if (diffs.size <= DIFFS_KEPT) break
+    diffs.delete(old)
+  }
+  return lines
+}
+
 export function GitMode({ changes, file, onSelect, path }: Props) {
-  const [lines, setLines] = useState<DiffLine[]>([])
   const order = listOrder(changes)
   const shown = file ?? order[0]
+  const key = shown === undefined ? null : diffKey(path, shown)
+  // The last diff git gave, and which file it is for.
+  const [read, setRead] = useState<{ key: string; lines: DiffLine[] } | null>(null)
+  const cached = key === null ? undefined : diffs.get(key)
+  const lines = key === null ? [] : (cached ?? read?.lines ?? [])
+  // Not read yet: the previous file's diff stays, dimmed, until this one's arrives.
+  const stale = key !== null && cached === undefined && read?.key !== key
   const list = useRef<HTMLDivElement>(null)
 
   // ↑/↓ (or k/j) walk the files, wherever the focus is but in a field.
@@ -57,22 +87,30 @@ export function GitMode({ changes, file, onSelect, path }: Props) {
     list.current?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' })
   }, [shown?.path])
 
+  // Read on every change of file, even one shown from the cache: git has the last word.
+  const target = useRef(shown)
+  target.current = shown
   useEffect(() => {
-    if (!shown) {
-      setLines([])
-      return
-    }
+    const f = target.current
+    if (key === null || f === undefined) return
     let live = true
-    void invoke<string>('git_diff', { file: shown.path, path, untracked: shown.untracked })
-      .then((raw) => live && setLines(parseUnifiedDiff(raw)))
+    void readDiff(path, f)
+      .then((next) => live && setRead({ key, lines: next }))
       .catch(() => {})
+    // The files just above and below, so the next ↑/↓ draws at once.
+    const at = walk.current.order.findIndex((o) => o.path === f.path)
+    for (const near of [walk.current.order[at - 1], walk.current.order[at + 1]]) {
+      if (near !== undefined && !diffs.has(diffKey(path, near))) {
+        void readDiff(path, near).catch(() => {})
+      }
+    }
     return () => {
       live = false
     }
-  }, [path, shown])
+  }, [path, key])
 
   return (
-    <div className="glass flex min-h-0 min-w-0 flex-1">
+    <div className="glass nav-in flex min-h-0 min-w-0 flex-1">
       <div className="bg-well flex w-[340px] flex-none flex-col border-r">
         <div className={bar}>
           <span className="flex min-w-0 flex-1 items-center gap-1 font-medium">
@@ -88,21 +126,26 @@ export function GitMode({ changes, file, onSelect, path }: Props) {
           {shown ? (
             <>
               {/* The file the diff shows: its folder faint, its name in ink, as in the list. */}
-              <span className="min-w-0 flex-1 truncate">
+              <Swap on={shown.path} className="min-w-0 flex-1 truncate">
                 {shown.path.includes('/') && (
                   <span className="text-faint">
                     {shown.path.slice(0, shown.path.lastIndexOf('/') + 1)}
                   </span>
                 )}
                 <span className="font-medium">{shown.path.split('/').pop()}</span>
-              </span>
+              </Swap>
               <FileMeta file={shown} />
             </>
           ) : (
-            <span className="text-faint">No changes</span>
+            <span className="text-faint swap-in">No changes</span>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-auto font-mono text-mono select-text">
+        <div
+          className={cn(
+            'min-h-0 flex-1 overflow-auto font-mono text-mono transition-opacity duration-120 ease-out select-text',
+            stale && 'opacity-40'
+          )}
+        >
           {lines.map((line, i) => (
             // oxlint-disable-next-line react/no-array-index-key -- diff lines are positional
             <div

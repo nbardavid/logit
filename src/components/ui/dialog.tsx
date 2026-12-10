@@ -2,6 +2,7 @@ import type * as React from 'react'
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 
+import { useClosing } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 /**
@@ -10,8 +11,10 @@ import { cn } from '@/lib/utils'
  * and fading out in 110ms. No close button: Esc and a click outside close it. ⌘P drops the
  * veil with `overlayClassName="bg-transparent"`.
  */
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({ open, ...props }: DialogPrimitive.Root.Props) {
+  // Inside a leaving `Presence`, it closes for its fade-out instead of vanishing.
+  const closing = useClosing()
+  return <DialogPrimitive.Root data-slot="dialog" open={closing ? false : open} {...props} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -31,14 +34,14 @@ function DialogContent({
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
         className={cn(
-          'bg-foreground/12 data-open:animate-in data-open:fade-in-0 data-open:duration-180 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 fixed inset-0 z-50',
+          'bg-foreground/12 data-open:animate-in data-open:fade-in-0 data-open:duration-260 data-open:ease-out data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 fixed inset-0 z-50',
           overlayClassName
         )}
         data-slot="dialog-overlay"
       />
       <DialogPrimitive.Popup
         className={cn(
-          'bg-popover text-popover-foreground border-border shadow-dialog data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-[6px] data-open:duration-180 data-open:ease-out data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 data-closed:ease-in fixed top-[16vh] left-1/2 z-50 flex w-[min(520px,calc(100%-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border text-sm outline-none',
+          'bg-popover text-popover-foreground border-border shadow-dialog data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-[6px] data-open:duration-300 data-open:ease-out data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 data-closed:ease-in fixed top-[16vh] left-1/2 z-50 flex w-[min(520px,calc(100%-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border text-sm outline-none',
           className
         )}
         data-slot="dialog-content"

@@ -28,7 +28,44 @@ export const RUNNING_MS = 15_000
 export const FOCUS_GAP_MS = 10_000
 const PARALLEL = 2
 
-const entries = new Map<string, PrEntry>()
+const SAVED = 'logit.prs'
+/** How many PRs the window keeps across launches, the latest read first. */
+const SAVED_MAX = 60
+
+/**
+ * The PRs read before, as the last launch left them: a card or the git panel shows its PR at
+ * once after a restart, and gh refreshes it behind (its `at` says how old it is).
+ */
+function restore(): Map<string, PrEntry> {
+  try {
+    const raw = localStorage.getItem(SAVED)
+    const saved: unknown = raw === null ? null : JSON.parse(raw)
+    if (!Array.isArray(saved)) return new Map()
+    return new Map(
+      (saved as [string, Pick<PrEntry, 'at' | 'pr'>][]).map(([key, e]) => [
+        key,
+        { at: e.at, error: null, loading: false, pr: e.pr },
+      ])
+    )
+  } catch {
+    return new Map()
+  }
+}
+
+function save() {
+  try {
+    const kept = [...entries]
+      .filter(([, e]) => e.pr !== null)
+      .toSorted(([, a], [, b]) => b.at - a.at)
+      .slice(0, SAVED_MAX)
+      .map(([key, e]) => [key, { at: e.at, pr: e.pr }])
+    localStorage.setItem(SAVED, JSON.stringify(kept))
+  } catch {
+    // A convenience: without it, the first read after a launch draws the card.
+  }
+}
+
+const entries = restore()
 const watchers = new Map<string, Set<() => void>>()
 const inflight = new Map<string, Promise<void>>()
 
@@ -36,6 +73,7 @@ export const prEntry = (key: string): PrEntry => entries.get(key) ?? EMPTY
 
 function update(key: string, patch: Partial<PrEntry>) {
   entries.set(key, { ...prEntry(key), ...patch })
+  if (patch.pr !== undefined) save()
   for (const fn of watchers.get(key) ?? []) fn()
 }
 

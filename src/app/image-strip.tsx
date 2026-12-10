@@ -1,6 +1,7 @@
 import { XIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import { Presence } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Image } from '../chat/model'
@@ -8,7 +9,7 @@ import type { Image } from '../chat/model'
 import { type Zoom, ZoomedShot } from '../report/blocks'
 import { imageUrl } from './pasted-images'
 
-const POP = 'animate-in fade-in zoom-in-95 duration-160 ease-out'
+const POP = 'animate-in fade-in zoom-in-95 duration-240 ease-out'
 
 /**
  * Pasted images as thumbnails: square and removable over a composer, or at their own
@@ -79,7 +80,9 @@ export function ImageStrip({
           )}
         </div>
       ))}
-      {zoom !== null && <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />}
+      <Presence>
+        {zoom !== null && <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />}
+      </Presence>
     </div>
   )
 }

@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
+import { Arrive, Fold } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { commandTokens, isAppCommand, parseCommand, rankCommands, slashAt } from '../chat/commands'
@@ -136,6 +137,8 @@ interface Props {
   onStopTask?: (taskId: string) => void
   /** Under the empty chat's question, in place of how the chat works. */
   intro?: ReactNode
+  /** Its transcript is being read back (see `Transcript`). */
+  reading?: boolean
   /** The workspace's name, for the empty chat's question (a renamed one is not its folder). */
   place?: string
   /** Toasts, floated at the pane's right just above the question and the composer. */
@@ -254,9 +257,25 @@ function savedTexts(): Record<string, string> {
 export function LiveChatView({
   chats,
   ...props
-}: Omit<Parameters<typeof ChatView>[0], 'state'> & { chats: { live$: LiveChats } }) {
+}: Omit<Parameters<typeof ChatView>[0], 'state'> & {
+  chats: {
+    live$: LiveChats
+    chats: readonly { record: { id: string; sessionId: string | null } }[]
+  }
+}) {
   const state = useLiveChat(chats, props.id)
-  return state === undefined ? null : <ChatView {...props} state={state} />
+  // A chat with a session and no turns is one whose transcript is on its way back: nothing
+  // shows for a moment rather than the empty question, which then stands if none comes.
+  const [waited, setWaited] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(props.id), 600)
+    return () => clearTimeout(timer)
+  }, [props.id])
+  if (state === undefined) return null
+  const session = chats.chats.find((c) => c.record.id === props.id)?.record.sessionId ?? null
+  const reading =
+    waited !== props.id && session !== null && state.turns.length === 0 && state.status !== 'exited'
+  return <ChatView {...props} state={state} reading={reading} />
 }
 
 /**
@@ -301,6 +320,7 @@ export function ChatView({
   onStopTask,
   onUnqueue,
   place,
+  reading,
   state,
 }: Props) {
   const [draft, setDraft] = useState(() => drafts.get(id)?.text ?? '')
@@ -657,6 +677,7 @@ export function ChatView({
   if (waiting)
     action = (
       <span
+        key="waiting"
         className="text-muted-foreground animate-in fade-in flex h-7 flex-none items-center gap-1.5 pr-1.5 pl-1 text-xs font-medium duration-160 ease-out"
         role="status"
       >
@@ -667,8 +688,9 @@ export function ChatView({
   else if (working && !answering)
     action = (
       <Button
+        key="stop"
         size="icon"
-        className={SEND}
+        className={cn(SEND, 'swap-in')}
         aria-label={state.stopping ? 'Stopping' : 'Stop (Esc)'}
         data-tip={state.stopping ? 'Stopping…' : 'Stop · Esc'}
         data-tip-side="top"
@@ -681,8 +703,9 @@ export function ChatView({
   else
     action = (
       <Button
+        key="send"
         size="icon"
-        className={SEND}
+        className={cn(SEND, 'swap-in')}
         aria-label={shellMode ? 'Run (Enter)' : 'Send (Enter)'}
         data-tip={shellMode ? 'Run · Enter' : 'Send · Enter'}
         data-tip-side="top"
@@ -696,29 +719,32 @@ export function ChatView({
   return (
     <div className="relative isolate flex min-h-0 flex-1 flex-col" ref={root}>
       <ChatVeil />
-      {run ? (
-        <>
-          <AgentBar run={run} place={place ?? 'Chat'} onBack={back} onStop={onStopTask} />
-          <Transcript key={run.call.id} cwd={cwd} state={run.chat} blocked={false} watch />
-          <div className="text-label mx-auto w-full max-w-[712px] flex-none border-t border-dashed px-4 py-3 text-center text-xs">
-            Read only: a sub-agent takes no messages
-          </div>
-        </>
-      ) : (
-        <Transcript
-          // Each chat opens where it was left, else on its own last page.
-          key={id}
-          memory={id}
-          cwd={cwd}
-          place={place}
-          state={state}
-          blocked={blocked}
-          intro={intro}
-          question={questionCard}
-          onOpenAgent={openAgent}
-          onOpenFile={openFile}
-        />
-      )}
+      <Arrive on={run?.call.id} className="flex min-h-0 flex-1 flex-col">
+        {run ? (
+          <>
+            <AgentBar run={run} place={place ?? 'Chat'} onBack={back} onStop={onStopTask} />
+            <Transcript key={run.call.id} cwd={cwd} state={run.chat} blocked={false} watch />
+            <div className="text-label mx-auto w-full max-w-[712px] flex-none border-t border-dashed px-4 py-3 text-center text-xs">
+              Read only: a sub-agent takes no messages
+            </div>
+          </>
+        ) : (
+          <Transcript
+            // Each chat opens where it was left, else on its own last page.
+            key={id}
+            memory={id}
+            cwd={cwd}
+            place={place}
+            state={state}
+            blocked={blocked}
+            intro={intro}
+            reading={reading}
+            question={questionCard}
+            onOpenAgent={openAgent}
+            onOpenFile={openFile}
+          />
+        )}
+      </Arrive>
       {/* Toasts float at the pane's right, above the question and the composer. */}
       <div className={cn('relative flex-none', run && 'hidden')}>
         {above}
@@ -736,29 +762,31 @@ export function ChatView({
           >
             {onShell !== undefined && <PixelWipe on={shellMode} />}
             {/* Claude asks to use a tool: its row tops the composer. */}
-            {permission !== undefined && questions === null && (
-              <PermissionRow
-                cwd={cwd}
-                permission={permission}
-                disabled={state.stopping}
-                onAnswer={onAnswer}
-              />
-            )}
+            <Fold>
+              {permission !== undefined && questions === null && (
+                <PermissionRow
+                  cwd={cwd}
+                  permission={permission}
+                  disabled={state.stopping}
+                  onAnswer={onAnswer}
+                />
+              )}
+            </Fold>
             {/* Prompts sent while Claude works: one line each, at the top of the box. */}
-            {state.queued.length > 0 && (
-              <div
-                className={cn(
-                  'flex flex-col overflow-hidden',
-                  (permission === undefined || questions !== null) && 'rounded-t-xl'
-                )}
-              >
+            <Fold
+              className={cn(
+                'flex flex-col',
+                (permission === undefined || questions !== null) && 'rounded-t-xl'
+              )}
+            >
+              {state.queued.length > 0 && (
                 <QueuedPrompts
                   turns={state.queued}
                   onEdit={onUnqueue && ((turns) => void takeBack(turns, true))}
                   onCancel={onUnqueue && ((turns) => void takeBack(turns, false))}
                 />
-              </div>
-            )}
+              )}
+            </Fold>
             {menu.length > 0 && (
               <CommandMenu
                 id={menuId}

@@ -637,6 +637,9 @@ export function useChats(hooks: Hooks) {
         .then(async () => invoke('chat_stop', { id }))
         .catch(() => {})
       stopping.current.set(id, stopped)
+      // The same session on another account: the chat on screen stays as it is (the prompt
+      // just sent included), as for a chat woken from sleep.
+      asleep.current.add(id)
       await wake(id)
     },
     [wake]
@@ -645,7 +648,9 @@ export function useChats(hooks: Hooks) {
   /** Sends a prompt: settles once the host has it, rejecting with its error. */
   const send = useCallback(
     async (id: string, text: string, images: readonly Image[] = []) => {
-      await moveAccount(id).catch(() => {})
+      // The account check reads the chat as it is (idle) before the prompt makes it work,
+      // and the prompt shows at once: only the write waits for a move.
+      const moved = moveAccount(id).catch(() => {})
       const uuid = crypto.randomUUID()
       edit(id, (c) => {
         queueMicrotask(() => latest.current.hooks.onSent(c.record.workspaceId))
@@ -661,6 +666,7 @@ export function useChats(hooks: Hooks) {
         const started = c.state.status === 'working' ? {} : { startedAt: Date.now() }
         return { ...c, record, state: { ...state, ...started } }
       })
+      await moved
       // Claude Code fills in its own session id; an empty one is accepted.
       return write(id, userLine(text, null, uuid, images))
     },

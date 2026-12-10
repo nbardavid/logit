@@ -129,6 +129,15 @@ pub struct Catalog {
 #[derive(Default)]
 pub struct Store(Mutex<Option<Catalog>>);
 
+impl Store {
+    /// A project as the window knows it, without reading `catalog.json` again.
+    pub fn project(&self, id: &str) -> Option<Project> {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let catalog = guard.get_or_insert_with(load);
+        catalog.projects.iter().find(|p| p.id == id).cloned()
+    }
+}
+
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
@@ -1092,15 +1101,18 @@ pub fn ensure_setup_script(project_id: String) -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Opens the setup script in the user's text editor (`open -t`), never in a shell.
-#[tauri::command]
+/// Opens the setup script in the user's text editor (`open -t`), never in a shell. Off the
+/// main thread, and without waiting for `open`: the window never freezes on the click.
+#[tauri::command(async)]
 pub fn edit_setup_script(project_id: String) -> Result<(), String> {
     let path = ensure_setup_script(project_id)?;
-    Command::new("open")
+    let mut child = Command::new("open")
         .args(["-t", &path])
-        .status()
-        .map_err(|e| e.to_string())
-        .map(|_| ())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // Reaped on the side, so it never lingers as a zombie.
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 #[tauri::command(async)]

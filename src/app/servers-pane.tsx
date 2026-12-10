@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+import { SWAP } from '../cards/frame'
 import { Dot, type Tone } from './status-dot'
 import { TerminalView } from './terminal-view'
 import { type ServerApp, type ServerRun, type ServersConfig, shortCause } from './use-servers'
@@ -163,7 +164,10 @@ export function ServersPane(props: Props) {
             className="px-4 pt-3 pb-3"
           />
         ) : (
-          <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs">
+          <div
+            key={props.selected ?? 'none'}
+            className="text-muted-foreground swap-in flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs"
+          >
             {shown?.detail != null ? (
               <pre className="text-foreground max-h-full w-full overflow-auto text-left font-mono text-2xs whitespace-pre-wrap">
                 {shown.detail}
@@ -225,19 +229,22 @@ function Row(p: {
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         onClick={p.onClick}
       >
-        <span className="grid size-[11px] flex-none place-items-center">
+        {/* A status that changes cross-fades in place: the dot, then its word. */}
+        <span key={p.tone} className={cn(SWAP, 'grid size-[11px] flex-none place-items-center')}>
           <Dot tone={p.tone} label={p.said} />
         </span>
         <span className="text-foreground w-20 flex-none truncate font-medium">{p.name}</span>
         {p.cause != null ? (
-          <span className="text-critical min-w-0 flex-1 truncate" title={p.cause}>
+          <span className={cn(SWAP, 'text-critical min-w-0 flex-1 truncate')} title={p.cause}>
             {p.cause}
           </span>
         ) : (
           <>
-            <span className="text-faint w-16 flex-none">{p.said}</span>
+            <span key={p.said} className={cn(SWAP, 'text-faint w-16 flex-none')}>
+              {p.said}
+            </span>
             {p.port != null && p.url == null && (
-              <span className="text-faint font-mono tabular-nums">:{p.port}</span>
+              <span className={cn(SWAP, 'text-faint font-mono tabular-nums')}>:{p.port}</span>
             )}
           </>
         )}
@@ -245,7 +252,10 @@ function Row(p: {
       {p.url != null && p.onOpen && (
         <button
           type="button"
-          className="text-muted-foreground hover:text-foreground truncate font-mono text-2xs transition-colors duration-120"
+          className={cn(
+            SWAP,
+            'text-muted-foreground hover:text-foreground truncate font-mono text-2xs transition-colors duration-120'
+          )}
           onClick={p.onOpen}
           data-tip="Open in your browser"
           data-tip-side="top"

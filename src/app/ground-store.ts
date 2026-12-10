@@ -10,6 +10,7 @@ import {
   parseGround,
   serializeGround,
 } from './ground'
+import { readSettings } from './settings-read'
 
 // The ground picked (null: the app's own), drawn as CSS variables on the root, once a frame
 // at most, and the native material under the window when it is see-through.
@@ -153,7 +154,7 @@ function subscribe(listener: () => void) {
   listeners.add(listener)
   if (!loaded) {
     loaded = true
-    invoke<{ settings: Record<string, unknown> }>('read_settings')
+    readSettings()
       .then((read) => noteGroundSetting(GROUND_SETTING, read.settings[GROUND_SETTING]))
       .catch(() => {
         // Unreadable settings: the app's own ground.

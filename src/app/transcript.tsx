@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm'
 
 import { Kbd } from '@/components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { PrRef } from '../git/pr-link'
@@ -152,11 +153,10 @@ const MD: Components = {
 
 // How a message or a block comes in: a short rise. (Written out whole: Tailwind only sees
 // complete class names.)
-export const ENTER =
-  'animate-in fade-in slide-in-from-bottom-[6px] duration-280 ease-[cubic-bezier(0.2,0,0,1)]'
+export const ENTER = 'animate-in fade-in slide-in-from-bottom-[6px] duration-300 ease-out'
 // The same, for a <details>' body as it opens (`[open] > *`).
 const OPENING =
-  '[[open]>&]:animate-in [[open]>&]:fade-in [[open]>&]:slide-in-from-bottom-[6px] [[open]>&]:duration-200 [[open]>&]:ease-[cubic-bezier(0.2,0,0,1)]'
+  '[[open]>&]:animate-in [[open]>&]:fade-in [[open]>&]:slide-in-from-bottom-[6px] [[open]>&]:duration-300 [[open]>&]:ease-out'
 // A quiet line of work (a tool, a thought, a run): a small icon, muted words, no box. Under
 // the pointer only its ink deepens.
 const SUMMARY =
@@ -258,14 +258,16 @@ const FileEditBadge = memo(function FileEditBadge({
         }}
       >
         <span className="grid size-3.5 flex-none place-items-center">
-          {writing ? <Dot tone="working" /> : <PencilIcon className={LINE_ICON} />}
+          <Swap on={writing} className="grid place-items-center">
+            {writing ? <Dot tone="working" /> : <PencilIcon className={LINE_ICON} />}
+          </Swap>
         </span>
         <span className={cn('truncate', failed && 'text-critical-ink')} title={path}>
           {path.slice(slash + 1)}
         </span>
-        {failed && <span className="text-critical-ink text-xs">· failed</span>}
+        {failed && <span className="text-critical-ink swap-in text-xs">· failed</span>}
         {!failed && counts && (
-          <span className="flex-none text-xs tabular-nums">
+          <span className="swap-in flex-none text-xs tabular-nums">
             {counts.added > 0 && <span className="text-good">+{counts.added}</span>}
             {counts.added > 0 && counts.removed > 0 && ' '}
             {counts.removed > 0 && <span className="text-critical">−{counts.removed}</span>}
@@ -358,7 +360,7 @@ const ToolRow = memo(function ToolRow({
         className={cn(
           LINE_ICON,
           failed && 'text-critical',
-          popping && 'animate-[pop_0.3s_cubic-bezier(0.2,0,0,1)]'
+          popping && 'animate-[pop_0.3s_var(--ease-soft)]'
         )}
       />
     )
@@ -372,8 +374,8 @@ const ToolRow = memo(function ToolRow({
         <span className={cn('truncate font-mono text-xs', !failed && 'text-ink-soft')}>
           {toolSummary(block.name, block.input, cwd)}
         </span>
-        {failed && <span className="flex-none text-xs">· failed</span>}
-        {stopped && <span className="text-faint flex-none text-xs">· stopped</span>}
+        {failed && <span className="swap-in flex-none text-xs">· failed</span>}
+        {stopped && <span className="text-faint swap-in flex-none text-xs">· stopped</span>}
       </summary>
       {seen && <ToolBody block={block} />}
     </details>
@@ -544,7 +546,7 @@ function ShellTurn({ block }: { block: Extract<Block, { kind: 'shell' }> }) {
         </div>
       ) : (
         (block.output !== '' || failed) && (
-          <div className={cn(TOOL_OUT, 'my-0', failed && 'text-critical-ink')}>
+          <div className={cn(TOOL_OUT, 'swap-in my-0', failed && 'text-critical-ink')}>
             {block.output}
             {failed && (
               <div className="text-critical-ink mt-1 opacity-80">exit {block.exitCode}</div>
@@ -605,7 +607,7 @@ export function QueuedPrompts({
     return (
       <div
         key={group[0]?.id}
-        className="text-muted-foreground animate-in fade-in slide-in-from-bottom-[4px] flex h-9 items-center gap-2.5 border-b px-4 text-sm duration-160 ease-out"
+        className="text-muted-foreground animate-in fade-in slide-in-from-bottom-[4px] flex h-9 items-center gap-2.5 border-b px-4 text-sm duration-300 ease-out"
         aria-label={group.length > 1 ? `${group.length} queued prompts` : 'Queued prompt'}
         data-tip={group.length > 1 ? `Sent as one:\n${words.join('\n')}` : words.join('\n')}
         data-tip-side="top"
@@ -870,6 +872,8 @@ interface Props {
   blocked: boolean
   /** Under the empty chat's question, in place of how the chat works. */
   intro?: ReactNode
+  /** Its transcript is being read back: nothing shows yet, not the empty chat's question. */
+  reading?: boolean
   /** The workspace's name; its folder's by default. */
   place?: string
   /** A footer's file chip: git mode on that file (relative path), or on all (`null`). */
@@ -934,6 +938,7 @@ export const Transcript = memo(function Transcript({
   onOpenFile,
   place,
   question,
+  reading = false,
   state,
   watch = false,
 }: Props) {
@@ -975,7 +980,7 @@ export const Transcript = memo(function Transcript({
   const last = state.turns.at(-1)
   const streamingText = last?.role === 'assistant' && last.blocks.at(-1)?.kind === 'text'
   const name = place ?? cwd.split('/').pop() ?? cwd
-  const empty = state.turns.length === 0 && !blocked
+  const empty = state.turns.length === 0 && !blocked && !reading
   // Unchanged exchanges keep their object, so only the live one draws again.
   const kept = useRef<Exchange[]>([])
   const all = keepExchanges(
@@ -1087,12 +1092,18 @@ export const Transcript = memo(function Transcript({
               </div>
             ))}
             {((working && !streamingText && permission === undefined) || state.stopping) && (
-              <LiveLine cwd={cwd} state={state} watch={watch} />
+              <In enter="animate-in fade-in duration-160 ease-out">
+                <LiveLine cwd={cwd} state={state} watch={watch} />
+              </In>
             )}
             {state.errors.length > 0 && (
-              <div className="bg-critical-wash text-critical-ink rounded-lg px-3 py-2.5 text-sm leading-5 whitespace-pre-wrap">
+              <In
+                key={state.errors.length}
+                enter={ENTER}
+                className="bg-critical-wash text-critical-ink rounded-lg px-3 py-2.5 text-sm leading-5 whitespace-pre-wrap"
+              >
                 {state.errors.at(-1)}
-              </div>
+              </In>
             )}
             {tailQuestion !== null && (
               // The column's gap folds with it (-mt-6 / pt-6): nothing jumps once it is gone.

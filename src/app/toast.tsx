@@ -39,7 +39,7 @@ export function Toast({ children, className, onClose, role, timeout }: Props) {
   return (
     <div
       className={cn(
-        'border-border bg-background absolute right-4 bottom-4 z-4 flex w-[360px] max-w-[calc(100%-32px)] animate-[rise_0.2s_cubic-bezier(0.2,0,0,1)] gap-2.5 rounded-xl border py-3 pr-2 pl-3.5 shadow-[0_16px_40px_-16px_rgb(43_40_38/0.22)]',
+        'border-border bg-background absolute right-4 bottom-4 z-4 flex w-[360px] max-w-[calc(100%-32px)] animate-[rise_0.3s_var(--ease-soft)] gap-2.5 rounded-xl border py-3 pr-2 pl-3.5 shadow-[0_16px_40px_-16px_rgb(43_40_38/0.22)]',
         leaving && 'animate-out fade-out fill-mode-forwards duration-120 ease-in',
         className
       )}

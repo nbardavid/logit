@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react'
 
+import { GLIDE } from '@/lib/spring'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -97,15 +98,15 @@ export function Splitter({
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Panels slide in 200ms, ease-in-out (DESIGN.md › Motion). */
-const SLIDE = { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }
+/** Panels glide (the `glide` spring, no give; DESIGN.md › Motion). */
+const SLIDE = GLIDE
 
 /** An element's left edge as drawn, its transform included; null when it isn't there. */
 const drawnLeft = (el: HTMLElement | null | undefined) =>
   el ? el.getBoundingClientRect().left : null
 
 /**
- * A panel that slides open and shut (⌘S, ⌥⌘B; DESIGN.md: 200ms ease-in-out) without any
+ * A panel that slides open and shut (⌘S, ⌥⌘B; DESIGN.md: the glide spring) without any
  * reflow mid-way: the layout takes its final widths at once, and what moves is drawn there and
  * slid into place with a transform (FLIP), the panel over a box of its final width, and with
  * it `follow` (the content beside a left panel, which its opening pushes over). Shut, the panel

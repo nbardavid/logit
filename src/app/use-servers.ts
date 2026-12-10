@@ -1,7 +1,9 @@
 // A workspace's dev servers: what its project declares, and what the host runs, followed
 // while the window is open.
 import { invoke } from '@tauri-apps/api/core'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+
+import { keyedCache, useCached } from '@/lib/keyed-cache'
 
 export type AppStatus = 'queued' | 'starting' | 'ready' | 'failed' | 'stopped'
 
@@ -118,9 +120,13 @@ export function useServerRuns(enabled: boolean) {
   return { refresh: refreshRuns, runs: current }
 }
 
-/** The config a workspace's servers run with, both places; null while it loads. */
+/** Each workspace's last read config, so the dock's Start and preview never blink on a switch. */
+const configs = keyedCache<ServersConfig>('logit.servers.config')
+
+/** The config a workspace's servers run with, both places; null only before its first read. */
 export function useServersConfig(projectId: string, cwd: string) {
-  const [config, setConfig] = useState<ServersConfig | null>(null)
+  const key = `${projectId}|${cwd}`
+  const config = useCached(configs, key) ?? null
   const load = useCallback(async () => {
     const c = await invoke<ServersConfig>('servers_config', { cwd, projectId }).catch(() => ({
       project: '',
@@ -128,10 +134,9 @@ export function useServersConfig(projectId: string, cwd: string) {
       repo: null,
       repoPath: `${cwd}/.logit/servers.json`,
     }))
-    setConfig(c)
+    configs.set(`${projectId}|${cwd}`, c)
   }, [cwd, projectId])
   useEffect(() => {
-    setConfig(null)
     void load()
   }, [load])
   const save = useCallback(

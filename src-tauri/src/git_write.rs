@@ -22,6 +22,8 @@ fn tool(cwd: &str, program: &str, args: &[&str]) -> Result<String, String> {
         .args(args)
         .current_dir(cwd)
         .env("PATH", tool_path())
+        // Only optional locks (a status refreshing the index): writes still take theirs.
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .output()
         .map_err(|e| format!("{program}: {e}"))?;
     if output.status.success() {
@@ -156,11 +158,15 @@ pub fn parse_branch(raw: &str) -> BranchState {
 
 #[tauri::command(async)]
 pub fn git_branch(path: String) -> Result<BranchState, String> {
-    let raw = git(
-        &path,
-        &["status", "--porcelain=v2", "-b", "--untracked-files=no"],
-    )?;
-    let remotes = git(&path, &["remote"]).unwrap_or_default();
+    let (raw, remotes) = std::thread::scope(|s| {
+        let remotes = s.spawn(|| git(&path, &["remote"]).unwrap_or_default());
+        let raw = git(
+            &path,
+            &["status", "--porcelain=v2", "-b", "--untracked-files=no"],
+        );
+        (raw, remotes.join().unwrap_or_default())
+    });
+    let raw = raw?;
     Ok(BranchState {
         remote: !remotes.trim().is_empty(),
         ..parse_branch(&raw)

@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 import { barButtonClass } from './top-bar'
 
@@ -110,13 +111,15 @@ export function UpdateButton({ update }: { update: Update }) {
   return (
     <Button
       variant="ghost"
-      className={barButtonClass(true)}
+      className={cn(barButtonClass(true), 'swap-in')}
       disabled={update.installing}
       data-tip={update.error ?? 'Restarts the window; chats and terminals keep running'}
       data-tip-align="end"
       onClick={update.install}
     >
-      {label}
+      <span key={label} className="swap-in">
+        {label}
+      </span>
     </Button>
   )
 }

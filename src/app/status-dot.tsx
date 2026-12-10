@@ -22,19 +22,29 @@ const TONE = {
 } as const
 
 /** A done dot that arrives pops in; one already there when its surface drew stays still. */
-const POP = 'animate-[pop_0.3s_cubic-bezier(0.2,0,0,1)]'
+const POP = 'animate-[pop_0.3s_var(--ease-soft)]'
 
 export type Tone = keyof typeof TONE
 
 /** A status dot's classes: 6px, round, coloured by what it says (not for `working`). */
 export const dotClass = (tone: Exclude<Tone, 'working'>, className?: string) =>
-  cn('size-1.5 flex-none rounded-full', TONE[tone], className)
+  cn(
+    'size-1.5 flex-none rounded-full transition-colors duration-160 ease-out',
+    TONE[tone],
+    className
+  )
 
 /** The braille loader Settings › Appearance picked for statuses, drawn as ink dots. */
-function Working(a11y: { 'aria-label'?: string; 'role'?: string }) {
+function Working({ enter, ...a11y }: { 'aria-label'?: string; 'role'?: string; 'enter': boolean }) {
   const { status } = useLoaderChoice()
   return (
-    <span {...a11y} className="text-foreground grid size-[11px] flex-none place-items-center">
+    <span
+      {...a11y}
+      className={cn(
+        'text-foreground grid size-[11px] flex-none place-items-center',
+        enter && 'swap-in'
+      )}
+    >
       <BrailleDots loader={status} />
     </span>
   )
@@ -44,7 +54,7 @@ function Working(a11y: { 'aria-label'?: string; 'role'?: string }) {
 export function Dot({ label, tone }: { tone: Tone; label?: string }) {
   const a11y = label === undefined ? {} : { 'aria-label': label, 'role': 'img' }
   const enter = useEnter()
-  if (tone === 'working') return <Working {...a11y} />
+  if (tone === 'working') return <Working {...a11y} enter={enter} />
   return <span {...a11y} className={dotClass(tone, tone === 'done' && enter ? POP : undefined)} />
 }
 

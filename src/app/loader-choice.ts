@@ -1,7 +1,7 @@
-import { invoke } from '@tauri-apps/api/core'
 import { useSyncExternalStore } from 'react'
 
 import { DEFAULT_LOADERS, fitsSetting, LOADER_SETTINGS, type LoaderChoice } from './loaders'
+import { readSettings } from './settings-read'
 
 let chosen = DEFAULT_LOADERS
 let loaded = false
@@ -33,7 +33,7 @@ function subscribe(listener: () => void) {
   listeners.add(listener)
   if (!loaded) {
     loaded = true
-    invoke<{ settings: Record<string, unknown> }>('read_settings')
+    readSettings()
       .then((read) => set(loadersFrom(read.settings)))
       .catch(() => {
         // Unreadable settings: the defaults play.

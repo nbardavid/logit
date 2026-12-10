@@ -1,8 +1,3 @@
-// A task's page, drawn natively: the right panel's Report tab, beside its chat. Reading
-// order: the head (title, where it stands, project · colour · ticket), the summary (or why it
-// is blocked), the question it waits on, then the six sections in their fixed order, each
-// with its label; an empty one is a faint line, and the empty ones that close the page fold
-// into one. A section that changes while the page is open rises in place and washes once.
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { CircleAlertIcon, MessageSquareIcon } from 'lucide-react'
 import {
@@ -16,6 +11,12 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+// A task's page, drawn natively: the right panel's Report tab, beside its chat. Reading
+// order: the head (title, where it stands, project · colour · ticket), the summary (or why it
+// is blocked), the question it waits on, then the six sections in their fixed order, each
+// with its label; an empty one is a faint line, and the empty ones that close the page fold
+// into one. A section that changes while the page is open rises in place and washes once.
+import { Fold, Presence, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { PullRequest } from '../git/pr'
@@ -281,7 +282,15 @@ const STATUS_WORD = {
 } as const
 
 /** A step's mark: the checks' marks, the loader for the one at work, a ring for what is left. */
-function StepMark({ status, working }: { status: ReportProgress['status']; working: boolean }) {
+function StepMark(props: { status: ReportProgress['status']; working: boolean }) {
+  return (
+    <Swap on={props.status} className="flex flex-none">
+      <StepMarkOf {...props} />
+    </Swap>
+  )
+}
+
+function StepMarkOf({ status, working }: { status: ReportProgress['status']; working: boolean }) {
   if (status === 'done') return <Mark tone="good" />
   if (status === 'failed') return <Mark tone="bad" />
   if (status === 'skipped') return <Mark tone="muted" />
@@ -383,12 +392,15 @@ function Section({
           {section.label}
         </span>
         {section.at !== undefined && !section.empty && (
-          <span className="text-faint text-xs" title={new Date(section.at).toLocaleString()}>
+          <span
+            className="text-faint swap-in text-xs"
+            title={new Date(section.at).toLocaleString()}
+          >
             {reportAge(section.at, Math.max(now, Date.now()))}
           </span>
         )}
       </h3>
-      <div key={section.at ?? 'none'} className="relative min-w-0">
+      <div key={section.at ?? 'none'} className="swap-in relative min-w-0">
         {section.empty && <p className="text-label text-sm leading-5">Not yet</p>}
         {!section.empty && section.name === 'progress' && (
           <ProgressLine items={section.progress} working={working} />
@@ -580,17 +592,19 @@ export function ReportPane({
   let body: ReactNode = null
   if (report !== null) {
     body = (
-      <div key={report.workspaceId}>
-        {entry?.error != null && (
-          <div className="bg-critical-wash text-critical-ink mb-4 flex items-center gap-2 rounded-md py-1.5 pr-1.5 pl-2.5 text-xs">
-            <span className="min-w-0 flex-1">
-              Couldn&rsquo;t read the page again: {entry.error}
-            </span>
-            <Button variant="ghost" size="xs" onClick={onRetry}>
-              Retry
-            </Button>
-          </div>
-        )}
+      <div key={report.workspaceId} className="nav-in">
+        <Fold>
+          {entry?.error != null && (
+            <div className="bg-critical-wash text-critical-ink mb-4 flex items-center gap-2 rounded-md py-1.5 pr-1.5 pl-2.5 text-xs">
+              <span className="min-w-0 flex-1">
+                Couldn&rsquo;t read the page again: {entry.error}
+              </span>
+              <Button variant="ghost" size="xs" onClick={onRetry}>
+                Retry
+              </Button>
+            </div>
+          )}
+        </Fold>
         <ReportBody
           report={report}
           chatActiveAt={chatActiveAt}
@@ -638,9 +652,11 @@ export function ReportPane({
             while it is on screen rises in. */}
         <EnterScope quiet={report?.workspaceId}>{body}</EnterScope>
       </div>
-      {zoom !== null && report !== null && (
-        <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />
-      )}
+      <Presence>
+        {zoom !== null && report !== null && (
+          <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />
+        )}
+      </Presence>
     </div>
   )
 }

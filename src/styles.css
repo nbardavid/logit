@@ -128,11 +128,53 @@
   --warn-wash: #fbf4e2;
   /* Settling into place: quick out, long settle, no overshoot. */
   --ease-settle: cubic-bezier(0.2, 0, 0, 1);
+  /* A long soft landing: most of the move at once, then it settles (every `ease-out`). */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Heights and panels: a critically damped spring, sampled (src/lib/spring.ts, 350ms). */
+  --glide: linear(
+    0,
+    0.029,
+    0.099,
+    0.189,
+    0.285,
+    0.381,
+    0.471,
+    0.552,
+    0.624,
+    0.687,
+    0.741,
+    0.787,
+    0.825,
+    0.857,
+    0.884,
+    0.906,
+    0.924,
+    0.939,
+    0.951,
+    0.96,
+    0.968,
+    0.975,
+    0.98,
+    0.984,
+    0.987,
+    0.99,
+    0.992,
+    0.994,
+    0.995,
+    0.996,
+    0.997,
+    0.997,
+    1
+  );
 
   color-scheme: light;
 }
 
 @theme inline {
+  /* Organic curves for every `ease-*`: a long soft landing instead of the stock ones. */
+  --ease-out: var(--ease-soft);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-glide: var(--glide);
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: var(--mono);
 
@@ -539,8 +581,8 @@ body.resizing * {
   }
   /* A block rising into place, a beat after the one before (`--i`). */
   .block-in {
-    animation: block-in 240ms var(--ease-settle) backwards;
-    animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+    animation: block-in 300ms var(--ease-soft) backwards;
+    animation-delay: calc(min(var(--i, 0), 8) * 35ms);
   }
 }
 
@@ -548,6 +590,32 @@ body.resizing * {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+
+/* Motion that leaves `transition` alone (tw-animate's `animate-in` sets it to none, which
+   would drop a button's hover colours). `swap-in`: a control or label that replaced another
+   cross-fades in place. `nav-in`: what the user went to (a workspace, a chat, a tab, a panel's
+   page) lands with a fade and a 4px rise. */
+@layer components {
+  .swap-in {
+    animation: swap-in 200ms var(--ease-soft) backwards;
+  }
+  .nav-in {
+    animation: nav-in 260ms var(--ease-soft) backwards;
+  }
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes nav-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 
@@ -824,6 +892,18 @@ body::before {
   }
 
   @keyframes block-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes nav-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes swap-in {
     from {
       opacity: 0;
     }

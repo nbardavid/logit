@@ -11,8 +11,9 @@ import type { Workspace } from '../model/catalog'
 import type { SetupStatus } from './use-setup'
 import type { TerminalTab } from './use-terminals'
 
+import { SWAP } from '../cards/frame'
 import { BoatPane } from './boat-pane'
-import { Dot } from './status-dot'
+import { Dot, type Tone } from './status-dot'
 import { TerminalView } from './terminal-view'
 
 /** The terminals the dock owns, by tag: the main tab bar leaves them out ('run': older builds). */
@@ -60,7 +61,7 @@ function setupState(run: Workspace['setup'], running: boolean) {
 }
 
 const TAB =
-  "relative flex h-full flex-none items-center gap-1.5 px-2 text-sm whitespace-nowrap transition-colors duration-120 ease-out after:absolute after:right-2 after:bottom-0 after:left-2 after:h-0.5 after:rounded-t-[1px] after:bg-tan after:transition-[scale] after:duration-220 after:ease-[cubic-bezier(0.2,0,0,1)] after:content-['']"
+  "relative flex h-full flex-none items-center gap-1.5 px-2 text-sm whitespace-nowrap transition-colors duration-120 ease-out after:absolute after:right-2 after:bottom-0 after:left-2 after:h-0.5 after:rounded-t-[1px] after:bg-tan after:transition-[scale] after:duration-300 after:ease-out after:content-['']"
 
 export function WorkspaceDock(props: Props) {
   const { setup, terms, workspace } = props
@@ -164,11 +165,11 @@ export function WorkspaceDock(props: Props) {
         </button>
         <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
           <DockTab label="Setup" on={open && shown === 'setup'} onClick={() => show('setup')}>
-            {setup?.exists === true && <Dot tone={s.dot} />}
+            {setup?.exists === true && <TabDot tone={s.dot} />}
           </DockTab>
           <DockTab label="Servers" on={open && shown === 'servers'} onClick={() => show('servers')}>
-            {props.serversBusy && <Dot tone="working" />}
-            {!props.serversBusy && props.serversRunning && <Dot tone="done" />}
+            {props.serversBusy && <TabDot tone="working" />}
+            {!props.serversBusy && props.serversRunning && <TabDot tone="done" />}
           </DockTab>
           {onBoat && (
             <DockTab label="Boat" on={open && shown === 'boat'} onClick={() => show('boat')} />
@@ -207,7 +208,11 @@ export function WorkspaceDock(props: Props) {
         inert={!open}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="flex h-[280px] flex-col border-t">
+          {/* Another pane cross-fades in; the same one redrawn stays still. */}
+          <div
+            key={shown}
+            className="animate-in fade-in flex h-[280px] flex-col border-t duration-120 ease-out"
+          >
             {body ?? (
               <Empty>
                 {shown === 'setup' && (
@@ -219,6 +224,15 @@ export function WorkspaceDock(props: Props) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** A tab's status dot: a new status cross-fades in place of the old one. */
+function TabDot({ tone }: { tone: Tone }) {
+  return (
+    <span key={tone} className={cn(SWAP, 'flex')}>
+      <Dot tone={tone} />
+    </span>
   )
 }
 
