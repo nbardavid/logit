@@ -30,7 +30,7 @@ pub const MAX_STEP: usize = 24;
 pub const MAX_PROGRESS_TEXT: usize = 40;
 pub const MAX_PROGRESS: usize = 12;
 /// Images per section of a page (the page adds up as it goes), and per `show` call.
-pub(crate) const MAX_IMAGES: usize = 16;
+pub(crate) const MAX_IMAGES: usize = 40;
 pub(crate) const MAX_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
 pub(crate) const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const FILE: &str = "report.json";
@@ -1057,13 +1057,13 @@ mod tests {
     fn images_are_capped_per_section() {
         let root = temp("cap");
         shot(&root, "ok.png");
-        let steps: Vec<Value> = (0..8)
+        let steps: Vec<Value> = (0..MAX_IMAGES / 2)
             .map(|_| json!({ "caption": "s", "before": "ok.png", "after": "ok.png" }))
             .collect();
         let mut a = first();
         a["sections"]["plan"] = json!([{ "kind": "screens", "steps": steps }]);
         a["sections"]["result"] = json!([{ "kind": "screens", "steps": steps }]);
-        // 16 in each section: accepted.
+        // The cap in each section: accepted.
         save(&root, "w", "c", &root, &a, 1).unwrap();
         a["sections"]["result"] = json!([
             { "kind": "screens", "steps": steps },
@@ -1071,7 +1071,10 @@ mod tests {
         ]);
         let e = save(&root, "w", "c", &root, &a, 2).unwrap_err();
         assert!(
-            e.contains("`sections.result` has 17 images, at most 16 per section"),
+            e.contains(&format!(
+                "`sections.result` has {} images, at most {MAX_IMAGES} per section",
+                MAX_IMAGES + 1
+            )),
             "{e}"
         );
     }
