@@ -141,7 +141,7 @@ fn report_schema() -> Value {
             "sections": {
                 "type": "object",
                 "additionalProperties": false,
-                "description": "The page's sections, in reading order. Give only those that changed, each whole; [] clears one. Blocks: at most 12 per section, 16 images per section.",
+                "description": "The page's sections, in reading order. Give only those that changed, each whole; [] clears one. Blocks: at most 12 per section, 40 images per section.",
                 "properties": {
                     "ticket": section("What was asked, as written: the ticket's words or a tight quote, its link."),
                     "understood": section("What the work is for and who uses it, the problem the person lives today as one concrete case; an assumption you made as a callout."),

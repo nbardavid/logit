@@ -22,7 +22,7 @@ pub const MAX_DETAIL: usize = 300;
 pub const MAX_ITEMS: usize = 16;
 pub const MAX_COLUMNS: usize = 6;
 pub const MAX_ROWS: usize = 20;
-pub const MAX_SCREEN_STEPS: usize = 8;
+pub const MAX_SCREEN_STEPS: usize = 20;
 
 const TONES: [&str; 3] = ["note", "assumption", "risk"];
 const STATUSES: [&str; 3] = ["done", "failed", "skipped"];
@@ -669,7 +669,9 @@ fn shown_file(cwd: &str, path: &str) -> Result<PathBuf, String> {
         .boat
         .as_ref()
         .and_then(|_| crate::boat::local_screen(&w.id, path));
-    let path = local.as_deref().map_or(path.into(), |l| l.to_string_lossy());
+    let path = local
+        .as_deref()
+        .map_or(path.into(), |l| l.to_string_lossy());
     image_in(Path::new(cwd), &path, "image")
 }
 
@@ -902,7 +904,7 @@ mod tests {
         assert!(check_shown(&wt, &json!({}))
             .unwrap_err()
             .contains("is required"));
-        let many: Vec<Value> = (0..9)
+        let many: Vec<Value> = (0..=MAX_SCREEN_STEPS)
             .map(|_| json!({ "caption": "c", "before": "shots/a.png", "after": "shots/a.png" }))
             .collect();
         let e = check_shown(
@@ -910,7 +912,13 @@ mod tests {
             &json!({ "blocks": [{ "kind": "screens", "steps": many }] }),
         )
         .unwrap_err();
-        assert!(e.contains("steps has 9, at most 8"), "{e}");
+        assert!(
+            e.contains(&format!(
+                "steps has {}, at most {MAX_SCREEN_STEPS}",
+                MAX_SCREEN_STEPS + 1
+            )),
+            "{e}"
+        );
     }
 
     #[test]
