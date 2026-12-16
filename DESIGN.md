@@ -267,18 +267,26 @@ blocks in a turn 12px apart, the column 680px. Controls inside bars: `h-7`. Stat
 - `Dialog`: a light veil (`foreground` at 12 %), `rounded-xl`, 180ms rise. ⌘P uses it with
   no veil and a 4px drop. Settings is an opaque sheet on a fainter veil (6 %), so it reads
   anchored while a background picked still shows around it.
-- The right panel's tabs (Report, Git, Artifacts) are a segmented control in its 44px bar:
-  a `muted` track, the current item a white pill. Git's count shows when the panel is wide
-  enough. CI is no tab of its own: its checks are a section of the Git view.
-- The Git view's head (`git-panel.tsx`): the PR as one line, a 6px dot, `#N`, `·` and its
+- The right panel holds surfaces the user opens (`surface-tabs.tsx`): Git (the files), Pull
+  request (the PR and its checks), Report, Browser, each with its letter (G, P, R, B). Open
+  ones are tabs in its 44px bar: a 14px icon and the name, plain text, the current one a
+  `muted` pill, × on hover (middle click closes too); "+" after them lists every surface, a
+  letter opening one. With none open, the panel centres "Open a surface", the same list.
+  Report is greyed while there is no page. Git's count shows when the panel is wide enough.
+  Each workspace keeps its tabs (localStorage); one with a page starts on its Report.
+- The Browser's bar (`browser-view.tsx`): Back, Forward, Reload, the address (quiet, no
+  scheme; focused, the whole address selected: an address, a local server or a search, Enter
+  goes, Esc puts it back), Pages (the searchable list), Open in browser, Close. With no page,
+  the address alone over a quiet hint; what is typed there becomes a page of the workspace.
+- The Pull request surface (`git-panel.tsx`): the PR as one line, a 6px dot, `#N`, `·` and its
   headline ("Checks failing", in `critical-ink` only when the merge is truly blocked; a
   loader while GitHub decides), then its title in `text-title`, a meta line (+/−, files,
   head → base) and its buttons: Merge in the full `merge` green when it can be pressed, a
   quiet grey button naming why when it can't (except "Push first": Push alone says it), Push, and GitHub (outline).
-  ⌘P's Merge opens the Git view and asks there. Without a PR, the branch and its ↑/↓ counts
-  (the workspace's branch until git answers), Push / Ask for PR. Under it: Checks (dot, name,
-  state word), Description, Staged, Changes, each under a `faint` label, rows borderless; a
-  file's status is a monochrome square, its +/− the only colour.
+  ⌘P's Merge opens the Pull request surface and asks there. Without a PR, the branch and its
+  ↑/↓ counts (the workspace's branch until git answers), Push / Ask for PR. Under it: Checks
+  (dot, name, state word), Description. Git lists Staged, Changes. Each under a `faint`
+  label, rows borderless; a file's status is a monochrome square, its +/− the only colour.
 - The chat (`transcript.tsx`): a prompt is a `text-base font-medium` line under a small
   `faint` "You", no bubble. Work is quiet lines: a 14px monochrome icon (the loader while it
   runs), a verb ("Ran", "Read", "Searched") and the mono target in `ink-soft`; a failure says
@@ -393,8 +401,8 @@ What the agents need from the user lives in the sidebar rows, not in a mode of i
 ### The task page
 
 A workspace's report is one page for its task, kept by its agent from the start of the work
-to its end (`app/report-view.tsx`, from `report/from-report.ts`). It is the Report tab, which
-leads the right panel; shown, it (like a published page) opens the panel split at 40 % of the
+to its end (`app/report-view.tsx`, from `report/from-report.ts`). It is the Report surface, open
+from the start in a workspace that has a page; shown, it (like a published page) opens the panel split at 40 % of the
 area right of the sidebar, never wider than 560px (`layout.splitWidth` once dragged; the chat keeps its minimum), the
 other tabs keeping the narrow width (`layout.gitWidth`), so the
 page reads from 340px up: below 560px its section labels go above their content.

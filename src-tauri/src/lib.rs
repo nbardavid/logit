@@ -257,6 +257,8 @@ pub fn run() {
             browser::browser_hide,
             browser::browser_hide_all,
             browser::browser_back,
+            browser::browser_forward,
+            browser::browser_navigate,
             browser::browser_reload,
             browser::browser_close,
             browser::browser_close_many,

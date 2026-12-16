@@ -3,13 +3,19 @@ import { expect, test } from 'bun:test'
 import type { Artifact } from '../model/catalog'
 
 import {
+  addressFor,
   afterClose,
   browserId,
   browserTabs,
+  closeSurface,
   matchArtifacts,
+  openSurface,
   pageCap,
+  readSurfaces,
   republished,
+  shownSurfaces,
   shownView,
+  surfaceOf,
   withPageTitles,
 } from './browser-tabs'
 
@@ -101,4 +107,74 @@ test('the artifact list filters by title or chat, any case, keeping the order', 
   expect(matchArtifacts(list, 'QUOTA', chatOf).map((a) => a.url)).toEqual(['b'])
   expect(matchArtifacts(list, 'menus', chatOf).map((a) => a.url)).toEqual(['a', 'c'])
   expect(matchArtifacts(list, ' artifact ', chatOf).map((a) => a.url)).toEqual(['c'])
+})
+
+test('opening a surface adds its tab at the end, or shows the one already open', () => {
+  const none = { active: null, open: [] }
+  const git = openSurface(none, 'git')
+  expect(git).toEqual({ active: 'git', open: ['git'] })
+  expect(openSurface(git, 'pr')).toEqual({ active: 'pr', open: ['git', 'pr'] })
+  expect(openSurface({ active: 'pr', open: ['git', 'pr'] }, 'git')).toEqual({
+    active: 'git',
+    open: ['git', 'pr'],
+  })
+  expect(openSurface(git, 'git')).toBe(git)
+})
+
+test('closing the tab on screen hands over to its right, else its left, else none', () => {
+  const three = { active: 'pr', open: ['git', 'pr', 'report'] } as const
+  expect(closeSurface({ ...three, open: [...three.open] }, 'pr')).toEqual({
+    active: 'report',
+    open: ['git', 'report'],
+  })
+  expect(closeSurface({ active: 'report', open: ['git', 'report'] }, 'report')).toEqual({
+    active: 'git',
+    open: ['git'],
+  })
+  expect(closeSurface({ active: 'git', open: ['git'] }, 'git')).toEqual({ active: null, open: [] })
+  expect(closeSurface({ active: 'git', open: ['git', 'pr'] }, 'pr')).toEqual({
+    active: 'git',
+    open: ['git'],
+  })
+})
+
+test('the Report tab shows only while there is a report', () => {
+  const s = { active: 'report' as const, open: ['git' as const, 'report' as const] }
+  expect(shownSurfaces(s, true)).toBe(s)
+  expect(shownSurfaces(s, false)).toEqual({ active: 'git', open: ['git'] })
+})
+
+test('surfaces read back from storage keep only what is valid', () => {
+  expect(readSurfaces(null)).toEqual({ active: null, open: [] })
+  expect(readSurfaces({ open: 'git' })).toEqual({ active: null, open: [] })
+  expect(readSurfaces({ active: 'pr', open: ['git', 'pr', 'nope', 'pr'] })).toEqual({
+    active: 'pr',
+    open: ['git', 'pr'],
+  })
+  expect(readSurfaces({ active: 'gone', open: ['browser'] })).toEqual({
+    active: 'browser',
+    open: ['browser'],
+  })
+})
+
+test('each view lives in its surface', () => {
+  expect(surfaceOf('changes')).toBe('git')
+  expect(surfaceOf('checks')).toBe('pr')
+  expect(surfaceOf('report')).toBe('report')
+  expect(surfaceOf('artifacts')).toBe('browser')
+  expect(surfaceOf({ browser: 'a' })).toBe('browser')
+})
+
+test('an address bar opens what is typed: an address, a local server, else a search', () => {
+  expect(addressFor('  ')).toBeNull()
+  expect(addressFor('https://claude.ai/x')).toBe('https://claude.ai/x')
+  expect(addressFor('HTTP://example.com')).toBe('HTTP://example.com')
+  expect(addressFor('github.com/nbardavid')).toBe('https://github.com/nbardavid')
+  expect(addressFor('localhost:3000/a')).toBe('http://localhost:3000/a')
+  expect(addressFor('127.0.0.1:5173')).toBe('http://127.0.0.1:5173')
+  expect(addressFor('example.dev:8080')).toBe('https://example.dev:8080')
+  expect(addressFor('how to center a div')).toBe(
+    'https://www.google.com/search?q=how%20to%20center%20a%20div'
+  )
+  expect(addressFor('README.md is')).toBe('https://www.google.com/search?q=README.md%20is')
 })
