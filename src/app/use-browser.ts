@@ -18,7 +18,7 @@ interface Box {
 export function browserShown(s: {
   mode: 'normal' | 'git' | 'settings'
   panelOpen: boolean
-  view: PanelView
+  view: PanelView | null
   covered: boolean
   sliding: boolean
 }): boolean {
@@ -179,6 +179,19 @@ export function usePageTitles(onTitle: (id: string, title: string) => void) {
     if (!nativePages) return
     const unlisten = listen<{ id: string; title: string }>('browser-title', ({ payload }) =>
       latest.current(payload.id, payload.title)
+    )
+    return () => void unlisten.then((f) => f())
+  }, [])
+}
+
+/** Where each page is now, as WebKit loads it (the address bar follows links followed). */
+export function usePageUrls(onUrl: (id: string, url: string) => void) {
+  const latest = useRef(onUrl)
+  latest.current = onUrl
+  useEffect(() => {
+    if (!nativePages) return
+    const unlisten = listen<{ id: string; url: string }>('browser-url', ({ payload }) =>
+      latest.current(payload.id, payload.url)
     )
     return () => void unlisten.then((f) => f())
   }, [])

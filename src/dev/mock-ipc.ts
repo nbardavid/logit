@@ -1056,6 +1056,8 @@ function handle(cmd: string, args: Args): unknown {
     case 'browser_hide':
     case 'browser_hide_all':
     case 'browser_back':
+    case 'browser_forward':
+    case 'browser_navigate':
     case 'browser_reload':
     case 'browser_close':
     case 'browser_close_many':

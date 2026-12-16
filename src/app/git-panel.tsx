@@ -7,7 +7,6 @@ import {
   GitBranchIcon,
   GitMergeIcon,
   GitPullRequestIcon,
-  GlobeIcon,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
@@ -29,11 +28,13 @@ import {
   uncommittedRefusal,
 } from '../git/pr'
 import { REPORT_STATE, type ReportState } from '../model/report'
-import { isBrowser, type PanelView } from './browser-tabs'
+import { isBrowser, type PanelView, type Surface } from './browser-tabs'
+import { NoPage } from './browser-view'
 import { EnterScope, In } from './enter'
 import { countClass, Empty, type FileActions, FileList } from './file-list'
 import { ReportDot } from './report-view'
 import { Dot } from './status-dot'
+import { AddSurface, OpenSurface, type SurfaceCues, SurfaceTab } from './surface-tabs'
 
 export interface GitPanelProps {
   /** Pixels once dragged, or a CSS width that follows the window. */
@@ -69,9 +70,18 @@ export interface GitPanelProps {
   setup: ReactNode
   /** The workspace's artifacts: how many, and whether one waits unread (the tab's dot). */
   artifacts: { count: number; unread: boolean }
-  /** What the panel shows (`shownView`, so always one it can). */
-  view: PanelView
+  /** What the panel shows; null with no surface open (the "Open a surface" list). */
+  view: PanelView | null
   onView: (view: PanelView) => void
+  /** An address typed in the Browser with no page: open it. */
+  onVisit: (url: string) => void
+  /** The surfaces open as tabs, the one on screen, and how to open or close one. */
+  surfaces: {
+    tabs: Surface[]
+    active: Surface | null
+    show: (surface: Surface) => void
+    close: (surface: Surface) => void
+  }
   /** The body while a page is the view: its address bar and the page. */
   browser: ReactNode
   /**
@@ -445,75 +455,6 @@ function Head({
   )
 }
 
-function Tab({
-  active,
-  className,
-  count,
-  cue,
-  dot = false,
-  label,
-  onSelect,
-}: {
-  active: boolean
-  count: number
-  /** Something new behind it (an unread artifact). */
-  dot?: boolean
-  /** Its own mark of something new, in place of the dot. */
-  cue?: ReactNode
-  label: string
-  onSelect: () => void
-  className?: string
-}) {
-  const ref = useRef<HTMLButtonElement>(null)
-  // The tab on screen stays in view, as it is picked and as the panel narrows.
-  useEffect(() => {
-    const el = ref.current
-    const strip = el?.parentElement
-    if (!active || !el || !strip) return
-    // Only the strip scrolls (scrollIntoView would move every scrolling ancestor too).
-    const show = () => {
-      const left = el.offsetLeft - strip.offsetLeft
-      const right = left + el.offsetWidth
-      if (left < strip.scrollLeft) strip.scrollLeft = left - 8
-      else if (right > strip.scrollLeft + strip.clientWidth)
-        strip.scrollLeft = right - strip.clientWidth + 8
-    }
-    show()
-    const observer = new ResizeObserver(show)
-    observer.observe(strip)
-    return () => observer.disconnect()
-  }, [active])
-  return (
-    <button
-      ref={ref}
-      type="button"
-      role="tab"
-      aria-selected={active}
-      className={cn(
-        'flex h-6 flex-none items-center gap-1.5 rounded-[5px] px-2.5 text-sm whitespace-nowrap transition-[background-color,color,box-shadow] duration-120 ease-out',
-        active
-          ? 'bg-background text-foreground shadow-pill'
-          : 'text-faint hover:text-muted-foreground',
-        className
-      )}
-      onClick={onSelect}
-    >
-      {cue}
-      {label}
-      {count > 0 && (
-        <span key={count} className={cn(countClass, 'swap-in hidden @[20rem]/tabs:inline')}>
-          {count}
-        </span>
-      )}
-      {dot && (
-        <span className="swap-in flex">
-          <Dot tone="done" label="New" />
-        </span>
-      )}
-    </button>
-  )
-}
-
 const CHECK_WORD = {
   failing: 'failed',
   passing: 'passed',
@@ -580,21 +521,32 @@ function Checks({ pr }: { pr: PullRequest }) {
 }
 
 export function GitPanel(props: GitPanelProps) {
-  const { changes, onOpenFile, path, pr, setup, width } = props
-  let shown = props.view
-  if (shown === 'report' && props.report === null) shown = 'changes'
-  // Canvas folds the PR, its checks and the files into one Git view.
-  if (shown === 'checks') shown = 'changes'
+  const { changes, onOpenFile, path, pr, setup, surfaces, width } = props
+  const shown = props.view
   const { report } = props
-  const setView = props.onView
   // A page at work moves often: only a stop the user has not read marks the tab.
-  const reportCue =
-    report !== null &&
+  const reportCue = report !== null &&
     report.unread &&
     shown !== 'report' &&
     report.state !== null &&
-    report.state !== 'working'
-  const strip = useRef<HTMLDivElement>(null)
+    report.state !== 'working' && (
+      <span className="animate-in fade-in grid size-[11px] place-items-center duration-160 ease-out">
+        <ReportDot
+          state={report.state}
+          label={`The page says: ${REPORT_STATE[report.state].word}`}
+        />
+      </span>
+    )
+  const pageCue = props.artifacts.unread && !isBrowser(shown) && shown !== 'artifacts' && (
+    <span className="swap-in flex">
+      <Dot tone="done" label="New" />
+    </span>
+  )
+  const cues: SurfaceCues = {
+    count: { browser: props.artifacts.count, git: changes?.length ?? 0 },
+    cue: { browser: pageCue, report: reportCue },
+    disabled: new Set(report === null ? ['report'] : []),
+  }
   const askSeen = useRef(0)
 
   // Shown at once; git's answer (or its refusal) is read back right after.
@@ -643,52 +595,43 @@ export function GitPanel(props: GitPanelProps) {
       style={{ width }}
     >
       <div
-        className="@container/tabs border-border flex h-bar flex-none items-center border-b px-3"
+        className="@container/tabs border-border flex h-bar flex-none items-center gap-1 border-b px-2"
         data-tauri-drag-region
       >
         <div
-          ref={strip}
-          // A segmented control; narrow, it scrolls sideways (the tab on screen kept in view).
-          className="bg-muted flex max-w-full min-w-0 flex-none items-center gap-0.5 overflow-x-auto rounded-[7px] p-0.5 [&::-webkit-scrollbar]:hidden"
+          // Narrow, the tabs scroll sideways (the one on screen kept in view).
+          className="flex min-w-0 items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
           role="tablist"
-          aria-label="Git view"
+          aria-label="Surfaces"
         >
-          {report && (
-            // First: what the agent asks of you leads.
-            <Tab
-              active={shown === 'report'}
-              className="animate-in fade-in duration-160 ease-out"
-              label="Report"
-              count={0}
-              cue={
-                reportCue &&
-                report.state !== null && (
-                  <span className="animate-in fade-in grid size-[11px] place-items-center duration-160 ease-out">
-                    <ReportDot
-                      state={report.state}
-                      label={`The page says: ${REPORT_STATE[report.state].word}`}
-                    />
-                  </span>
-                )
-              }
-              onSelect={() => setView('report')}
+          {surfaces.tabs.map((surface) => (
+            <SurfaceTab
+              key={surface}
+              surface={surface}
+              active={surfaces.active === surface}
+              count={surface === 'browser' ? 0 : cues.count[surface]}
+              cue={surfaces.active === surface ? undefined : cues.cue[surface]}
+              onSelect={() => surfaces.show(surface)}
+              onClose={() => surfaces.close(surface)}
             />
-          )}
-          <Tab
-            active={shown === 'changes'}
-            label="Git"
-            count={changes?.length ?? 0}
-            onSelect={() => setView('changes')}
-          />
-          <Tab
-            active={shown === 'artifacts' || isBrowser(shown)}
-            label="Artifacts"
-            count={props.artifacts.count}
-            dot={props.artifacts.unread && shown !== 'artifacts' && !isBrowser(shown)}
-            onSelect={() => setView('artifacts')}
-          />
+          ))}
         </div>
+        <AddSurface
+          cues={cues}
+          dot={props.artifacts.unread && !surfaces.tabs.includes('browser')}
+          onOpen={surfaces.show}
+        />
       </div>
+      {shown === 'artifacts' && (
+        <div key={`${path ?? ''}:no-page`} className="nav-in flex min-h-0 flex-1 flex-col">
+          <NoPage onGo={props.onVisit} />
+        </div>
+      )}
+      {shown === null && (
+        <div key={`${path ?? ''}:none`} className="nav-in flex min-h-0 flex-1 flex-col">
+          <OpenSurface cues={cues} onOpen={surfaces.show} />
+        </div>
+      )}
       {isBrowser(shown) && (
         <div key={`${path ?? ''}:browser`} className="nav-in flex min-h-0 flex-1 flex-col">
           {props.browser}
@@ -701,13 +644,13 @@ export function GitPanel(props: GitPanelProps) {
       )}
       {/* A fresh container per workspace and view: WKWebView kept painting the old one. */}
       <div
-        key={`${path ?? ''}:${isBrowser(shown) ? 'browser' : shown}`}
+        key={`${path ?? ''}:list:${isBrowser(shown) ? 'browser' : String(shown)}`}
         className="nav-in min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4"
-        hidden={isBrowser(shown) || shown === 'report'}
+        hidden={shown === null || shown === 'artifacts' || isBrowser(shown) || shown === 'report'}
       >
         {/* A workspace or view shown draws at once; what arrives after (the list, a PR) fades in. */}
         <EnterScope>
-          {shown === 'changes' && (
+          {shown === 'checks' && (
             <Head
               path={path}
               pr={pr}
@@ -724,7 +667,7 @@ export function GitPanel(props: GitPanelProps) {
             />
           )}
           <div className="flex flex-col gap-6 px-3 pt-4">
-            {shown === 'changes' && pr && (
+            {shown === 'checks' && pr && (
               <In enter="animate-in fade-in duration-160 ease-out">
                 <Checks pr={pr} />
               </In>
@@ -743,12 +686,6 @@ export function GitPanel(props: GitPanelProps) {
               <div className="grid place-items-center pt-24" aria-label="Reading">
                 {spinner}
               </div>
-            )}
-            {shown === 'artifacts' && (
-              <Empty
-                icon={GlobeIcon}
-                text="Artifacts Claude publishes in this workspace show here."
-              />
             )}
           </div>
         </EnterScope>

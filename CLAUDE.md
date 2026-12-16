@@ -46,7 +46,7 @@ branding.
 - **The working loader** is braille drawn as ink dots (only the lit ones), the same one
   everywhere something works; Settings › Appearance picks it among the square loaders.
 - **Artifacts** Claude publishes (Claude Code's own `Artifact` tool, always on) open
-  in the right panel's browser, logged in to claude.ai once: one Artifacts tab, the title
+  in the right panel's Browser, logged in to claude.ai once: one Browser surface, the title
   opening a searchable list of them in the page's place. They never take the keyboard.
 - **Reports**: each workspace has one page for its task, which its agent keeps with logit's
   `report` tool from the start of the work to its end. Its head is a title, the ticket and a
@@ -60,7 +60,7 @@ branding.
   sections. A workspace with a page splits the area: its chat on the left, the right panel
   on the right at about half the width while the Report tab (or a published page) is shown, the
   other tabs keeping the narrow panel (the divider drags, each width is kept, ⌥⌘B folds it),
-  the Report tab leading, git, servers and artifacts as tabs beside it. Switching workspace
+  the Report open from the start. Switching workspace
   switches both halves. The question is asked only in the chat's inline card; the page shows
   its state, never the question a second time. A page is never greyed: only a stopped state
   (question, review, ready, blocked) whose chat clearly went on is outdated, and then only its
@@ -75,6 +75,11 @@ branding.
   their project, folded by default with its count, and never count, flash or tint. Sending a
   message unparks. Park is the catalog's `paused` flag (kept like the name); what was seen is
   kept per window in localStorage.
+- **The right panel holds surfaces the user opens**, as tabs: Git (the files), Pull request
+  (the PR, its checks, Push / Merge / Ask for PR), Report and Browser, each with its letter.
+  Nothing open shows "Open a surface", the same list "+" gives. No terminal on the right.
+  The Browser is a real one (address bar, back/forward, any web page or local server, a
+  search), Tauri's native webview laid over the panel (no Electron).
 - **Sub-workspaces live in the sidebar.** A workspace a chat starts with logit's MCP
   (`workspace_create`) is a full row right under the workspace that started it, indented
   behind a hairline elbow (no colour bars, no avatars), its own children under it the same

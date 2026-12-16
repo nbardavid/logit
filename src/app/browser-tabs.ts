@@ -1,10 +1,64 @@
-// The right panel's views: Changes, Checks, Artifacts (a page, or none yet) and Report.
+// The right panel: the surfaces the user opened (Git, PR, Report, Browser) and what each shows.
 import type { Artifact } from '../model/catalog'
 
-/** `artifacts` is the Artifacts tab with no page to show; `{ browser }` shows one. */
+/**
+ * What the panel shows: Git's files (`changes`), the PR (`checks`), the Report, or the Browser
+ * (`{ browser }` a page, `artifacts` none yet).
+ */
 export type PanelView = 'changes' | 'checks' | 'artifacts' | 'report' | { browser: string }
 
-export const isBrowser = (view: PanelView): view is { browser: string } => typeof view === 'object'
+export const isBrowser = (view: PanelView | null): view is { browser: string } =>
+  typeof view === 'object' && view !== null
+
+/** A surface the panel can hold as a tab, in the order the "Open a surface" list gives them. */
+export type Surface = 'git' | 'pr' | 'report' | 'browser'
+export const SURFACES: readonly Surface[] = ['git', 'pr', 'report', 'browser']
+
+/** The surfaces open in a workspace's panel, in tab order, and the one on screen. */
+export interface Surfaces {
+  open: Surface[]
+  active: Surface | null
+}
+
+export const NO_SURFACES: Surfaces = { active: null, open: [] }
+
+/** The surface a view lives in. */
+export function surfaceOf(view: PanelView): Surface {
+  if (view === 'changes') return 'git'
+  if (view === 'checks') return 'pr'
+  if (view === 'report') return 'report'
+  return 'browser'
+}
+
+/** `surface` on screen: a new tab at the end, or the one already open. */
+export function openSurface(s: Surfaces, surface: Surface): Surfaces {
+  const open = s.open.includes(surface) ? s.open : [...s.open, surface]
+  return s.active === surface && open === s.open ? s : { active: surface, open }
+}
+
+/** Closing a tab: the one on screen hands over to its right, else its left, else none. */
+export function closeSurface(s: Surfaces, surface: Surface): Surfaces {
+  const at = s.open.indexOf(surface)
+  if (at < 0) return s
+  const open = s.open.filter((x) => x !== surface)
+  if (s.active !== surface) return { active: s.active, open }
+  return { active: s.open[at + 1] ?? s.open[at - 1] ?? null, open }
+}
+
+/** The tabs drawn: the Report only while there is one to read. */
+export function shownSurfaces(s: Surfaces, hasReport: boolean): Surfaces {
+  if (hasReport || !s.open.includes('report')) return s
+  return closeSurface(s, 'report')
+}
+
+/** What is kept in localStorage, if it reads as surfaces; anything else is none open. */
+export function readSurfaces(raw: unknown): Surfaces {
+  if (typeof raw !== 'object' || raw === null) return NO_SURFACES
+  const { active, open } = raw as Partial<Surfaces>
+  if (!Array.isArray(open)) return NO_SURFACES
+  const valid = [...new Set(open.filter((x): x is Surface => SURFACES.includes(x)))]
+  return { active: active && valid.includes(active) ? active : (valid[0] ?? null), open: valid }
+}
 
 /** The workspace's open artifacts, newest first. */
 export function browserTabs(artifacts: readonly Artifact[] | undefined): Artifact[] {
@@ -82,4 +136,20 @@ export function matchArtifacts(
   const q = query.trim().toLowerCase()
   if (q === '') return [...list]
   return list.filter((a) => `${a.title || 'Artifact'} ${chatOf(a)}`.toLowerCase().includes(q))
+}
+
+/**
+ * What an address bar's text opens: a web address as typed (`https://` added, `http://` for a
+ * local server), anything else a web search. Null for nothing typed.
+ */
+export function addressFor(typed: string): string | null {
+  const text = typed.trim()
+  if (text === '') return null
+  if (/^https?:\/\//i.test(text)) return text
+  const local = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(text)
+  if (local) return `http://${text}`
+  const host =
+    /^[^\s/]+\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(text) || /^[^\s/]+:\d+(\/\S*)?$/.test(text)
+  if (host) return `https://${text}`
+  return `https://www.google.com/search?q=${encodeURIComponent(text)}`
 }

@@ -215,6 +215,13 @@ struct Loaded {
     id: String,
 }
 
+/// Where a page is now, as it starts loading and once loaded (the address bar follows it).
+#[derive(Clone, Serialize)]
+struct At {
+    id: String,
+    url: String,
+}
+
 fn id_of(label: &str) -> String {
     label.strip_prefix("browser-").unwrap_or(label).to_string()
 }
@@ -278,8 +285,17 @@ fn create(app: &AppHandle, label: &str, url: Url, bounds: Bounds) -> Result<(), 
             let _ = titles.emit_to("main", "browser-title", Title { id, title });
         })
         .on_page_load(move |webview, payload| {
+            let id = id_of(webview.label());
+            let url = payload.url().to_string();
+            let _ = loads.emit_to(
+                "main",
+                "browser-url",
+                At {
+                    id: id.clone(),
+                    url,
+                },
+            );
             if payload.event() == PageLoadEvent::Finished {
-                let id = id_of(webview.label());
                 let _ = loads.emit_to("main", "browser-loaded", Loaded { id });
             }
         })
@@ -394,6 +410,27 @@ pub fn browser_hide_all(app: AppHandle, browsers: State<'_, Browsers>) -> Result
 pub fn browser_back(app: AppHandle, id: String) -> Result<(), String> {
     match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
         Some(webview) => webview.eval("history.back()").map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command(async)]
+pub fn browser_forward(app: AppHandle, id: String) -> Result<(), String> {
+    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
+        Some(webview) => webview.eval("history.forward()").map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// Takes page `id` to `url`, typed in its address bar: a web page only, never the app itself.
+#[tauri::command(async)]
+pub fn browser_navigate(app: AppHandle, id: String, url: String) -> Result<(), String> {
+    let parsed: Url = url.parse().map_err(|_| "bad url")?;
+    if !matches!(parsed.scheme(), "http" | "https") || !allowed(&parsed) {
+        return Err("only web pages open here".into());
+    }
+    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
+        Some(webview) => webview.navigate(parsed).map_err(|e| e.to_string()),
         None => Ok(()),
     }
 }

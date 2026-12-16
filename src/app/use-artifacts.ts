@@ -1,4 +1,5 @@
-// The right panel's view per workspace, and what a published artifact does to it.
+// The right panel's surfaces per workspace (kept in localStorage), the page its Browser
+// shows, and what a published artifact does to them.
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Published } from '../chat/model'
@@ -7,10 +8,18 @@ import { type Artifact, type Catalog, isNew } from '../model/catalog'
 import {
   afterClose,
   browserTabs,
+  closeSurface,
   isBrowser,
+  NO_SURFACES,
+  openSurface,
   type PanelView,
+  readSurfaces,
   republished,
+  shownSurfaces,
   shownView,
+  type Surface,
+  surfaceOf,
+  type Surfaces,
 } from './browser-tabs'
 import { reloadPage } from './use-browser'
 
@@ -20,9 +29,8 @@ interface Options {
   workspaceId: string | undefined
   /** The panel is on screen (open, normal mode): a page shown there is seen. */
   visible: boolean
-  hasPr: boolean
   /** The workspace's report: `has` one (or a failed read of one) to show; `asks`, it waits on
-   * the user, unseen, so arriving at the workspace opens the Report tab. */
+   * the user, unseen, so arriving at the workspace opens the Report surface. */
   reports: { has: boolean; asks: boolean }
   addArtifact: (
     wsId: string,
@@ -58,34 +66,87 @@ function useFakes() {
   return { edit, fakes, isFake }
 }
 
+const SURFACES_KEY = 'logit.surfaces'
+
+/** Every workspace's surfaces as this window last left them. */
+function loadSurfaces(): Record<string, Surfaces> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(SURFACES_KEY) ?? '{}')
+    if (typeof raw !== 'object' || raw === null) return {}
+    return Object.fromEntries(Object.entries(raw).map(([id, s]) => [id, readSurfaces(s)]))
+  } catch {
+    return {}
+  }
+}
+
+/** A workspace never opened yet: its task page if it has one, else nothing (the list). */
+const firstSurfaces = (hasReport: boolean): Surfaces =>
+  hasReport ? { active: 'report', open: ['report'] } : NO_SURFACES
+
 export function useArtifacts(o: Options) {
-  const [views, setViews] = useState<Record<string, PanelView>>({})
-  /** The page last on screen, per workspace: the Artifacts tab opens it again. */
+  const [all, setAll] = useState(loadSurfaces)
+  useEffect(() => {
+    try {
+      localStorage.setItem(SURFACES_KEY, JSON.stringify(all))
+    } catch {
+      // Storage full or refused: the surfaces only last the session.
+    }
+  }, [all])
+  /** The page last on screen, per workspace: the Browser opens it again. */
   const [lasts, setLasts] = useState<Record<string, string>>({})
   const fake = useFakes()
   const ws = o.catalog.workspaces.find((w) => w.id === o.workspaceId)
   const tabs = browserTabs([...(ws?.artifacts ?? []), ...fake.fakes])
   const id = o.workspaceId
-  // A workspace with a task page opens on it, beside its chat; any other on its changes.
-  const fallback: PanelView = o.reports.has ? 'report' : 'changes'
-  const asked = (id === undefined ? undefined : views[id]) ?? fallback
+  const hasReport = o.reports.has
+  const surfaces = shownSurfaces(
+    (id === undefined ? undefined : all[id]) ?? firstSurfaces(hasReport),
+    hasReport
+  )
   const last = id === undefined ? null : (lasts[id] ?? null)
-  const view = shownView(asked, o.hasPr, tabs, last, o.reports.has)
+  const VIEW = { git: 'changes', pr: 'checks', report: 'report' } as const
+  let view: PanelView | null = null
+  if (surfaces.active === 'browser') view = shownView('artifacts', false, tabs, last)
+  else if (surfaces.active !== null) view = VIEW[surfaces.active]
 
-  // Arriving at a workspace whose report asks something unseen: its Report tab comes first,
-  // set while rendering so the old tab never flashes. Only on arrival, never mid-work (the
+  const edit = useCallback(
+    (wsId: string, change: (s: Surfaces) => Surfaces) =>
+      setAll((a) => {
+        const next = change(a[wsId] ?? firstSurfaces(wsId === id && hasReport))
+        return a[wsId] === next ? a : { ...a, [wsId]: next }
+      }),
+    [id, hasReport]
+  )
+
+  // Arriving at a workspace whose report asks something unseen: its Report comes first, set
+  // while rendering so the old surface never flashes. Only on arrival, never mid-work (the
   // tab's dot is the cue there), and the keyboard stays where it was.
   const [arrived, setArrived] = useState(id)
   if (arrived !== id) {
     setArrived(id)
-    if (id !== undefined && o.reports.asks) setViews((s) => ({ ...s, [id]: 'report' }))
+    if (id !== undefined && o.reports.asks) edit(id, (s) => openSurface(s, 'report'))
   }
 
+  /** Shows `next`, opening its surface if it was not. */
   const setView = useCallback(
     (next: PanelView) => {
-      if (id !== undefined) setViews((s) => ({ ...s, [id]: next }))
+      if (id === undefined) return
+      if (isBrowser(next)) setLasts((s) => ({ ...s, [id]: next.browser }))
+      edit(id, (s) => openSurface(s, surfaceOf(next)))
     },
-    [id]
+    [id, edit]
+  )
+  const open = useCallback(
+    (surface: Surface) => {
+      if (id !== undefined) edit(id, (s) => openSurface(s, surface))
+    },
+    [id, edit]
+  )
+  const closeTab = useCallback(
+    (surface: Surface) => {
+      if (id !== undefined) edit(id, (s) => closeSurface(s, surface))
+    },
+    [id, edit]
   )
   // A page on screen is read (its "new" dot goes), and is the one Artifacts opens next time.
   const onScreen = isBrowser(view) ? tabs.find((a) => a.url === view.browser) : undefined
@@ -114,7 +175,10 @@ export function useArtifacts(o: Options) {
         .then(() => {
           if (!live || latest.current.workspaceId !== wsId) return
           latest.current.openPanel()
-          setViews((s) => ({ ...s, [wsId]: { browser: artifact.url } }))
+          setLasts((s) => ({ ...s, [wsId]: artifact.url }))
+          // Only the workspace on screen gets here: its report is the one in `latest`.
+          const first = firstSurfaces(latest.current.reports.has)
+          setAll((a) => ({ ...a, [wsId]: openSurface(a[wsId] ?? first, 'browser') }))
         })
         .catch(() => {})
     },
@@ -123,14 +187,28 @@ export function useArtifacts(o: Options) {
 
   const close = (url: string) => {
     if (id === undefined) return
-    setViews((s) => ({ ...s, [id]: afterClose(view, tabs, url) }))
+    const next = afterClose(view ?? 'artifacts', tabs, url)
+    if (isBrowser(next)) setLasts((s) => ({ ...s, [id]: next.browser }))
     if (isFake(url)) editFake(url, { closed: true })
     else void o.closeArtifact(id, url).catch(() => {})
     o.onClosed(url)
   }
 
+  /** An address typed in the Browser with no page: a page of its own, on screen. */
+  const visit = (url: string) => {
+    if (id === undefined) return
+    const wsId = id
+    void o
+      .addArtifact(wsId, url, '', '', true)
+      .then(() => {
+        setLasts((s) => ({ ...s, [wsId]: url }))
+        edit(wsId, (s) => openSurface(s, 'browser'))
+      })
+      .catch(() => {})
+  }
+
   /** The chat an artifact came from, by its title ('' when unknown). */
   const chatOf = (a: Artifact) => o.catalog.chats.find((c) => c.id === a.chatId)?.title ?? ''
 
-  return { chatOf, close, published, setView, tabs, view }
+  return { chatOf, close, closeTab, open, published, setView, surfaces, tabs, view, visit }
 }

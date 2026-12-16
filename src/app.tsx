@@ -284,7 +284,6 @@ export function App() {
     addArtifact: store.addArtifact,
     catalog,
     closeArtifact: store.closeArtifact,
-    hasPr: git.pr !== null,
     onClosed: (url) => void invoke('browser_close', { id: browserId(url) }).catch(() => {}),
     openPanel: () => update({ gitOpen: true }),
     reports,
@@ -715,7 +714,7 @@ export function App() {
       askMerge: () => {
         setMode('normal')
         update({ gitOpen: true })
-        artifacts.setView('changes')
+        artifacts.setView('checks')
         setMergeAsk((n) => n + 1)
       },
       compose: () => keys.current.compose(),

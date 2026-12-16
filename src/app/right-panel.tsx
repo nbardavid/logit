@@ -5,11 +5,11 @@ import { useState } from 'react'
 import type { useArtifacts } from './use-artifacts'
 
 import { isNew } from '../model/catalog'
-import { isBrowser, pageCap, withPageTitles } from './browser-tabs'
+import { browserId, isBrowser, pageCap, withPageTitles } from './browser-tabs'
 import { BrowserView, nativePages, PageStandIn, PausedPage } from './browser-view'
 import { GitPanel, type GitPanelProps, spinner } from './git-panel'
 import { Slide, Splitter } from './splitter'
-import { browserShown, useBrowser, useCovered, usePageTitles } from './use-browser'
+import { browserShown, useBrowser, useCovered, usePageTitles, usePageUrls } from './use-browser'
 import {
   GIT_WIDTH,
   gitWidthNow,
@@ -21,7 +21,7 @@ import {
   splitWidthNow,
 } from './use-layout'
 
-type Owned = 'width' | 'artifacts' | 'view' | 'onView' | 'browser'
+type Owned = 'width' | 'artifacts' | 'view' | 'onView' | 'onVisit' | 'browser' | 'surfaces'
 
 /** The sidebar's width as CSS, its hairline included; 0px while it is hidden. */
 const sideCss = (layout: Layout) =>
@@ -50,6 +50,8 @@ export function RightPanel({
   const [placeholder, setPlaceholder] = useState<HTMLDivElement | null>(null)
   const [titles, setTitles] = useState<Record<string, string>>({})
   usePageTitles((id, title) => setTitles((t) => ({ ...t, [id]: title })))
+  const [addresses, setAddresses] = useState<Record<string, string>>({})
+  usePageUrls((id, url) => setAddresses((a) => (a[id] === url ? a : { ...a, [id]: url })))
   const tabs = withPageTitles(artifacts.tabs, titles)
   const { view } = artifacts
   const page = isBrowser(view) ? tabs.find((a) => a.url === view.browser) : undefined
@@ -112,10 +114,18 @@ export function RightPanel({
             artifacts={{ count: tabs.length, unread: tabs.some(isNew) }}
             view={view}
             onView={artifacts.setView}
+            onVisit={artifacts.visit}
+            surfaces={{
+              active: artifacts.surfaces.active,
+              close: artifacts.closeTab,
+              show: artifacts.open,
+              tabs: artifacts.surfaces.open,
+            }}
             browser={
               page && (
                 <BrowserView
                   artifact={page}
+                  address={addresses[browserId(page.url)] ?? page.url}
                   list={tabs}
                   chatOf={artifacts.chatOf}
                   onPick={(url) => artifacts.setView({ browser: url })}
