@@ -70,6 +70,12 @@ test('a PR that cannot merge says why, and a finished one offers nothing', () =>
   )
   expect(reason({ state: 'MERGED' })).toBe('none')
   expect(reason({ state: 'CLOSED' })).toBe('none')
+  const conflicts = (fields: Record<string, unknown>) => {
+    const offer = mergeOffer(pr(fields))
+    return offer.kind === 'blocked' && offer.conflicts
+  }
+  expect(conflicts({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })).toBe(true)
+  expect(conflicts({ mergeStateStatus: 'BLOCKED' })).toBe(false)
 })
 
 test('gh failures read as what to do', () => {

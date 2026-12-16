@@ -41,8 +41,8 @@ export function ciWords(ci: CiSummary): { text: string; count: string } {
 export type MergeOffer =
   /** Merge is the action. `risky`: checks fail that GitHub does not require; it asks out loud. */
   | { kind: 'merge'; risky: boolean }
-  /** Merge shows, disabled, and says why. */
-  | { kind: 'blocked'; reason: string }
+  /** Merge shows, disabled, and says why. `conflicts`: it reads Conflicts, in red. */
+  | { kind: 'blocked'; reason: string; conflicts: boolean }
   /** Merged or closed: nothing left to do here. */
   | { kind: 'none' }
 
@@ -60,7 +60,11 @@ export function mergeOffer(pr: PullRequest): MergeOffer {
     'Merge conflicts': 'It has merge conflicts: resolve them on the branch first',
     'Out of date': `Out of date with ${pr.base || 'its base'}: update the branch first`,
   }
-  return { kind: 'blocked', reason: reason[headline.label] ?? headline.label }
+  return {
+    conflicts: headline.label === 'Merge conflicts',
+    kind: 'blocked',
+    reason: reason[headline.label] ?? headline.label,
+  }
 }
 
 /** What the armed Merge asks, in the card's second line (the warning first, as the panel). */
