@@ -369,10 +369,17 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
     action = (
       // A disabled button gets no hover of its own: the tip says why on its wrapper.
       <span className={cn('flex', SWAP)} data-tip={offer.reason} data-tip-align="end">
-        <Button type="button" size="sm" className={MERGE} disabled>
-          <GitMergeIcon />
-          Merge
-        </Button>
+        {offer.conflicts ? (
+          <Button type="button" size="sm" className={CONFLICTS} disabled>
+            <GitMergeIcon />
+            Conflicts
+          </Button>
+        ) : (
+          <Button type="button" size="sm" className={MERGE} disabled>
+            <GitMergeIcon />
+            Merge
+          </Button>
+        )}
       </span>
     )
   if (act !== null) {
@@ -511,6 +518,8 @@ const SKETCH_CI = {
 } as const
 
 /** `.btn-merge`, as the git panel draws it: GitHub's green; no hover change while disabled. */
+/** Conflicts: nothing to click, but it must read at once, so it keeps full strength. */
+const CONFLICTS = 'bg-critical text-white px-2.5 disabled:opacity-100'
 const MERGE = 'bg-merge text-white hover:bg-merge hover:not-disabled:bg-merge-hover px-2.5'
 
 /** One of the Merge button's labels, stacked: the button keeps the widest one's width. */
