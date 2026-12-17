@@ -7,6 +7,7 @@ import {
   cycleEffort,
   normalize,
   parseModels,
+  providerOf,
   reportedModel,
 } from './agents'
 
@@ -99,4 +100,11 @@ test('the model Claude Code reports becomes the record’s, unless it is the sam
   expect(reportedModel('Opus 5.5', 'claude-haiku-4-5', live)).toBe('opus')
   expect(reportedModel('Default', 'opus', live)).toBe('')
   expect(reportedModel('gpt-9', 'opus', live)).toBe('opus')
+})
+
+test('a codex: model is a Codex one, anything else (the default included) is Claude', () => {
+  expect(providerOf('codex:gpt-6.3-astra')).toBe('codex')
+  expect(providerOf('opus')).toBe('claude')
+  expect(providerOf('')).toBe('claude')
+  expect(providerOf('default')).toBe('claude')
 })

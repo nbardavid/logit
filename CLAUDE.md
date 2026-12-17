@@ -21,7 +21,14 @@ branding.
   its own protocol changed. One host per profile.
 - **Two kinds of tab only: Chat and Terminal.** A chat is native Claude: the real `claude`
   binary run headless over stream-json, drawn by our own UI, so everything Claude Code can
-  do keeps working. No Codex, no other assistants, no Claude Code TUI inside a terminal tab.
+  do keeps working. No Claude Code TUI inside a terminal tab.
+- **Codex is the one other assistant.** A chat may run Codex instead: `logit --codex-chat`
+  (`codex.rs`) drives `codex app-server` and speaks Claude's stream-json to the window, so
+  the same chat UI draws it. Codex runs with the user's own Codex config and login; its models
+  come from Codex itself (`model/list`), as `codex:<id>`. The model picker has a vertical
+  rail on its left, one logo per assistant (its name as the tooltip; ←/→ with an empty
+  search). A chat that has talked keeps its assistant: the other one's tab says to open a
+  new chat. No other assistants.
 - **Everything is a worktree.** The main checkout is the project, never a workspace. No "root".
 - **Workspaces are named from their first prompt**, as the aimux TUI does: each is made on a
   colour from a fixed pool (folder and `logit/amber` branch), then one quick headless Claude

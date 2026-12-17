@@ -81,6 +81,7 @@ import {
   atlasReports,
   withAtlas,
 } from './atlas'
+import { CODEX_MODELS } from './codex'
 import { usageAnswer } from './context-usage'
 import { fakeDesktop } from './desktop'
 import { fakeArtifacts } from './fake-artifacts'
@@ -715,6 +716,10 @@ function handle(cmd: string, args: Args): unknown {
       return { list: hostList, protocolOk: !flags.has('restart') }
     case 'claude_models':
       return JSON.stringify(INIT_ANSWER)
+    case 'codex_models':
+      // `?no-codex`: the Codex CLI is not installed.
+      if (flags.has('no-codex')) throw new Error('codex: No such file or directory')
+      return JSON.stringify(CODEX_MODELS)
     case 'chat_history':
       // Raw bytes, as the app sends them.
       return new TextEncoder().encode(history(str(args.sessionId)).join('\n')).buffer

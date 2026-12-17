@@ -39,6 +39,7 @@ import {
 } from '../chat/model'
 import { REPORT_TOOL, reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
+import { PROVIDER_NAMES, providerOf } from '../model/agents'
 import { movedOn } from './needs'
 import { HOST_BLOCKED, type HostChat } from './use-host'
 
@@ -864,6 +865,31 @@ export function useChats(hooks: Hooks) {
     [edit, wake]
   )
 
+  /**
+   * Another assistant for a chat (Claude ↔ Codex), or false when the pick keeps this one. A chat
+   * that has not talked starts again on the new one; one that talked keeps its own, and a line
+   * says how to get the other.
+   */
+  const switchAssistant = useCallback(
+    (id: string, agent: { effort: string; model: string }) => {
+      const chat = latest.current.chats.find((c) => c.record.id === id)
+      if (!chat || providerOf(agent.model) === providerOf(chat.record.model)) return false
+      if (chat.record.sessionId !== null || chat.state.turns.some((t) => t.role === 'user')) {
+        const [want, keep] = [agent.model, chat.record.model].map(
+          (m) => PROVIDER_NAMES[providerOf(m)]
+        )
+        const note = `${want} needs a new chat (⌘T): this one keeps ${keep}`
+        edit(id, (c) => ({ ...c, state: addNote(c.state, note, crypto.randomUUID()) }))
+        return true
+      }
+      const { effort, model } = agent
+      edit(id, (c) => ({ ...c, record: { ...c.record, effort, model } }))
+      clear(id)
+      return true
+    },
+    [clear, edit]
+  )
+
   const seen = useCallback(
     (id: string) => {
       if (latest.current.chats.some((c) => c.record.id === id && c.unread)) {
@@ -906,6 +932,7 @@ export function useChats(hooks: Hooks) {
       setModel,
       shell,
       stopTask,
+      switchAssistant,
       tell,
       unqueue,
       view,
@@ -931,6 +958,7 @@ export function useChats(hooks: Hooks) {
       setEffort,
       setModel,
       shell,
+      switchAssistant,
       tell,
       unqueue,
       view,

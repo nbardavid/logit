@@ -1,5 +1,16 @@
-// A chat's model and reasoning effort, from the list Claude Code itself gives on startup.
-// `default` and an empty effort leave Claude Code its own choice.
+// A chat's model and reasoning effort, from the lists Claude Code and Codex give themselves.
+// `default` and an empty effort leave Claude Code its own choice. A Codex model is
+// `codex:<id>` (`codex.rs`): the model says which assistant runs the chat.
+
+/** The assistants a chat can run, in the picker's rail order. */
+export const PROVIDERS = ['claude', 'codex'] as const
+export type Provider = (typeof PROVIDERS)[number]
+
+export const PROVIDER_NAMES: Record<Provider, string> = { claude: 'Claude', codex: 'Codex' }
+
+/** Which assistant runs a model ('' and `default` are Claude Code's). */
+export const providerOf = (model: string): Provider =>
+  model.startsWith('codex:') ? 'codex' : 'claude'
 
 export interface ModelInfo {
   /** What `--model` takes: an alias (`opus`) or a full id (`claude-opus-5`). */
