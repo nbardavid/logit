@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { type RefObject, useState } from 'react'
 
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,12 @@ import {
   effortLabel,
   type ModelInfo,
   normalize,
+  type Provider,
+  PROVIDER_NAMES,
+  providerOf,
+  PROVIDERS,
 } from '../model/agents'
+import { AssistantLogo } from './assistant-logo'
 import { Combo } from './combo'
 
 interface Props {
@@ -113,18 +118,86 @@ function Intelligence({ models, onChange, value }: Props) {
   )
 }
 
+/** The assistants down the sheet's left edge: the list beside shows the one picked here. */
+function Rail({ onPick, tab }: { tab: Provider; onPick: (p: Provider) => void }) {
+  return (
+    <nav
+      aria-label="Assistant"
+      className="border-border flex flex-none flex-col gap-0.5 border-r p-1"
+    >
+      {PROVIDERS.map((p) => (
+        <button
+          type="button"
+          key={p}
+          aria-pressed={p === tab}
+          aria-label={PROVIDER_NAMES[p]}
+          title={PROVIDER_NAMES[p]}
+          tabIndex={-1}
+          // The search field keeps the focus: the keys go on driving the list.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(p)}
+          className={cn(
+            'grid size-8 flex-none place-items-center rounded-md transition-[background-color,opacity] duration-120 ease-out',
+            p === tab ? 'bg-accent' : 'opacity-55 hover:bg-hover hover:opacity-100'
+          )}
+        >
+          <AssistantLogo provider={p} className="size-[18px]" />
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+/** In the list's place when the rail's assistant has nothing to pick. */
+function Note({ children, title }: { title: string; children: string }) {
+  return (
+    <div className="flex flex-col gap-1 px-2.5 py-3">
+      <span className="font-medium">{title}</span>
+      <span className="text-faint text-xs leading-4.5">{children}</span>
+    </div>
+  )
+}
+
 interface SelectProps extends Props {
+  /** The chat already talked with its assistant: the other one needs a new chat. */
+  locked?: boolean
   className?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
   finalFocus?: RefObject<HTMLElement | null>
 }
 
-/** "Opus 5.5 · High ▾", as the chat's footer and the composer both say it: Claude Code's
- * models to search, the intelligence slider under them. */
+/** What the list says with nothing in it: a chat that talked keeps its assistant, and Codex
+ * without its CLI has no models. */
+function emptyNote(barred: boolean, own: Provider, tab: Provider) {
+  if (barred) {
+    return (
+      <Note title={`This chat talks with ${PROVIDER_NAMES[own]}`}>
+        {`A conversation keeps its assistant. Open a new chat (⌘T) to work with ${PROVIDER_NAMES[tab]}.`}
+      </Note>
+    )
+  }
+  if (tab !== 'codex') return null
+  return (
+    <Note title="Codex is not set up here">
+      Install the Codex CLI and run codex login in a terminal, then open this list again.
+    </Note>
+  )
+}
+
+/** "Opus 5.5 · High ▾", as the chat's footer and the composer both say it: the assistants
+ * down the left, the picked one's models to search, the intelligence slider under them. */
 export function ModelSelect(props: SelectProps) {
-  const { models, onChange, value } = props
+  const { locked = false, models, onChange, value } = props
   const [name, effort] = agentLabel(value, models).split(' · ')
+  const own = providerOf(value.model)
+  // The rail opens on the chat's own assistant, each time the sheet opens.
+  const [tab, setTab] = useState<Provider>(own)
+  const barred = locked && tab !== own
+  const listed = barred ? [] : models.filter((m) => providerOf(m.value) === tab)
+  const step = (by: number) =>
+    setTab(PROVIDERS[(PROVIDERS.indexOf(tab) + by + PROVIDERS.length) % PROVIDERS.length] ?? tab)
+  const empty = emptyNote(barred, own, tab)
   return (
     <Combo
       // "Opus 5.5" in ink, "· High" in the button's own grey.
@@ -136,9 +209,21 @@ export function ModelSelect(props: SelectProps) {
       }
       className={props.className}
       open={props.open}
-      onOpenChange={props.onOpenChange}
+      onOpenChange={(open) => {
+        if (open) setTab(own)
+        props.onOpenChange?.(open)
+      }}
       finalFocus={props.finalFocus}
-      options={models.map((m) => ({
+      aside={<Rail tab={tab} onPick={setTab} />}
+      empty={empty}
+      // ←/→ with nothing typed go through the rail, as ↑/↓ go through the list.
+      onKeyDown={(e) => {
+        const typed = e.target instanceof HTMLInputElement && e.target.value !== ''
+        if (typed || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+        e.preventDefault()
+        step(e.key === 'ArrowLeft' ? -1 : 1)
+      }}
+      options={listed.map((m) => ({
         hint: m.description,
         label: m.name,
         value: m.value,

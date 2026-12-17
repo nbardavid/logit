@@ -164,7 +164,10 @@ pub fn warm_histories() {
         let mut chats = crate::store::saved_catalog().chats;
         chats.sort_by_key(|c| std::cmp::Reverse(c.active_at));
         for c in chats.into_iter().take(WARM_CHATS) {
-            if let Some(session) = c.session_id.filter(|s| !s.is_empty()) {
+            // A Codex chat's is read from Codex itself, at its opening only.
+            let session = c.session_id.filter(|s| !s.is_empty());
+            if let Some(session) = session.filter(|s| !s.starts_with(crate::codex::SESSION_PREFIX))
+            {
                 let _ = history_lines(session, None);
             }
         }
@@ -178,6 +181,9 @@ pub fn history_lines(
     session_id: String,
     workspace_id: Option<String>,
 ) -> Result<Vec<String>, String> {
+    if session_id.starts_with(crate::codex::SESSION_PREFIX) {
+        return crate::codex::history_lines(&session_id);
+    }
     let file = match transcript_file(&session_id) {
         Ok(file) => file,
         // A chat on Boat keeps its transcript in its sandbox.

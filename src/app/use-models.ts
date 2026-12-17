@@ -5,6 +5,17 @@ import { parseCommands, type SlashCommand } from '../chat/model'
 import { FALLBACK_MODELS, type ModelInfo, parseModels } from '../model/agents'
 
 const KEY = 'logit.models'
+const CODEX_KEY = 'logit.codexModels'
+
+/** Codex's models as it last listed them (`codex_models`): none when it is not installed. */
+function cachedCodex(): ModelInfo[] {
+  try {
+    const raw = localStorage.getItem(CODEX_KEY)
+    return raw === null ? [] : parseModels(raw)
+  } catch {
+    return []
+  }
+}
 
 interface Offer {
   models: ModelInfo[]
@@ -28,9 +39,25 @@ function cached(): Offer {
   }
 }
 
-/** The models and commands Claude Code offers, asked once per launch. */
+/** The models and commands Claude Code offers, then Codex's models, asked once per launch. */
 export function useModels() {
   const [offer, setOffer] = useState(cached)
+  const [codex, setCodex] = useState(cachedCodex)
+  useEffect(() => {
+    // A Codex the user removed takes its models with it: the rail then says how to get it.
+    const ask = () =>
+      void invoke<string>('codex_models')
+        .then((json) => {
+          setCodex(parseModels(json))
+          localStorage.setItem(CODEX_KEY, json)
+        })
+        .catch(() => {
+          setCodex([])
+          localStorage.removeItem(CODEX_KEY)
+        })
+    const timer = setTimeout(ask, cachedCodex().length === 0 ? 0 : 6000)
+    return () => clearTimeout(timer)
+  }, [])
   useEffect(() => {
     const ask = () =>
       void invoke<string>('claude_models')
@@ -50,5 +77,5 @@ export function useModels() {
     const timer = setTimeout(ask, cached().models === FALLBACK_MODELS ? 0 : 5000)
     return () => clearTimeout(timer)
   }, [])
-  return offer
+  return { commands: offer.commands, models: [...offer.models, ...codex] }
 }

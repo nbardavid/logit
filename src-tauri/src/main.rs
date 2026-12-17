@@ -28,5 +28,16 @@ fn main() {
             .collect();
         std::process::exit(logit_lib::boat::chat(&workspace, &chat, rest));
     }
+    // A Codex chat: `codex app-server` driven, spoken as Claude Code's stream-json.
+    if let Some(at) = args.iter().position(|a| a == "--codex-chat") {
+        let chat = args.get(at + 1).cloned().unwrap_or_default();
+        let rest = args
+            .iter()
+            .skip_while(|a| *a != "--")
+            .skip(1)
+            .cloned()
+            .collect();
+        std::process::exit(logit_lib::codex::run(&chat, rest));
+    }
     logit_lib::run()
 }

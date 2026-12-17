@@ -37,6 +37,8 @@ import {
   type ChatSettings,
   cycleEffort,
   type ModelInfo,
+  PROVIDER_NAMES,
+  providerOf,
 } from '../model/agents'
 import { AccountSelect } from './account-select'
 import { ModelSelect } from './agent-select'
@@ -664,8 +666,9 @@ export function ChatView({
   // A question open: the composer is its free answer, and Stop gives way to a calm state.
   const answering = questions !== null && !state.stopping && !off
   const waiting = answering && draft.trim() === '' && images.length === 0
-  let placeholder = 'Ask Claude, / for a command, ! for the shell'
-  if (onShell === undefined) placeholder = 'Ask Claude, or type / for a command'
+  const ask = `Ask ${PROVIDER_NAMES[providerOf(agent.model)]}`
+  let placeholder = `${ask}, / for a command, ! for the shell`
+  if (onShell === undefined) placeholder = `${ask}, or type / for a command`
   if (blocked) placeholder = 'Read-only until the background process restarts'
   else if (state.status === 'exited') placeholder = 'Claude has stopped. Send to start it again'
   else if (shellMode) placeholder = 'Enter a command'
@@ -870,6 +873,8 @@ export function ChatView({
                 <ModelSelect
                   value={agent}
                   models={models}
+                  // Talked once, the chat keeps its assistant.
+                  locked={state.sessionId !== null || state.turns.some((t) => t.role === 'user')}
                   className="text-muted-foreground hover:bg-hover data-popup-open:bg-hover h-7 gap-1 rounded-md pr-1.5 pl-2 font-normal [&>svg:last-child]:size-3"
                   open={agentOpen}
                   onOpenChange={setAgentOpen}

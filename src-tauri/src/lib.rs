@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod boat;
 pub mod browser;
 pub mod chat;
+pub mod codex;
 pub mod git;
 pub mod git_write;
 pub mod ground;
@@ -191,6 +192,7 @@ pub fn run() {
             servers::set_servers_config,
             chat::chat_history,
             chat::claude_models,
+            codex::codex_models,
             sessions::claude_sessions,
             store::catalog,
             store::project_add,

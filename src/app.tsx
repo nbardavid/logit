@@ -628,9 +628,9 @@ export function App() {
    * command shows as sent; a pick shows as one faint line ("Model → Sonnet 5.5").
    */
   const setAgent = (c: ChatTab, next: ChatSettings, typed: boolean) => {
-    const now = agentOf(c)
-    const id = c.record.id
+    const [now, id] = [agentOf(c), c.record.id]
     const note = (text: string) => (typed ? undefined : text)
+    if (chats.switchAssistant(id, chatFlags(next))) return
     if (next.model !== now.model) {
       chats.setModel(id, next.model, note(`Model → ${modelName(next.model, models)}`))
     }

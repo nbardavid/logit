@@ -749,6 +749,15 @@ fn chat_open(
     // Claude starts outside the lock: every other chat and terminal goes on meanwhile.
     let start = start.filter(|_| gone(&lock(state)));
     let spawned = start.map(|start| {
+        // Codex chats run through logit's own bridge (`codex.rs`), the same stdio.
+        if crate::codex::is_codex_model(start.model.as_deref()) {
+            let args = crate::codex::codex_args(
+                start.resume.as_deref(),
+                start.model.as_deref(),
+                start.effort.as_deref(),
+            );
+            return (crate::codex::spawn_bridge(&start.cwd, args, &id), start);
+        }
         let args = claude_args(
             start.resume.as_deref(),
             start.model.as_deref(),

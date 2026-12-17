@@ -1,4 +1,11 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import {
   Combobox,
@@ -26,6 +33,12 @@ interface Props {
   placeholder: string
   onPick: (value: string) => void
   footer?: ReactNode
+  /** A vertical rail on the sheet's left edge, beside the search, the list and the footer. */
+  aside?: ReactNode
+  /** Said in the list's place when there are no options at all (no search typed). */
+  empty?: ReactNode
+  /** Keys pressed in the sheet (the search field has the focus), before the list takes them. */
+  onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void
   /** Extra classes for the button. */
   className?: string
   /** Which edge of the button the list lines up with. */
@@ -48,10 +61,13 @@ const MARGIN = 12
 export function Combo({
   align = 'start',
   alignOffset,
+  aside,
   button,
   className,
+  empty,
   finalFocus,
   footer,
+  onKeyDown,
   onOpenChange: tellOpen,
   onPick,
   open: openProp,
@@ -121,33 +137,43 @@ export function Combo({
         aria-label={placeholder}
         finalFocus={finalFocus}
         style={{ maxHeight: room.height }}
-        className={popupClassName}
+        className={cn(aside !== undefined && 'w-[23rem] flex-row p-0', popupClassName)}
       >
-        <ComboboxSearch aria-label={placeholder} placeholder={placeholder} />
-        <ComboboxList className="flex min-h-[60px] flex-col pt-0">
-          {shown.map((o, i) => (
-            <div key={`${o.section ?? ''}:${o.value}`}>
-              {q === '' && o.section !== undefined && o.section !== shown[i - 1]?.section && (
-                <div
-                  className={cn(
-                    'text-label flex h-6 items-center px-2.5 text-xs font-medium',
-                    i > 0 && 'mt-1'
-                  )}
-                >
-                  {o.section}
-                </div>
-              )}
-              <ComboboxItem value={o.value} className="data-selected:pr-8 pr-2.5">
-                <span className="flex-none font-medium whitespace-nowrap">{o.label}</span>
-                {o.hint !== undefined && <ComboboxHint>{o.hint}</ComboboxHint>}
-              </ComboboxItem>
-            </div>
-          ))}
-          {shown.length === 0 && (
-            <div className="text-faint flex h-12 items-center px-2.5">No match for “{query}”</div>
-          )}
-        </ComboboxList>
-        {footer}
+        {aside}
+        <div
+          className={cn('flex min-h-0 min-w-0 flex-1 flex-col', aside !== undefined && 'px-1 pb-1')}
+          onKeyDown={onKeyDown}
+        >
+          <ComboboxSearch aria-label={placeholder} placeholder={placeholder} />
+          <ComboboxList
+            // With a rail, the sheet keeps its height from one assistant to the other.
+            className={cn('flex min-h-[60px] flex-col pt-0', aside !== undefined && 'min-h-64')}
+          >
+            {shown.map((o, i) => (
+              <div key={`${o.section ?? ''}:${o.value}`}>
+                {q === '' && o.section !== undefined && o.section !== shown[i - 1]?.section && (
+                  <div
+                    className={cn(
+                      'text-label flex h-6 items-center px-2.5 text-xs font-medium',
+                      i > 0 && 'mt-1'
+                    )}
+                  >
+                    {o.section}
+                  </div>
+                )}
+                <ComboboxItem value={o.value} className="data-selected:pr-8 pr-2.5">
+                  <span className="flex-none font-medium whitespace-nowrap">{o.label}</span>
+                  {o.hint !== undefined && <ComboboxHint>{o.hint}</ComboboxHint>}
+                </ComboboxItem>
+              </div>
+            ))}
+            {shown.length === 0 && q === '' && empty}
+            {shown.length === 0 && q !== '' && (
+              <div className="text-faint flex h-12 items-center px-2.5">No match for “{query}”</div>
+            )}
+          </ComboboxList>
+          {footer}
+        </div>
       </ComboboxContent>
     </Combobox>
   )
