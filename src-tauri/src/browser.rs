@@ -375,6 +375,41 @@ pub fn browser_bounds(app: AppHandle, id: String, bounds: Bounds) -> Result<(), 
     }
 }
 
+/// Let WebKit resign first responder before hiding a page. This balances its own
+/// Secure Input request without interfering with password fields in other views.
+fn hide_page(webview: &tauri::Webview) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    webview
+        .with_webview(|platform| {
+            use objc2::runtime::{AnyObject, Bool};
+            use objc2::{msg_send, sel};
+            // SAFETY: Tauri provides a live WKWebView on the main thread. The window
+            // and its current responder are borrowed only for this callback.
+            unsafe {
+                let Some(view) = platform.inner().cast::<AnyObject>().as_ref() else {
+                    return;
+                };
+                let window: *mut AnyObject = msg_send![view, window];
+                let Some(window) = window.as_ref() else {
+                    return;
+                };
+                let responder: *mut AnyObject = msg_send![window, firstResponder];
+                let Some(responder) = responder.as_ref() else {
+                    return;
+                };
+                let is_view: Bool = msg_send![responder, respondsToSelector: sel!(isDescendantOf:)];
+                if is_view.as_bool() {
+                    let inside: Bool = msg_send![responder, isDescendantOf: view];
+                    if inside.as_bool() {
+                        let _: Bool = msg_send![window, makeFirstResponder: std::ptr::null_mut::<AnyObject>()];
+                    }
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    webview.hide().map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 pub fn browser_hide(
     app: AppHandle,
@@ -388,7 +423,7 @@ pub fn browser_hide(
     }
     drop(shown);
     match app.get_webview(&label) {
-        Some(webview) => webview.hide().map_err(|e| e.to_string()),
+        Some(webview) => hide_page(&webview),
         None => Ok(()),
     }
 }
@@ -400,7 +435,7 @@ pub fn browser_hide_all(app: AppHandle, browsers: State<'_, Browsers>) -> Result
     set_shown(&browsers, None);
     for (label, webview) in app.webviews() {
         if is_page(&label) {
-            webview.hide().map_err(|e| e.to_string())?;
+            hide_page(&webview)?;
         }
     }
     Ok(())
