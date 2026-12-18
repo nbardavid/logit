@@ -27,8 +27,13 @@ branding.
   the same chat UI draws it. Codex runs with the user's own Codex config and login; its models
   come from Codex itself (`model/list`), as `codex:<id>`. The model picker has a vertical
   rail on its left, one logo per assistant (its name as the tooltip; ←/→ with an empty
-  search). A chat that has talked keeps its assistant: the other one's tab says to open a
-  new chat. No other assistants.
+  search). A chat can move to the other assistant mid-way, in the same tab: the transcript
+  stays, a "Continued with Codex" note marks it, and the new one is told the conversation so
+  far (refused while a turn works). No other assistants.
+- **Sign-in is logit's own window.** A signed-out assistant shows a "Sign in" card in the chat
+  in place of the raw error; Claude (`claude auth login`, its `$BROWSER`) and Codex
+  (app-server `account/login/start`) open their page in a small logit window that closes
+  itself when done, then the failed prompt goes out again. Settings › Accounts has Codex.
 - **Everything is a worktree.** The main checkout is the project, never a workspace. No "root".
 - **Workspaces are named from their first prompt**, as the aimux TUI does: each is made on a
   colour from a fixed pool (folder and `logit/amber` branch), then one quick headless Claude

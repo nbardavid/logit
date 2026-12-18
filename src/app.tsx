@@ -181,8 +181,7 @@ export function App() {
     onReport: reports.arrived,
     onSent: store.unpause,
   })
-  // A merge pressed in the app (a PR card, the git panel): the workspace's chats are told, so
-  // the agent knows its PR landed without being asked.
+  // A merge pressed in the app (a PR card, the git panel): the workspace's chats are told.
   const chatsNow = useRef(chats.chats)
   chatsNow.current = chats.chats
   const { tell } = chats
@@ -941,6 +940,7 @@ export function App() {
                         onAskUsage={() => chats.askUsage(chat.record.id)}
                         onStopTask={(task) => chats.stopTask(chat.record.id, task)}
                         onOpenFile={openChangedFile}
+                        onSignIn={async () => chats.signIn(chat.record.id)}
                         place={ws?.name}
                       />
                     )}

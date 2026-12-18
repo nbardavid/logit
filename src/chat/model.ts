@@ -655,8 +655,7 @@ export function replayTranscript(lines: readonly string[]): ChatState {
   // The exchange being read: when its prompt was written, when its last line was, and
   // whether Esc stopped it. Each ends where the next prompt starts; its cost is unknown.
   let open = false
-  let start = Number.NaN
-  let last = Number.NaN
+  let [start, last] = [Number.NaN, Number.NaN]
   let stopped = false
   const close = (s: ChatState, upto: number) => {
     const durationMs = Number.isNaN(last - start) ? 0 : Math.max(0, last - start)
@@ -682,6 +681,8 @@ export function replayTranscript(lines: readonly string[]): ChatState {
       state = harnessTurn(state, str(m.content), uuid)
     } else if (m.type === 'system' && m.subtype === 'compact_boundary') {
       state = compacted(state)
+    } else if (m.type === 'logit_note') {
+      state = addNote(state, str(m.text), uuid)
     } else if (m.type === 'assistant') {
       const id = str(message.id)
       const content = Array.isArray(message.content) ? message.content : []

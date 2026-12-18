@@ -45,7 +45,7 @@ pub fn plist_string(xml: &str, key: &str) -> Option<String> {
     Some(rest[start..start + end].to_string())
 }
 
-fn user_agent() -> String {
+pub(crate) fn user_agent() -> String {
     let xml =
         std::fs::read_to_string("/Applications/Safari.app/Contents/Info.plist").unwrap_or_default();
     safari_user_agent(&plist_string(&xml, "CFBundleShortVersionString").unwrap_or_default())

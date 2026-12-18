@@ -10,6 +10,7 @@ pub mod git_write;
 pub mod ground;
 pub mod host;
 pub mod host_client;
+pub mod login;
 pub mod mcp;
 pub mod naming;
 pub mod pty;
@@ -193,6 +194,9 @@ pub fn run() {
             chat::chat_history,
             chat::claude_models,
             codex::codex_models,
+            login::assistant_sign_in,
+            login::codex_account,
+            login::codex_sign_out,
             sessions::claude_sessions,
             store::catalog,
             store::project_add,

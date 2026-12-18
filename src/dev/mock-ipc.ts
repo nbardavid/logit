@@ -135,6 +135,7 @@ import {
   SHOWN_LINES,
   shownImage,
 } from './shown'
+import { codexAccount, codexSignOut, mockSignIn, signedOutReply } from './sign-in'
 
 /** A `Channel` handed over by `invoke`: the mock gets the object itself, not its id. */
 interface Channel {
@@ -473,6 +474,8 @@ function answerPrompt(chatId: string, prompts: Prompt[]) {
   working.add(chatId)
   later(chats.get(chatId), prompts.map(startedLine))
   const text = prompts.map((p) => p.text).join('\n\n')
+  const out = signedOutReply(startModels.get(chatId)?.startsWith('codex:') === true)
+  if (out !== null && !text.startsWith('/')) return turn(chatId, out, 600)
   const model = /^\/model\s+(\S+)/.exec(text)?.[1]
   const effort = /^\/effort\s+(\S+)/.exec(text)?.[1]
   if (model !== undefined) {
@@ -716,6 +719,12 @@ function handle(cmd: string, args: Args): unknown {
       return { list: hostList, protocolOk: !flags.has('restart') }
     case 'claude_models':
       return JSON.stringify(INIT_ANSWER)
+    case 'assistant_sign_in':
+      return mockSignIn(str(args.provider))
+    case 'codex_account':
+      return codexAccount()
+    case 'codex_sign_out':
+      return codexSignOut()
     case 'codex_models':
       // `?no-codex`: the Codex CLI is not installed.
       if (flags.has('no-codex')) throw new Error('codex: No such file or directory')

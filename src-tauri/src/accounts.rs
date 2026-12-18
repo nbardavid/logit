@@ -111,6 +111,13 @@ fn seed_state(dir: &Path) {
 
 /// `claude <args>` as account `dir` (None: the default one), waited for.
 fn claude(dir: Option<&Path>, args: &[&str]) -> Result<std::process::Output, String> {
+    claude_command(dir, args)
+        .output()
+        .map_err(|e| format!("claude: {e}"))
+}
+
+/// `claude <args>` as account `dir`, not started yet: our own Claude's variables left out.
+pub fn claude_command(dir: Option<&Path>, args: &[&str]) -> Command {
     let mut cmd = Command::new("claude");
     cmd.args(args)
         .env("PATH", tool_path())
@@ -124,11 +131,11 @@ fn claude(dir: Option<&Path>, args: &[&str]) -> Result<std::process::Output, Str
     if let Some(dir) = dir {
         cmd.env("CLAUDE_CONFIG_DIR", dir);
     }
-    cmd.output().map_err(|e| format!("claude: {e}"))
+    cmd
 }
 
 /// Who is signed in to `dir`, as (email, plan); None when nobody is.
-fn status(dir: Option<&Path>) -> Option<(String, String)> {
+pub fn status(dir: Option<&Path>) -> Option<(String, String)> {
     let out = claude(dir, &["auth", "status", "--json"]).ok()?;
     let v: Value = serde_json::from_slice(&out.stdout).ok()?;
     if v["loggedIn"] != true {
@@ -161,10 +168,10 @@ pub fn accounts_list() -> Vec<Account> {
     all
 }
 
-/// A new account: Claude Code's own sign-in opens in the browser, and this returns once it
-/// finished. Signing in to an account already listed gives that one back.
+/// A new account: Claude Code's own sign-in opens in logit's sign-in window, and this returns
+/// once it finished. Signing in to an account already listed gives that one back.
 #[tauri::command(async)]
-pub fn account_add() -> Result<Account, String> {
+pub fn account_add(app: tauri::AppHandle) -> Result<Account, String> {
     let id = format!(
         "a{}",
         std::time::SystemTime::now()
@@ -175,16 +182,11 @@ pub fn account_add() -> Result<Account, String> {
     let dir = config_dir(&id).ok_or("bad account id")?;
     link_shared(&dir);
     seed_state(&dir);
-    let out = claude(Some(&dir), &["auth", "login", "--claudeai"])?;
-    let Some((email, plan)) = status(Some(&dir)) else {
+    let signed = crate::login::claude_login(&app, Some(&dir))
+        .and_then(|()| status(Some(&dir)).ok_or_else(|| "Sign-in did not finish.".into()));
+    let (email, plan) = signed.inspect_err(|_| {
         let _ = std::fs::remove_dir_all(&dir);
-        let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(if why.is_empty() {
-            "Sign-in did not finish.".into()
-        } else {
-            why
-        });
-    };
+    })?;
     let mut accounts = saved();
     let default_email = status(None).map(|(e, _)| e).unwrap_or_default();
     if let Some(same) = accounts

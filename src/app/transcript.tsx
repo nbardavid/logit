@@ -884,6 +884,8 @@ interface Props {
   onOpenAgent?: (id: string) => void
   /** The question Claude waits on (its card), drawn as the transcript's last item. */
   question?: ReactNode
+  /** In the last error's place: what fixes it (a sign-in), when the chat knows. */
+  notice?: ReactNode
 }
 
 /**
@@ -934,6 +936,7 @@ export const Transcript = memo(function Transcript({
   cwd,
   intro,
   memory,
+  notice,
   onOpenAgent,
   onOpenFile,
   place,
@@ -1096,7 +1099,8 @@ export const Transcript = memo(function Transcript({
                 <LiveLine cwd={cwd} state={state} watch={watch} />
               </In>
             )}
-            {state.errors.length > 0 && (
+            {notice !== undefined && <In enter={ENTER}>{notice}</In>}
+            {notice === undefined && state.errors.length > 0 && (
               <In
                 key={state.errors.length}
                 enter={ENTER}

@@ -69,6 +69,11 @@ export interface ChatRecord {
   activeAt?: number
   /** The Claude account picked for this chat (`chatAccount`); absent, its project's pick. */
   account?: string
+  /**
+   * The sessions it ran before it moved to the other assistant (Claude ↔ Codex), oldest
+   * first: their transcripts show above the current one's.
+   */
+  earlier?: string[]
 }
 
 export interface Catalog {

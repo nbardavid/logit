@@ -6,9 +6,12 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import { type Account, DEFAULT_ACCOUNT, fullness, quotaOf } from '../model/accounts'
+import { AssistantLogo } from './assistant-logo'
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
 import { Switch } from './settings-controls'
+import { reloadCodexAccount, signIn, useCodexAccount } from './sign-in'
+import { SignInButton, useSignIn } from './sign-in-card'
 import { dropAccount, reloadAccounts, useAccountQuotas, useAccounts } from './use-accounts'
 
 const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
@@ -75,7 +78,83 @@ function RemoveAccount({ account }: { account: Account }) {
   )
 }
 
-/** Settings › Accounts: the Claude accounts chats can run as, and adding one. */
+/** An account nobody is signed in to (its login expired): Sign in, in the sign-in window. */
+function SignInAgain({ account }: { account: Account }) {
+  const { error, pending, start } = useSignIn(async () =>
+    invoke('assistant_sign_in', {
+      account: account.id === DEFAULT_ACCOUNT ? null : account.id,
+      provider: 'claude',
+    }).then(async () => reloadAccounts())
+  )
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <SignInButton pending={pending} start={start} />
+      {error !== null && <span className={fieldError}>{error}</span>}
+    </div>
+  )
+}
+
+/** Sign out of Codex, asked twice. */
+function CodexSignOut() {
+  const [armed, setArmed] = useState(false)
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(armed && 'text-critical-ink hover:text-critical-ink')}
+      onBlur={() => setArmed(false)}
+      onMouseLeave={() => setArmed(false)}
+      onClick={() => {
+        if (!armed) return setArmed(true)
+        void invoke('codex_sign_out').finally(() => void reloadCodexAccount())
+      }}
+    >
+      <span key={String(armed)} className="animate-in fade-in duration-120 ease-out">
+        {armed ? 'Sign out?' : 'Sign out'}
+      </span>
+    </Button>
+  )
+}
+
+/** Settings › Accounts › Codex: who it is signed in as, Sign in or Sign out. */
+function CodexAccountGroup() {
+  const account = useCodexAccount()
+  const { error, pending, start } = useSignIn(async () => signIn('codex'))
+  let who = 'Reading…'
+  if (account?.installed === false) who = 'Not installed on this Mac'
+  else if (account?.signedIn === false) who = 'Not signed in'
+  else if (account) who = account.email === '' ? 'Signed in' : account.email
+  return (
+    <section className="mt-8">
+      <h2 className={groupTitle}>Codex</h2>
+      <div className={cardClass}>
+        <div className={rowClass}>
+          <div className="flex min-w-0 items-center gap-3">
+            <AssistantLogo provider="codex" className="size-[18px] flex-none" />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-sm">{who}</span>
+              {account?.plan !== undefined && account.plan !== '' && (
+                <span className="text-muted-foreground text-xs">{account.plan}</span>
+              )}
+            </div>
+          </div>
+          {account?.installed === true &&
+            (account.signedIn ? (
+              <CodexSignOut />
+            ) : (
+              <SignInButton pending={pending} start={start} />
+            ))}
+        </div>
+      </div>
+      {error !== null && <div className={cn(fieldError, 'mt-2 px-1')}>{error}</div>}
+      <p className={groupFoot}>
+        Codex chats run with your own Codex settings and its ChatGPT sign-in.
+      </p>
+    </section>
+  )
+}
+
+/** Settings › Accounts: the Claude accounts chats can run as, adding one, and Codex's. */
 export function AccountsPane() {
   const accounts = useAccounts()
   const loaders = useLoaderChoice()
@@ -96,12 +175,15 @@ export function AccountsPane() {
         {accounts.map((account) => (
           <div key={account.id} className={rowClass}>
             <AccountLabel account={account} />
-            {account.id !== DEFAULT_ACCOUNT && <RemoveAccount account={account} />}
+            <div className="flex items-center gap-1">
+              {account.email === '' && <SignInAgain account={account} />}
+              {account.id !== DEFAULT_ACCOUNT && <RemoveAccount account={account} />}
+            </div>
           </div>
         ))}
         <div className={rowClass}>
           <span className="text-muted-foreground text-sm">
-            {adding ? 'Sign in in your browser…' : 'Another Claude subscription'}
+            {adding ? 'Finish in the sign-in window…' : 'Another Claude subscription'}
           </span>
           <Button variant="outline" size="sm" disabled={adding} onClick={add}>
             {adding ? <BrailleSpinner loader={loaders.working} /> : <PlusIcon />}
@@ -114,6 +196,7 @@ export function AccountsPane() {
         Every account shares your Claude Code settings, skills, plugins and history; only who is
         signed in changes. Pick a project&apos;s accounts in its own settings.
       </p>
+      <CodexAccountGroup />
     </section>
   )
 }

@@ -4,10 +4,12 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import type { ChatRecord, Signal } from '../model/catalog'
 
 import { parseCommand } from '../chat/commands'
+import { handoffText } from '../chat/handoff'
 import { MCP, mcpAnswer, mcpLine, type McpRequest } from '../chat/mcp'
 import {
   addNote,
   addShellTurn,
+  appNote,
   blocksOf,
   type ChatState,
   contextLine,
@@ -39,8 +41,9 @@ import {
 } from '../chat/model'
 import { REPORT_TOOL, reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
-import { PROVIDER_NAMES, providerOf } from '../model/agents'
+import { type Provider, PROVIDER_NAMES, providerOf } from '../model/agents'
 import { movedOn } from './needs'
+import { signInChat } from './sign-in'
 import { HOST_BLOCKED, type HostChat } from './use-host'
 
 export interface ChatTab {
@@ -135,6 +138,27 @@ async function readHistory(sessionId: string, workspaceId: string): Promise<stri
   return text === '' ? [] : text.split('\n')
 }
 
+/** Which assistant ran a session: Codex's ids say so (`codex.rs`). */
+const sessionProvider = (session: string): Provider =>
+  session.startsWith('codex-') ? 'codex' : 'claude'
+
+/**
+ * What a chat said before it moved to the other assistant: each earlier session's transcript,
+ * each followed by the line saying where it went on (`logit_note`).
+ */
+async function earlierLines(record: ChatRecord): Promise<string[]> {
+  const earlier = record.earlier ?? []
+  const read = await Promise.all(
+    earlier.map(async (s) => readHistory(s, record.workspaceId).catch(() => []))
+  )
+  return read.flatMap((lines, i) => {
+    const next = earlier[i + 1]
+    const name =
+      PROVIDER_NAMES[next === undefined ? providerOf(record.model) : sessionProvider(next)]
+    return [...lines, JSON.stringify({ text: `Continued with ${name}`, type: 'logit_note' })]
+  })
+}
+
 /** A sub-agent's line, which `chat_history` appends after the session's own (`logitAgent`). */
 function isAgentLine(line: string): boolean {
   try {
@@ -193,6 +217,8 @@ function touched(before: ChatState, after: ChatState): [ChatState, ChatState] {
 function followModel(c: ChatTab, state: ChatState, hooks: Hooks): ChatRecord {
   if (state.model === null || state.model === c.state.model) return c.record
   const model = hooks.modelOf(state.model, c.record.model)
+  // An earlier session's, on the other assistant: the chat has moved on from it.
+  if (providerOf(model) !== providerOf(c.record.model)) return c.record
   return model === c.record.model ? c.record : { ...c.record, model }
 }
 
@@ -446,12 +472,14 @@ export function useChats(hooks: Hooks) {
       hosted.current.delete(id)
       const start = async () => {
         await stopping.current.get(id)
-        const history =
-          sessionId === null ? [] : await readHistory(sessionId, workspaceId).catch(() => [])
+        const [history, before] = await Promise.all([
+          sessionId === null ? [] : readHistory(sessionId, workspaceId).catch(() => []),
+          earlierLines(chat.record),
+        ])
         // The host replays everything since Claude started: the transcript gives what came before.
         const lines = host ? historyBefore(history, host.historyLen) : history
         // The transcript says which model the session was on last: it resumes on that one.
-        const replayed = replayTranscript(lines)
+        const replayed = replayTranscript([...before, ...lines])
         const { model } = followModel(chat, replayed, latest.current.hooks)
         // Started again after it ended: the chat on screen stays as it is (its last error
         // too), and takes prompts again.
@@ -460,7 +488,7 @@ export function useChats(hooks: Hooks) {
           edit(id, (c) =>
             c.state.status === 'exited' ? { ...c, state: { ...c.state, status: 'idle' } } : c
           )
-        } else if (sessionId !== null) {
+        } else if (sessionId !== null || before.length > 0) {
           edit(id, (c) => {
             const next = {
               ...c,
@@ -613,6 +641,23 @@ export function useChats(hooks: Hooks) {
   )
 
   /**
+   * Stops the chat's process; the chat on screen stays as it is, and its next `wake` starts
+   * one again from its record, as for a chat woken from sleep.
+   */
+  const halt = useCallback((id: string) => {
+    const proc = procs.current.get(id)
+    procs.current.delete(id)
+    hosted.current.delete(id)
+    accountOn.current.delete(id)
+    const stopped = (proc ?? Promise.resolve())
+      .catch(() => {})
+      .then(async () => invoke('chat_stop', { id }))
+      .catch(() => {})
+    stopping.current.set(id, stopped)
+    asleep.current.add(id)
+  }, [])
+
+  /**
    * Before a prompt: an idle chat whose account is no longer the one it should run as (picked
    * in its footer, the project changed accounts, or this one is full) starts again on the right one, resumed
    * from its transcript, which every account shares.
@@ -630,20 +675,12 @@ export function useChats(hooks: Hooks) {
         chat.record.account
       )
       if (want === have) return
-      procs.current.delete(id)
-      hosted.current.delete(id)
-      accountOn.current.delete(id)
-      const stopped = (proc ?? Promise.resolve())
-        .catch(() => {})
-        .then(async () => invoke('chat_stop', { id }))
-        .catch(() => {})
-      stopping.current.set(id, stopped)
+      halt(id)
       // The same session on another account: the chat on screen stays as it is (the prompt
       // just sent included), as for a chat woken from sleep.
-      asleep.current.add(id)
       await wake(id)
     },
-    [wake]
+    [halt, wake]
   )
 
   /** Sends a prompt: settles once the host has it, rejecting with its error. */
@@ -867,27 +904,75 @@ export function useChats(hooks: Hooks) {
 
   /**
    * Another assistant for a chat (Claude ↔ Codex), or false when the pick keeps this one. A chat
-   * that has not talked starts again on the new one; one that talked keeps its own, and a line
-   * says how to get the other.
+   * that has not talked starts again on the new one. One that talked goes on in the same tab:
+   * its transcript stays, a line says where it moved, and the new assistant is told the
+   * conversation so far before the next prompt.
    */
   const switchAssistant = useCallback(
     (id: string, agent: { effort: string; model: string }) => {
       const chat = latest.current.chats.find((c) => c.record.id === id)
       if (!chat || providerOf(agent.model) === providerOf(chat.record.model)) return false
-      if (chat.record.sessionId !== null || chat.state.turns.some((t) => t.role === 'user')) {
-        const [want, keep] = [agent.model, chat.record.model].map(
-          (m) => PROVIDER_NAMES[providerOf(m)]
-        )
-        const note = `${want} needs a new chat (⌘T): this one keeps ${keep}`
+      const { effort, model } = agent
+      const name = PROVIDER_NAMES[providerOf(model)]
+      if (chat.record.sessionId === null && !chat.state.turns.some((t) => t.role === 'user')) {
+        edit(id, (c) => ({ ...c, record: { ...c.record, effort, model } }))
+        clear(id)
+        return true
+      }
+      if (chat.state.status === 'working') {
+        const note = `Stop this turn (Esc) to move the chat to ${name}`
         edit(id, (c) => ({ ...c, state: addNote(c.state, note, crypto.randomUUID()) }))
         return true
       }
-      const { effort, model } = agent
-      edit(id, (c) => ({ ...c, record: { ...c.record, effort, model } }))
-      clear(id)
+      const told = handoffText(chat.state, name)
+      halt(id)
+      edit(id, (c) => {
+        const { sessionId } = c.record
+        const earlier = [...(c.record.earlier ?? []), ...(sessionId === null ? [] : [sessionId])]
+        const record = { ...c.record, earlier, effort, model, sessionId: null }
+        const shown = addNote(c.state, `Continued with ${name}`, crypto.randomUUID())
+        // The meter starts again with the new assistant's first answer.
+        const state = { ...shown, context: null, model: null, sessionId: null, usage: null }
+        return { ...c, record, state }
+      })
+      void write(id, contextLine(appNote(told))).catch(() => {})
       return true
     },
-    [clear, edit]
+    [clear, edit, halt, write]
+  )
+
+  /**
+   * Signs the chat's assistant in again (logit's sign-in window); once in, it starts again and
+   * the prompt that failed goes out once more in place of the failed exchange.
+   */
+  const signIn = useCallback(
+    async (id: string) => {
+      const record = latest.current.chats.find((c) => c.record.id === id)?.record
+      if (!record) return
+      await signInChat(record)
+      const chat = latest.current.chats.find((c) => c.record.id === id)
+      if (!chat) return
+      halt(id)
+      const at = chat.state.turns.findLastIndex((t) => t.role === 'user')
+      const blocks = chat.state.turns[at]?.blocks ?? []
+      const text = blocks.map((b) => (b.kind === 'text' ? b.text : '')).join('')
+      const images = blocks.flatMap((b) =>
+        b.kind === 'image' ? [{ data: b.data, mediaType: b.mediaType }] : []
+      )
+      const again = text !== '' || images.length > 0
+      edit(id, (c) => ({
+        ...c,
+        state: {
+          ...c.state,
+          errors: [],
+          status: c.state.status === 'exited' ? 'idle' : c.state.status,
+          turns: again ? c.state.turns.slice(0, at) : c.state.turns,
+        },
+      }))
+      if (again) void send(id, text, images)
+      else void wake(id).catch(() => {})
+    },
+    [edit, halt, send, wake]
   )
 
   const seen = useCallback(
@@ -931,6 +1016,7 @@ export function useChats(hooks: Hooks) {
       setEffort,
       setModel,
       shell,
+      signIn,
       stopTask,
       switchAssistant,
       tell,
@@ -958,6 +1044,7 @@ export function useChats(hooks: Hooks) {
       setEffort,
       setModel,
       shell,
+      signIn,
       switchAssistant,
       tell,
       unqueue,
