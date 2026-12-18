@@ -19,6 +19,7 @@ import { Arrive, Fold } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { commandTokens, isAppCommand, parseCommand, rankCommands, slashAt } from '../chat/commands'
+import { signedOut, withoutSignInError } from '../chat/handoff'
 import {
   agentRun,
   type ChatState,
@@ -50,6 +51,7 @@ import { overlayShown } from './overlay'
 import { pasteImages } from './pasted-images'
 import { PixelWipe } from './pixel-wipe'
 import { type CardHandle, numbersOf, QuestionCard } from './question-card'
+import { SignInCard } from './sign-in-card'
 import { Dot } from './status-dot'
 import { QueuedPrompts, Transcript } from './transcript'
 import { type LiveChats, useLiveChat } from './use-chats'
@@ -147,6 +149,11 @@ interface Props {
   above?: ReactNode
   /** A turn footer's file chip: git mode on that file (relative path), or on all (`null`). */
   onOpenFile?: (path: string | null) => void
+  /**
+   * Signs the chat's assistant in again, in the sign-in window, then sends the prompt that
+   * failed; without it, a sign-in error reads as any other.
+   */
+  onSignIn?: () => Promise<void>
 }
 
 /** A key cap on the ink button. */
@@ -319,12 +326,14 @@ export function ChatView({
   onOpenFile,
   onSend,
   onShell,
+  onSignIn,
   onStopTask,
   onUnqueue,
   place,
   reading,
   state,
 }: Props) {
+  const signIn = onSignIn !== undefined && signedOut(state) ? onSignIn : null
   const [draft, setDraft] = useState(() => drafts.get(id)?.text ?? '')
   const [caret, setCaret] = useState(() => draft.length)
   // Pasted images, shown over the prompt until it is sent.
@@ -738,11 +747,16 @@ export function ChatView({
             memory={id}
             cwd={cwd}
             place={place}
-            state={state}
+            state={signIn ? withoutSignInError(state) : state}
             blocked={blocked}
             intro={intro}
             reading={reading}
             question={questionCard}
+            notice={
+              signIn ? (
+                <SignInCard provider={providerOf(agent.model)} onSignIn={signIn} />
+              ) : undefined
+            }
             onOpenAgent={openAgent}
             onOpenFile={openFile}
           />
@@ -873,8 +887,6 @@ export function ChatView({
                 <ModelSelect
                   value={agent}
                   models={models}
-                  // Talked once, the chat keeps its assistant.
-                  locked={state.sessionId !== null || state.turns.some((t) => t.role === 'user')}
                   className="text-muted-foreground hover:bg-hover data-popup-open:bg-hover h-7 gap-1 rounded-md pr-1.5 pl-2 font-normal [&>svg:last-child]:size-3"
                   open={agentOpen}
                   onOpenChange={setAgentOpen}

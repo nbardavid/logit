@@ -114,6 +114,9 @@ pub struct ChatRecord {
     /// The Claude account picked for this chat; none, its project's pick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The sessions it ran before it moved to the other assistant, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

@@ -16,6 +16,8 @@ import {
 } from '../model/agents'
 import { AssistantLogo } from './assistant-logo'
 import { Combo } from './combo'
+import { signIn, useCodexAccount } from './sign-in'
+import { SignInButton, useSignIn } from './sign-in-card'
 
 interface Props {
   value: ChatSettings
@@ -159,45 +161,45 @@ function Note({ children, title }: { title: string; children: string }) {
 }
 
 interface SelectProps extends Props {
-  /** The chat already talked with its assistant: the other one needs a new chat. */
-  locked?: boolean
   className?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
   finalFocus?: RefObject<HTMLElement | null>
 }
 
-/** What the list says with nothing in it: a chat that talked keeps its assistant, and Codex
- * without its CLI has no models. */
-function emptyNote(barred: boolean, own: Provider, tab: Provider) {
-  if (barred) {
-    return (
-      <Note title={`This chat talks with ${PROVIDER_NAMES[own]}`}>
-        {`A conversation keeps its assistant. Open a new chat (⌘T) to work with ${PROVIDER_NAMES[tab]}.`}
-      </Note>
-    )
-  }
-  if (tab !== 'codex') return null
+/** Under Codex's models while nobody is signed in to it: Sign in, in the sign-in window. */
+function CodexSignIn() {
+  const account = useCodexAccount()
+  const { error, pending, start } = useSignIn(async () => signIn('codex'))
+  if (account?.installed !== true || account.signedIn) return null
   return (
-    <Note title="Codex is not set up here">
-      Install the Codex CLI and run codex login in a terminal, then open this list again.
-    </Note>
+    <div className="border-border -mx-1 mt-1 flex flex-none flex-col gap-1 border-t px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-muted-foreground text-xs">Codex is signed out</span>
+        <SignInButton pending={pending} start={start} className="h-6" />
+      </div>
+      {error !== null && <span className="text-critical-ink text-xs wrap-anywhere">{error}</span>}
+    </div>
   )
 }
 
 /** "Opus 5.5 · High ▾", as the chat's footer and the composer both say it: the assistants
  * down the left, the picked one's models to search, the intelligence slider under them. */
 export function ModelSelect(props: SelectProps) {
-  const { locked = false, models, onChange, value } = props
+  const { models, onChange, value } = props
   const [name, effort] = agentLabel(value, models).split(' · ')
   const own = providerOf(value.model)
   // The rail opens on the chat's own assistant, each time the sheet opens.
   const [tab, setTab] = useState<Provider>(own)
-  const barred = locked && tab !== own
-  const listed = barred ? [] : models.filter((m) => providerOf(m.value) === tab)
+  const listed = models.filter((m) => providerOf(m.value) === tab)
   const step = (by: number) =>
     setTab(PROVIDERS[(PROVIDERS.indexOf(tab) + by + PROVIDERS.length) % PROVIDERS.length] ?? tab)
-  const empty = emptyNote(barred, own, tab)
+  // Codex without its CLI has no models.
+  const empty = tab === 'codex' && (
+    <Note title="Codex is not set up here">
+      Install the Codex CLI on this Mac, then open this list again.
+    </Note>
+  )
   return (
     <Combo
       // "Opus 5.5" in ink, "· High" in the button's own grey.
@@ -231,7 +233,12 @@ export function ModelSelect(props: SelectProps) {
       selected={value.model}
       placeholder="Search models"
       onPick={(model) => onChange(normalize({ ...value, model }, models))}
-      footer={<Intelligence models={models} value={value} onChange={onChange} />}
+      footer={
+        <>
+          {tab === 'codex' && <CodexSignIn />}
+          <Intelligence models={models} value={value} onChange={onChange} />
+        </>
+      }
     />
   )
 }

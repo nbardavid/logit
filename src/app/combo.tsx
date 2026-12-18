@@ -100,7 +100,7 @@ export function Combo({
     if (!box || !open) return
     const above = box.top - GAP - MARGIN
     const below = window.innerHeight - box.bottom - GAP - MARGIN
-    setRoom({ height: Math.min(420, Math.max(above, below)), up: above >= below })
+    setRoom({ height: Math.min(480, Math.max(above, below)), up: above >= below })
   }, [open])
 
   return (

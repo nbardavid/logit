@@ -62,7 +62,7 @@ pub fn spawn_bridge(cwd: &str, args: Vec<String>, chat: &str) -> Result<Child, S
 type Waiters = Arc<Mutex<HashMap<u64, Sender<Result<Value, String>>>>>;
 
 /// One `codex app-server`: requests by id, answers routed back to whoever waits.
-struct Rpc {
+pub(crate) struct Rpc {
     child: Child,
     stdin: Mutex<ChildStdin>,
     next: Mutex<u64>,
@@ -71,7 +71,7 @@ struct Rpc {
 
 impl Rpc {
     /// Starts Codex and says hello; `on_message` gets every notification and server request.
-    fn start(cwd: &str, on_message: impl Fn(Value) + Send + 'static) -> Result<Arc<Rpc>, String> {
+    pub(crate) fn start(cwd: &str, on_message: impl Fn(Value) + Send + 'static) -> Result<Arc<Rpc>, String> {
         let mut child = Command::new("codex")
             .arg("app-server")
             .current_dir(cwd)
@@ -131,7 +131,7 @@ impl Rpc {
     }
 
     /// A request, and Codex's answer to it.
-    fn call(&self, method: &str, params: Value) -> Result<Value, String> {
+    pub(crate) fn call(&self, method: &str, params: Value) -> Result<Value, String> {
         let id = {
             let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
             *next += 1;
@@ -764,6 +764,11 @@ fn thread(b: &Shared, rpc: &Arc<Rpc>) -> Result<String, String> {
     if let Some(t) = known {
         return Ok(t);
     }
+    // Signed out, Codex would retry its 401s for a minute: the window says so at once.
+    let account = rpc.call("account/read", json!({ "refreshToken": false }))?;
+    if account["account"].is_null() && account["requiresOpenaiAuth"] == true {
+        return Err(SIGNED_OUT.into());
+    }
     let mut params = json!({ "cwd": cwd, "config": logit_mcp(&chat) });
     if let Some(m) = &model {
         params["model"] = m.clone().into();
@@ -861,6 +866,21 @@ fn interrupt(b: &Shared, rpc: &Arc<Rpc>) {
             json!({ "threadId": thread, "turnId": turn }),
         );
     }
+}
+
+/// What the window reads when Codex has nobody signed in (`chat/auth.ts` knows it).
+pub const SIGNED_OUT: &str = "Codex is not signed in.";
+
+/// A failed turn's words: a rejected login reads as signed out.
+fn turn_error(error: &Value) -> String {
+    let info = &error["codexErrorInfo"];
+    let status = info
+        .as_object()
+        .and_then(|o| o.values().find_map(|v| v["httpStatusCode"].as_u64()));
+    if info == "unauthorized" || status == Some(401) {
+        return SIGNED_OUT.into();
+    }
+    error["message"].as_str().unwrap_or("Codex failed.").into()
 }
 
 /// A turn that could not start: it ends as failed.
@@ -1012,7 +1032,7 @@ fn on_codex(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
                 "modelUsage": { model: { "contextWindow": window } },
             });
             if failed {
-                result["result"] = turn["error"]["message"].clone();
+                result["result"] = turn_error(&turn["error"]).into();
             }
             if status == "interrupted" {
                 result["terminal_reason"] = "aborted_by_user".into();
@@ -1081,6 +1101,14 @@ fn on_codex(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rejected_login_reads_as_signed_out() {
+        let e = json!({ "message": "unexpected status 401", "codexErrorInfo": { "responseStreamDisconnected": { "httpStatusCode": 401 } } });
+        assert_eq!(turn_error(&e), SIGNED_OUT);
+        assert_eq!(turn_error(&json!({ "message": "x", "codexErrorInfo": "unauthorized" })), SIGNED_OUT);
+        assert_eq!(turn_error(&json!({ "message": "Quota exceeded" })), "Quota exceeded");
+    }
 
     #[test]
     fn args_strip_the_prefixes() {
