@@ -32,7 +32,33 @@ pub const MAX_PROGRESS: usize = 12;
 /// Images per section of a page (the page adds up as it goes), and per `show` call.
 pub(crate) const MAX_IMAGES: usize = 40;
 pub(crate) const MAX_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
-pub(crate) const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+/// What a screen may be, by its extension: pictures, then clips.
+const TYPES: [(&str, &str); 7] = [
+    ("png", "image/png"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("webp", "image/webp"),
+    ("mp4", "video/mp4"),
+    ("mov", "video/quicktime"),
+    ("webm", "video/webm"),
+];
+/// A clip is a few seconds of a screen in motion; a page carries it inline.
+const MAX_CLIP_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The media type of a screen file, None when it may not be one.
+pub(crate) fn mime(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_string_lossy().to_lowercase();
+    TYPES.iter().find(|(e, _)| *e == ext).map(|(_, m)| *m)
+}
+
+/// The size a screen file of this type may have.
+pub(crate) fn max_bytes(mime: &str) -> u64 {
+    if mime.starts_with("video/") {
+        MAX_CLIP_BYTES
+    } else {
+        MAX_IMAGE_BYTES
+    }
+}
 const FILE: &str = "report.json";
 
 /// The sections made of blocks, and what their images are called in a call's errors.
@@ -414,13 +440,13 @@ pub(crate) fn image(worktree: &Path, path: &str, what: &str) -> Result<(PathBuf,
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if !EXTENSIONS.contains(&ext.as_str()) {
+    let Some(mime) = mime(&p) else {
         return Err(format!(
             "{what}: {} must be a {} file",
             p.display(),
-            EXTENSIONS.join(", ")
+            TYPES.map(|(e, _)| e).join(", ")
         ));
-    }
+    };
     let meta = std::fs::metadata(&p).map_err(|_| {
         format!(
             "{what}: no file at {} (take the screenshot first, or fix the path)",
@@ -430,11 +456,18 @@ pub(crate) fn image(worktree: &Path, path: &str, what: &str) -> Result<(PathBuf,
     if !meta.is_file() {
         return Err(format!("{what}: {} is not a file", p.display()));
     }
-    if meta.len() > MAX_IMAGE_BYTES {
+    let limit = max_bytes(mime);
+    if meta.len() > limit {
         return Err(format!(
-            "{what}: {} is {} KB, at most 4 MB (crop it or save a jpg)",
+            "{what}: {} is {} KB, at most {} MB ({})",
             p.display(),
-            meta.len() / 1024
+            meta.len() / 1024,
+            limit / 1024 / 1024,
+            if mime.starts_with("video/") {
+                "cut it to the few seconds that matter, or lower its size"
+            } else {
+                "crop it or save a jpg"
+            }
         ));
     }
     Ok((p, ext))
@@ -807,12 +840,7 @@ pub fn load_inline(root: &Path, workspace_id: &str) -> Option<Report> {
 }
 
 pub(crate) fn data_url(path: &Path) -> Option<String> {
-    let mime = match path.extension()?.to_str()? {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        _ => return None,
-    };
+    let mime = mime(path)?;
     let bytes = std::fs::read(path).ok()?;
     Some(format!(
         "data:{mime};base64,{}",

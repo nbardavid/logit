@@ -79,7 +79,11 @@ Keep this task's page with report as the work goes: the ticket and what you unde
 the plan before coding, progress at each step, the result at the end, and the state whenever it \
 changes (before asking a question too), so the user sees where it stands without reading the \
 chat. To put screenshots, a table or a list of steps in front of the user in this conversation, \
-call show; plain prose stays in your message.";
+call show; plain prose stays in your message. \
+When the user has to choose between things they can see, ask with AskUserQuestion and set each \
+option's `preview` to the path of its picture in this worktree (a screenshot, or a short clip): \
+the options show side by side. The user can comment on a screen you showed: its picture comes \
+back in their message with numbered pins, and a note for each.";
 
 const REPORT: &str = "The page of this task, beside this chat in logit and in the user's \
 overview of every workspace: one page from the start of the work to its end, filled in as you go, \
@@ -105,12 +109,12 @@ const KINDS: [&str; 7] = [
 
 const SHOW: &str = "Draws blocks in this conversation, where you call it: screenshots, a \
 table, steps, decisions, a callout, a short list. For what reads better seen than told: \
-screens to look at (before/after, a flow), a comparison or key/value facts, what you ran and \
+screens to look at (before/after, a flow, a short clip of something that moves), a comparison or key/value facts, what you ran and \
 how it went. Plain prose stays prose in your message; show is not the task's page (that is \
 report) and not a question (use AskUserQuestion). Nothing is stored: the blocks are this call's \
-arguments. Images are paths inside this worktree (png, jpg, jpeg, webp, 4 MB each, 16 per \
-call), read by the window when it draws them, so keep the files. Same blocks and limits as a \
-report section's.";
+arguments. Images are paths inside this worktree (png, jpg, jpeg, webp, 4 MB each; clips mp4, \
+mov, webm, 8 MB), read by the window when it draws them, so keep the files. Same blocks and \
+limits as a report section's.";
 
 /// A section made of blocks: the same kinds and shapes as `sections.result`, stated once there.
 fn section(description: &str) -> Value {

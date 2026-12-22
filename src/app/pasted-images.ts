@@ -3,9 +3,9 @@ import type { ClipboardEvent } from 'react'
 import type { Image } from '../chat/model'
 
 /** Claude scales anything longer down to this; sending more only costs bytes. */
-const LONG_EDGE = 1568
+export const LONG_EDGE = 1568
 /** 5 MB once in base64, Claude's limit per image. */
-const MAX_BYTES = 3.75 * 1024 * 1024
+export const MAX_BYTES = 3.75 * 1024 * 1024
 /** What Claude reads as is; anything else is redrawn as PNG. */
 const TAKEN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 

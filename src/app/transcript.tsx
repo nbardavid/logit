@@ -1082,7 +1082,7 @@ export const Transcript = memo(function Transcript({
               <div
                 key={exchange.key}
                 data-exchange={exchange.key}
-                className="flex flex-col gap-6 [contain-intrinsic-size:auto_480px] [content-visibility:auto]"
+                className="-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px] [content-visibility:auto]"
               >
                 <ExchangeView
                   exchange={exchange}

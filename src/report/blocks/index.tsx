@@ -24,7 +24,7 @@ import { Text } from './text'
 
 export type { Zoom } from './primitives'
 export type { ReportBlock, ScreenStep } from './types'
-export { ZoomedShot } from './zoom'
+export { type Annotated, ZoomedShot } from './zoom'
 
 /** One block, by its kind. */
 export function Block({ block }: { block: ReportBlock }): ReactNode {

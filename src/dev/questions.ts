@@ -24,6 +24,58 @@ export const QUESTIONS: Question[] = [
     question: 'What may I change?',
   },
 ]
+/** `?question=images`: options to choose by eye, one of them a clip, and one with no picture. */
+export const IMAGE_QUESTIONS = [
+  {
+    header: 'Submenu',
+    multiSelect: false,
+    options: [
+      {
+        description: 'Rest on the item a moment and it slides out.',
+        label: 'Opens on hover (Recommended)',
+        preview: 'shots/menu-after.png',
+      },
+      {
+        description: 'One more click, nothing opens by accident.',
+        label: 'Opens on click',
+        preview: 'shots/menu-before.png',
+      },
+      { description: 'The menu stays one level deep.', label: 'No submenu at all' },
+    ],
+    question: 'Which menu do you prefer?',
+  },
+]
+/** `?question=images3`: three pictures, one a clip and one missing. */
+export const IMAGE_QUESTIONS_3 = [
+  {
+    header: 'Submenu',
+    multiSelect: true,
+    options: [
+      { description: '', label: 'Hover', preview: 'shots/menu-after.png' },
+      { description: 'As it moves.', label: 'Slide', preview: 'shots/submenu.mp4' },
+      { description: 'Its file is gone.', label: 'Click', preview: 'shots/gone.png' },
+    ],
+    question: 'Which ones should I try?',
+  },
+]
+/** `?question=images4`: four pictures, compared two by two. */
+export const IMAGE_QUESTIONS_4 = [
+  {
+    header: 'Submenu',
+    multiSelect: false,
+    options: [
+      {
+        description: 'Rest on the item a moment.',
+        label: 'Hover (Recommended)',
+        preview: 'shots/menu-after.png',
+      },
+      { description: 'One more click.', label: 'Click', preview: 'shots/menu-before.png' },
+      { description: 'As it moves.', label: 'Slide', preview: 'shots/submenu.mp4' },
+      { description: 'One level deep.', label: 'Flat', preview: 'shots/menu-before.png' },
+    ],
+    question: 'Which menu do you prefer?',
+  },
+]
 /** `?question=long`: one question at every limit (a long question, long labels, a 4th). */
 export const LONG_QUESTIONS: Question[] = [
   {

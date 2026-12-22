@@ -421,6 +421,23 @@ describe('AskUserQuestion', () => {
     expect(questionsOf({ ...ask, toolName: 'Bash' })).toBeNull()
   })
 
+  test('a preview that names a picture is one; any other text is left out', () => {
+    const options = [' shots/a.png ', 'demo.MP4', '+---+\n| a.png', 'a sketch', 3].map(
+      (preview) => ({
+        label: 'x',
+        preview,
+      })
+    )
+    const asked = questionsOf({ ...ask, input: { questions: [{ options, question: 'Which?' }] } })
+    expect(asked?.[0]?.options.map((o) => o.image)).toEqual([
+      'shots/a.png',
+      'demo.MP4',
+      undefined,
+      undefined,
+      undefined,
+    ])
+  })
+
   test('the picks go back in its input, keyed by question', () => {
     const line = JSON.parse(permissionLine(ask, 'allow', { 'Which fruit?': 'Pear' }))
     expect(line.response.response).toEqual({

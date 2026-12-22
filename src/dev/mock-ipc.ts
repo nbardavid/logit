@@ -9,7 +9,9 @@
 //   release waiting (the pill), `?attention` a chat asking from another tab (the toast),
 //   `?fail` a failing call (the error toast: Setup › Write it with a chat), `?question` the
 //   busy chat asks two questions (one multi-select) with AskUserQuestion, `?question=long` one
-//   question at every limit (long question, long labels and descriptions, four options);
+//   question at every limit (long question, long labels and descriptions, four options),
+//   `?question=images` options with a picture, `?question=images3` three (a clip, one missing),
+//   `?question=images4` four;
 // - `?empty-inbox` nothing waiting or unread, and only done reports (⌘0: "Nothing needs
 //   you"), `?merged` amber's PR merged (Clean up with a full transcript to crumble),
 //   `?artifacts` ten pages on amber (two new), `?no-mcp` no MCP servers for `/mcp` (else one in
@@ -107,6 +109,7 @@ import {
   previewAnswer,
   PRS,
   QUESTION_ASK,
+  questionAsk,
   quotaCache,
   SESSIONS,
   SETTINGS,
@@ -125,6 +128,7 @@ import { mcpAnswer } from './mcp'
 import { fakeQr, mobileState } from './mobile'
 import { KID_HOST_CHATS, kidReports, KIDS_FOLDED, withKids } from './orchestra'
 import { PR_CHAT, prMergeUrl, prReport, prViewUrl } from './pull-requests'
+import { IMAGE_QUESTIONS, IMAGE_QUESTIONS_3, IMAGE_QUESTIONS_4 } from './questions'
 import { answeredText, liveCalls, REPORT_QUESTION, reportFixtures } from './reports'
 import { SERVER_OUTPUT, serversAnswer } from './servers'
 import {
@@ -285,6 +289,15 @@ function reportAskLines(): string[] {
     }),
   ]
 }
+/** What `?question` asks, by its value. */
+const questionLines = () => {
+  const which = flags.get('question')
+  if (which === 'long') return LONG_QUESTION_ASK
+  if (which === 'images') return questionAsk(IMAGE_QUESTIONS)
+  if (which === 'images4') return questionAsk(IMAGE_QUESTIONS_4)
+  return which === 'images3' ? questionAsk(IMAGE_QUESTIONS_3) : QUESTION_ASK
+}
+
 /** What the host replays of a chat; `?empty-inbox` leaves every ask out, `?question` and
  * `?report-ask` amber's (they put their own in its place). */
 const replayOf = (id: string) => {
@@ -295,11 +308,7 @@ const replayOf = (id: string) => {
   )
   // `?question`: the busy chat's ask is AskUserQuestion's, before it goes live.
   if (flags.has('question') && id === 'chat-menus')
-    return [
-      ...lines.slice(0, -1),
-      ...(flags.get('question') === 'long' ? LONG_QUESTION_ASK : QUESTION_ASK),
-      ...lines.slice(-1),
-    ]
+    return [...lines.slice(0, -1), ...questionLines(), ...lines.slice(-1)]
   // `?report-ask`, `?report-answered`: it reported, then asked the report's question.
   if (REPORT_ASK && id === 'chat-menus')
     return [...lines.slice(0, -1), ...reportAskLines(), ...lines.slice(-1)]

@@ -42,7 +42,7 @@ export interface QuestionBlock {
 
 export interface ScreenStep {
   caption: string
-  /** Image URLs (`data:` or https). One side alone is a single screen. */
+  /** Image or clip URLs (`data:` or https). One side alone is a single screen. */
   before?: string
   after?: string
 }

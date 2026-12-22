@@ -165,7 +165,8 @@ export function WorkspaceScreen({
             setPicked(`chat:${id}`)
             onSide(false)
           },
-          { colour: word, project: project.name }
+          { colour: word, project: project.name },
+          false
         )
       : null
 
@@ -594,6 +595,7 @@ function ChatPane({
     return (
       <QuestionCard
         key={permission.requestId}
+        cwd={cwd}
         handle={card}
         permission={permission}
         questions={asked}
@@ -601,7 +603,7 @@ function ChatPane({
         onAnswer={(choice, answers) => answer.current(permission, choice, answers)}
       />
     )
-  }, [permission, stopping, online])
+  }, [permission, stopping, online, cwd])
 
   return (
     <>
