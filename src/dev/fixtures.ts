@@ -362,7 +362,7 @@ const MENUS = [
 ]
 
 /** `?question`: the busy chat asks with AskUserQuestion instead of running the tests. */
-const questionAsk = (questions: readonly Question[]) => [
+export const questionAsk = (questions: readonly Question[]) => [
   assistant('m-menus-ask', [
     { id: 'tool-ask', input: { questions }, name: 'AskUserQuestion', type: 'tool_use' },
   ]),

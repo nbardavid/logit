@@ -77,6 +77,11 @@ branding.
   its state, never the question a second time. A page is never greyed: only a stopped state
   (question, review, ready, blocked) whose chat clearly went on is outdated, and then only its
   state line falls back to the chat's own signal; working never is.
+- **Showing, not telling.** An option of Claude's question can carry a picture (`preview`, a
+  file in the worktree): it is drawn as a small tile, whose words pick
+  and whose picture opens every option side by side over the window, to compare and pick there. Any
+  enlarged screenshot, in the chat or the Report, takes numbered notes that go to the composer,
+  never sent directly. A screen can be a short clip (mp4, mov, webm).
 - **The sidebar says who needs the user.** No separate mode: each row says its page's stop in
   one quiet word (Question, To review, PR ready, Blocked) before the colour word. Only what is
   unread asks: the amber tint and the bold title last until the user opens that workspace,

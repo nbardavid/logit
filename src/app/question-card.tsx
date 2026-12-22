@@ -1,14 +1,21 @@
 import { PencilIcon } from 'lucide-react'
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { Presence } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Permission, Question } from '../chat/model'
 
+import { type Zoom, ZoomedShot } from '../report/blocks'
+import { Media } from '../report/blocks/media'
+import { Placeholder } from '../report/blocks/screens'
+import { useAnnotate } from './annotate'
+import { CompareOptions } from './compare-options'
 import { useEnter } from './enter'
 import { overlayShown } from './overlay'
+import { useShots } from './shots'
 
 /** What a question's picks send back: the labels (", " between), then what was typed. */
 export function answerOf(q: Question, picked: string[], other: string): string {
@@ -34,6 +41,10 @@ export function splitRecommended(label: string): { text: string; recommended: bo
 const ROW =
   'group/opt grid w-full grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-x-3 px-3.5 py-2.5 text-left transition-colors duration-120 ease-out select-none not-disabled:hover:bg-hover not-disabled:active:bg-active disabled:cursor-default'
 
+/** Over a tile, the whole row is what picks; its picture, what enlarges. */
+const TILE =
+  'bg-background flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-lg border transition-[border-color] duration-160 ease-out'
+
 /** The option's number key: a small cap that inks once picked. */
 const KEY =
   'mt-px grid size-5 place-items-center rounded-sm border text-xs font-medium tabular-nums transition-colors duration-160 ease-out [&_svg]:size-3'
@@ -49,6 +60,7 @@ function OptionRow({
   mark,
   multi,
   onPick,
+  tile = false,
 }: {
   checked: boolean
   multi: boolean
@@ -56,6 +68,7 @@ function OptionRow({
   label: string
   description: string
   mark?: ReactNode
+  tile?: boolean
   onPick: () => void
 }) {
   return (
@@ -63,19 +76,64 @@ function OptionRow({
       type="button"
       role={multi ? 'checkbox' : 'radio'}
       aria-checked={checked}
-      className={cn(ROW, checked && 'bg-chrome')}
+      className={cn(ROW, tile && 'flex-1 content-start', checked && 'bg-chrome')}
       onClick={onPick}
     >
       <span aria-hidden className={cn(KEY, checked ? KEY_ON : KEY_REST)}>
         {keycap}
       </span>
       <span className="text-foreground min-w-0 text-base text-pretty break-words">{label}</span>
-      {mark ?? <span />}
+      {(tile ? undefined : mark) ?? <span />}
+      {tile && mark !== undefined && <span className="col-span-2 col-start-2">{mark}</span>}
       {description !== '' && (
         <span className="text-muted-foreground col-span-2 col-start-2 min-w-0 text-sm text-pretty break-words">
           {description}
         </span>
       )}
+    </button>
+  )
+}
+
+/** An option's picture, at the top of its tile: a click shows it larger, never picks it. */
+function OptionPicture({
+  label,
+  onOpen,
+  shots,
+  src,
+  whole = false,
+}: {
+  src: string
+  label: string
+  /** Never cropped, as tall as the comparison leaves it (`--tall`). */
+  whole?: boolean
+  shots: ReturnType<typeof useShots>
+  onOpen: (from: HTMLButtonElement) => void
+}) {
+  const shot = shots.image(src)
+  if (shot.state !== 'ready')
+    return (
+      <div className="p-2">
+        <Placeholder shot={shot} src={src} />
+      </div>
+    )
+  return (
+    <button
+      type="button"
+      className="block w-full cursor-zoom-in"
+      aria-label={`${label}: view larger`}
+      onClick={(e) => onOpen(e.currentTarget)}
+    >
+      <Media
+        src={shot.url}
+        alt={label}
+        onError={() => shots.failed(src)}
+        className={cn(
+          'animate-in fade-in block w-full duration-160',
+          whole
+            ? 'bg-chrome object-contain @min-[560px]/compare:max-h-(--tall)'
+            : 'aspect-[16/10] object-cover object-top'
+        )}
+      />
     </button>
   )
 }
@@ -143,8 +201,13 @@ export interface CardHandle {
  * composer is the free answer: Enter alone sends the picks, a
  * number ("2", "1 3") picks and sends, and words are a free answer (a row of its own until
  * the other questions are answered).
+ *
+ * Options with a picture stand side by side as tiles. A picture opens them all side by side
+ * over the window, where they are compared and picked; there, one opens alone, larger, and
+ * takes notes. Looking closer never answers.
  */
 export function QuestionCard({
+  cwd,
   disabled,
   handle,
   onAnswer,
@@ -153,6 +216,8 @@ export function QuestionCard({
 }: {
   permission: Permission
   questions: Question[]
+  /** The workspace's folder, where the options' pictures are. */
+  cwd: string
   disabled: boolean
   onAnswer: (choice: 'allow' | 'deny', answers?: Record<string, string>) => void
   /** Set to pick, send or answer from outside the card. */
@@ -268,6 +333,41 @@ export function QuestionCard({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const pictures = useMemo(
+    () => questions.flatMap((q) => q.options.flatMap((o) => o.image ?? [])),
+    [questions]
+  )
+  const shots = useShots(cwd, pictures)
+  const annotate = useAnnotate()
+  const [zoom, setZoom] = useState<{ question: number; labels: string[]; zoom: Zoom } | null>(null)
+  const from = useRef<HTMLButtonElement | null>(null)
+  /** The question whose pictures are side by side, and the option they were opened from. */
+  const [comparing, setComparing] = useState<{ question: number; start: number } | null>(null)
+  const openPicture = (i: number, q: Question, label: string) => {
+    const seen = q.options.filter((o) => o.image !== undefined)
+    const caption = (o: (typeof seen)[number]) => splitRecommended(o.label).text
+    setZoom({
+      labels: seen.map((o) => o.label),
+      question: i,
+      zoom: {
+        files: seen.map((o) => ({ after: o.image, caption: caption(o) })),
+        side: 'after',
+        step: seen.findIndex((o) => o.label === label),
+        steps: seen.map((o) => ({ after: shots.url(o.image), caption: caption(o) })),
+      },
+    })
+  }
+  const compared = comparing === null ? undefined : questions[comparing.question]
+  const refocus = () => requestAnimationFrame(() => from.current?.focus({ preventScroll: true }))
+  const closeCompare = () => {
+    setComparing(null)
+    refocus()
+  }
+  const closePicture = () => {
+    setZoom(null)
+    if (comparing === null) refocus()
+  }
+
   const enter = useEnter()
   const several = questions.length > 1
   const done = Object.values(answers).filter((a) => a !== '').length
@@ -310,6 +410,38 @@ export function QuestionCard({
     </div>
   )
 
+  /** An option's row; under its picture (`tile`), "Recommended" goes below the label. */
+  const row = (
+    i: number,
+    q: Question,
+    n: number,
+    { after, tile = false }: { tile?: boolean; after?: () => void } = {}
+  ) => {
+    const o = q.options[n]
+    if (o === undefined) return null
+    const { recommended, text } = splitRecommended(o.label)
+    return (
+      <OptionRow
+        key={o.label}
+        checked={picked[i]?.includes(o.label) === true}
+        multi={q.multiSelect}
+        keycap={n < 9 ? n + 1 : ''}
+        label={text}
+        description={o.description}
+        tile={tile}
+        mark={
+          recommended ? (
+            <span className="text-faint text-xs leading-5.5 whitespace-nowrap">Recommended</span>
+          ) : undefined
+        }
+        onPick={() => {
+          pick(i, q, o.label)
+          after?.()
+        }}
+      />
+    )
+  }
+
   return (
     <div
       ref={card}
@@ -346,47 +478,120 @@ export function QuestionCard({
                   </span>
                 </span>
               </legend>
-              <div className="divide-border bg-background flex flex-col divide-y overflow-hidden rounded-lg border">
-                {q.options.map((o, n) => {
-                  const { recommended, text } = splitRecommended(o.label)
-                  return (
-                    <OptionRow
-                      key={o.label}
-                      checked={picked[i]?.includes(o.label) === true}
-                      multi={q.multiSelect}
-                      keycap={n < 9 ? n + 1 : ''}
-                      label={text}
-                      description={o.description}
-                      mark={
-                        recommended ? (
-                          <span className="text-faint text-xs leading-5.5 whitespace-nowrap">
-                            Recommended
-                          </span>
-                        ) : undefined
-                      }
-                      onPick={() => pick(i, q, o.label)}
-                    />
-                  )
-                })}
-                {/* A free answer written while other questions wait: picked, as an option is. */}
-                {typed !== '' && (
-                  <div className="animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out">
-                    <OptionRow
-                      checked
-                      multi={q.multiSelect}
-                      keycap={<PencilIcon strokeWidth={2} />}
-                      label={typed}
-                      description="Your own answer · click to take it back"
-                      onPick={() => clearOther(i)}
-                    />
-                  </div>
-                )}
-              </div>
+              {q.options.some((o) => o.image !== undefined) && (
+                <div
+                  className={cn(
+                    'grid gap-2.5 @min-[340px]:grid-cols-2',
+                    q.options.filter((o) => o.image !== undefined).length === 3 &&
+                      '@min-[600px]:grid-cols-3'
+                  )}
+                >
+                  {q.options.map(
+                    (o, n) =>
+                      o.image !== undefined && (
+                        <div
+                          key={o.label}
+                          className={cn(
+                            TILE,
+                            picked[i]?.includes(o.label) === true && 'border-foreground'
+                          )}
+                        >
+                          <OptionPicture
+                            src={o.image}
+                            label={splitRecommended(o.label).text}
+                            shots={shots}
+                            onOpen={(button) => {
+                              from.current = button
+                              // One picture has nothing to be compared with.
+                              if (q.options.filter((p) => p.image !== undefined).length > 1)
+                                setComparing({ question: i, start: n })
+                              else openPicture(i, q, o.label)
+                            }}
+                          />
+                          {row(i, q, n, { tile: true })}
+                        </div>
+                      )
+                  )}
+                </div>
+              )}
+              {(typed !== '' || q.options.some((o) => o.image === undefined)) && (
+                <div className="divide-border bg-background flex flex-col divide-y overflow-hidden rounded-lg border">
+                  {q.options.map((o, n) => o.image === undefined && row(i, q, n))}
+                  {/* A free answer written while other questions wait: picked, as an option is. */}
+                  {typed !== '' && (
+                    <div className="animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out">
+                      <OptionRow
+                        checked
+                        multi={q.multiSelect}
+                        keycap={<PencilIcon strokeWidth={2} />}
+                        label={typed}
+                        description="Your own answer · click to take it back"
+                        onPick={() => clearOther(i)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </fieldset>
           )
         })}
       </div>
       {foot}
+      <Presence>
+        {/* One picture larger takes its place, and gives it back. */}
+        {comparing !== null && compared !== undefined && zoom === null && (
+          <CompareOptions
+            question={compared}
+            start={comparing.start}
+            row={(n) =>
+              row(comparing.question, compared, n, {
+                after: compared.multiSelect ? undefined : closeCompare,
+              })
+            }
+            picture={(n) => {
+              const o = compared.options[n]
+              return (
+                o?.image !== undefined && (
+                  <OptionPicture
+                    src={o.image}
+                    label={splitRecommended(o.label).text}
+                    shots={shots}
+                    whole
+                    onOpen={() => {
+                      setComparing({ ...comparing, start: n })
+                      openPicture(comparing.question, compared, o.label)
+                    }}
+                  />
+                )
+              )
+            }}
+            onClose={closeCompare}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {zoom !== null && (
+          <ZoomedShot
+            zoom={zoom.zoom}
+            onZoom={(z) => setZoom({ ...zoom, zoom: z })}
+            onClose={closePicture}
+            onAnnotate={annotate}
+            onPick={
+              disabled
+                ? undefined
+                : (step) => {
+                    const q = questions[zoom.question]
+                    const label = zoom.labels[step]
+                    if (q === undefined || label === undefined) return
+                    // Picked already (a multi-select): it stays so, never taken back here.
+                    if (picked[zoom.question]?.includes(label) !== true)
+                      pick(zoom.question, q, label)
+                    if (!q.multiSelect) setComparing(null)
+                  }
+            }
+          />
+        )}
+      </Presence>
     </div>
   )
 }

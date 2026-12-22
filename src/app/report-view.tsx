@@ -38,9 +38,10 @@ import {
   type ReportState,
   ticketLink,
 } from '../model/report'
-import { Blocks, type Zoom, ZoomedShot } from '../report/blocks'
+import { type Annotated, Blocks, type Zoom, ZoomedShot } from '../report/blocks'
 import { type BlockActions, Mark } from '../report/blocks/primitives'
 import { pageOf, type PageSection, trailingEmpty } from '../report/from-report'
+import { annotateInto } from './annotate'
 import { EnterScope, In } from './enter'
 import { ProjectAvatar, useNow } from './sidebar'
 import { Dot, type Tone } from './status-dot'
@@ -559,6 +560,7 @@ export function ReportPane({
   entry,
   merged,
   meta,
+  onAnnotate,
   onOpenChat,
   onRetry,
   showAsk,
@@ -571,6 +573,8 @@ export function ReportPane({
   ask?: ReportAsk
   merged?: boolean
   onOpenChat?: (() => void) | null
+  /** Puts notes pinned on a screen in its chat's composer; absent, none can be. */
+  onAnnotate?: (shots: Annotated[]) => void
   onRetry: () => void
   meta?: ReactNode
   showAsk?: boolean
@@ -654,7 +658,7 @@ export function ReportPane({
       </div>
       <Presence>
         {zoom !== null && report !== null && (
-          <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} />
+          <ZoomedShot zoom={zoom} onZoom={setZoom} onClose={close} onAnnotate={onAnnotate} />
         )}
       </Presence>
     </div>
@@ -670,7 +674,9 @@ export function reportTab(
   /** Puts a chat's tab on screen. */
   open: (chatId: string) => void,
   /** The workspace's project and colour word, for the page's meta line. */
-  where: { project?: string; colour?: string } = {}
+  where: { project?: string; colour?: string } = {},
+  /** Its screens take notes, for the composer of the chat beside it (the phone has none there). */
+  notes = true
 ) {
   const { entry } = reports
   if (!reports.has || entry === undefined) return null
@@ -692,6 +698,13 @@ export function reportTab(
               .querySelector(`[data-request="${CSS.escape(ask.requestId)}"]`)
               ?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'nearest' })
           )
+        }
+  const onAnnotate =
+    chat === undefined || !notes
+      ? undefined
+      : (shots: Annotated[]) => {
+          open(chat.record.id)
+          void annotateInto(chat.record.id, shots, ask.kind === 'pending')
         }
   return {
     body: (
@@ -715,6 +728,7 @@ export function reportTab(
         // The question is asked once, by its card in the chat beside: the page says its state.
         showAsk={false}
         onOpenChat={onOpenChat}
+        onAnnotate={onAnnotate}
         onRetry={reports.retry}
       />
     ),

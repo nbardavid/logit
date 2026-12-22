@@ -1,13 +1,52 @@
 // A screen shown larger, in a modal over the whole window: Esc or a click outside closes,
-// ← → turns the pair, ↑ ↓ steps through the flow.
+// ← → turns the pair (or steps, without one), ↑ ↓ steps through the flow. Where the surface
+// takes them, notes are pinned on it (C), and one of several options is picked from it (↩).
+import { MessageSquarePlusIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 
 import type { ScreenStep } from './types'
 
+import { isClip } from './media'
+import { type Pin, Pins, written } from './pins'
 import { has, type Zoom } from './primitives'
+
+/** A screen with the notes pinned on it, as the surface puts them in the chat. */
+export interface Annotated {
+  caption: string
+  /** Which one of a before/after pair. */
+  side?: 'before' | 'after'
+  /** Its file, when the screen was named by its path. */
+  file?: string
+  url: string
+  pins: Pin[]
+}
+
+/** The notes of every screen annotated in one opening of the viewer, in the flow's order. */
+export function annotated(zoom: Zoom, notes: Readonly<Record<string, Pin[]>>): Annotated[] {
+  return zoom.steps.flatMap((step, i) =>
+    (['before', 'after'] as const).flatMap((side) => {
+      const url = step[side]
+      const pins = written(notes[`${i}:${side}`] ?? [])
+      if (url === undefined || pins.length === 0) return []
+      const pair = has(step.before) && has(step.after)
+      const file = zoom.files?.[i]?.[side]
+      return [
+        {
+          caption: step.caption,
+          pins,
+          url,
+          ...(pair && { side }),
+          ...(file !== undefined && { file }),
+        },
+      ]
+    })
+  )
+}
 
 /** The next step that has a screen, on the same side when it has it. */
 function stepTo(steps: readonly ScreenStep[], zoom: Zoom, by: 1 | -1): Zoom | null {
@@ -21,49 +60,110 @@ function stepTo(steps: readonly ScreenStep[], zoom: Zoom, by: 1 | -1): Zoom | nu
   return null
 }
 
+const NONE: Pin[] = []
+
 export function ZoomedShot({
+  onAnnotate,
   onClose,
+  onPick,
   onZoom,
   zoom,
 }: {
   zoom: Zoom
   onZoom: (zoom: Zoom) => void
   onClose: () => void
+  /** Takes the notes pinned on the screens; absent, they can't be annotated. */
+  onAnnotate?: (shots: Annotated[]) => void
+  /** The screens are options to choose from: picks the one shown (its step). */
+  onPick?: (step: number) => void
 }) {
   const [actual, setActual] = useState(false)
   // Opens on the screen itself: no control lights up under the pointer that opened it.
   const body = useRef<HTMLDivElement>(null)
+  const picture = useRef<HTMLImageElement>(null)
+  // Notes by screen: they stay while the viewer goes from one to the next.
+  const [notes, setNotes] = useState<Record<string, Pin[]>>({})
+  const [noting, setNoting] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
+  // Closing with notes not sent asks once more, in place.
+  const [leaving, setLeaving] = useState(false)
   const screen = zoom.steps[zoom.step]
   if (screen === undefined) return null
   const src = screen[zoom.side]
   const sides = (['before', 'after'] as const).filter((s) => has(screen[s]))
   const steps = zoom.steps.length
+  const spot = `${zoom.step}:${zoom.side}`
+  const clip = src !== undefined && isClip(src)
+  const canNote = onAnnotate !== undefined && src !== undefined && !clip
+  const shots = annotated(zoom, notes)
+  const count = shots.reduce((n, s) => n + s.pins.length, 0)
+  const close = () => {
+    if (count > 0 && !leaving) setLeaving(true)
+    else onClose()
+  }
+  const go = (next: Zoom) => {
+    setActual(false)
+    setEditing(null)
+    setLeaving(false)
+    onZoom(next)
+  }
+  const toggle = () => {
+    setEditing(null)
+    setNoting(!noting)
+  }
+  const send = () => {
+    if (count === 0 || onAnnotate === undefined) return
+    onAnnotate(shots)
+    onClose()
+  }
+  const pick = () => {
+    onPick?.(zoom.step)
+    onClose()
+  }
+
+  let hint = ''
+  if (leaving) hint = `Esc again drops ${count === 1 ? 'the note' : `${count} notes`}`
+  else if (noting && canNote) hint = 'Click where it matters, then say what should change'
+  else
+    hint = [
+      sides.length > 1 && '← → before / after',
+      steps > 1 && (sides.length > 1 ? '↑ ↓ steps' : `← → ${onPick ? 'options' : 'steps'}`),
+    ]
+      .filter((h) => h !== false)
+      .join(' · ')
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         initialFocus={body}
         className="@container/zoom top-[4vh] h-[92vh] w-[min(1400px,calc(100%-64px))]"
         aria-label={`Step ${zoom.step + 1}: ${screen.caption}, ${zoom.side}`}
         onKeyDown={(e) => {
+          const { key } = e
+          const plain = !e.metaKey && !e.ctrlKey && !e.altKey
           let next: Zoom | null = null
-          if (e.key === 'Escape') {
-            // Esc closes this, and goes no further (it would stop a working chat).
-            e.preventDefault()
-            e.stopPropagation()
-            onClose()
-            return
-          }
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          if (key === 'Escape') close()
+          else if (key === 'Enter' && e.metaKey) send()
+          else if (key === 'Backspace' && e.metaKey) {
+            // Skips the question under it: never from here.
+          } else if (key === 'Enter' && onPick && !(e.target as Element).closest('button')) pick()
+          else if (key === 'c' && plain && canNote) toggle()
+          else if (key === ' ' && clip && !(e.target as Element).closest('button, video')) {
+            const video = body.current?.querySelector('video')
+            if (video?.paused === true) video.play().catch(() => {})
+            else video?.pause()
+          } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
             const other = sides.find((s) => s !== zoom.side)
-            if (other !== undefined) next = { ...zoom, side: other }
-          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            next = stepTo(zoom.steps, zoom, e.key === 'ArrowDown' ? 1 : -1)
-          }
-          if (next !== null) {
-            e.preventDefault()
-            setActual(false)
-            onZoom(next)
-          }
+            next =
+              other === undefined
+                ? stepTo(zoom.steps, zoom, key === 'ArrowRight' ? 1 : -1)
+                : { ...zoom, side: other }
+          } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+            next = stepTo(zoom.steps, zoom, key === 'ArrowDown' ? 1 : -1)
+          } else return
+          // Its keys go no further (Esc would stop a working chat, ⌘↩ answer its question).
+          e.preventDefault()
+          e.stopPropagation()
+          if (next !== null) go(next)
         }}
       >
         <div className="border-border flex h-bar flex-none items-center gap-2 border-b pr-2 pl-4">
@@ -74,10 +174,15 @@ export function ZoomedShot({
           <span className="min-w-0 flex-1 truncate text-sm font-medium" title={screen.caption}>
             {screen.caption}
           </span>
-          <span className="text-faint hidden flex-none text-xs @min-[560px]/zoom:inline">
-            {sides.length > 1 && '← → before / after'}
-            {sides.length > 1 && steps > 1 && ' · '}
-            {steps > 1 && '↑ ↓ steps'}
+          <span
+            key={hint}
+            role="status"
+            className={cn(
+              'swap-in flex-none truncate text-xs',
+              leaving ? 'text-critical-ink' : 'text-faint hidden @min-[640px]/zoom:inline'
+            )}
+          >
+            {hint}
           </span>
           {sides.length > 1 && (
             <span className="bg-muted flex flex-none rounded-lg p-0.5" role="group">
@@ -92,12 +197,37 @@ export function ZoomedShot({
                       ? 'bg-background text-foreground shadow-composer'
                       : 'text-faint hover:text-muted-foreground'
                   )}
-                  onClick={() => onZoom({ ...zoom, side: s })}
+                  onClick={() => go({ ...zoom, side: s })}
                 >
                   {s === 'before' ? 'Before' : 'After'}
                 </button>
               ))}
             </span>
+          )}
+          {canNote && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={noting}
+              className={cn(noting && 'bg-active text-foreground')}
+              onClick={toggle}
+            >
+              <MessageSquarePlusIcon strokeWidth={1.75} />
+              Comment
+              <Kbd>C</Kbd>
+            </Button>
+          )}
+          {count > 0 && (
+            <Button size="sm" className="swap-in" onClick={send}>
+              Add {count === 1 ? 'the note' : `${count} notes`} to the chat
+              <Kbd className="text-white/60">⌘↩</Kbd>
+            </Button>
+          )}
+          {onPick && count === 0 && (
+            <Button size="sm" className="swap-in" onClick={pick}>
+              Pick this one
+              <Kbd className="text-white/60">↩</Kbd>
+            </Button>
           )}
           <span className="text-faint flex-none pr-2 text-xs">Esc closes</span>
         </div>
@@ -110,30 +240,59 @@ export function ZoomedShot({
             !actual && 'grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center'
           )}
         >
-          {src !== undefined && (
-            <button
-              type="button"
-              className={cn(
-                'block',
-                actual
-                  ? 'w-max cursor-zoom-out'
-                  : 'grid h-full w-full cursor-zoom-in place-items-center'
-              )}
-              aria-label={actual ? 'Fit to the window' : 'Show at actual size'}
-              aria-pressed={actual}
-              onClick={() => setActual(!actual)}
-            >
-              <img
-                key={`${zoom.step}:${zoom.side}`}
-                src={src}
-                alt={zoom.side === 'before' ? 'Before' : 'After'}
-                draggable={false}
+          {clip && (
+            <video
+              key={spot}
+              src={src}
+              aria-label={screen.caption}
+              controls
+              autoPlay={!matchMedia('(prefers-reduced-motion: reduce)').matches}
+              muted
+              loop
+              playsInline
+              className="frame animate-in fade-in block max-h-full max-w-full rounded-lg duration-160 ease-out"
+            />
+          )}
+          {src !== undefined && !clip && (
+            <div className={cn('relative', actual ? 'w-max min-w-full' : 'h-full w-full')}>
+              <button
+                type="button"
                 className={cn(
-                  'frame animate-in fade-in mx-auto block rounded-lg duration-160 ease-out',
-                  actual ? 'max-w-none' : 'max-h-full max-w-full'
+                  'block',
+                  actual
+                    ? 'min-w-full cursor-zoom-out'
+                    : 'grid h-full w-full cursor-zoom-in place-items-center'
                 )}
-              />
-            </button>
+                aria-label={actual ? 'Fit to the window' : 'Show at actual size'}
+                aria-pressed={actual}
+                onClick={() => setActual(!actual)}
+              >
+                <img
+                  key={spot}
+                  ref={picture}
+                  src={src}
+                  alt={zoom.side === 'before' ? 'Before' : 'After'}
+                  draggable={false}
+                  className={cn(
+                    'frame animate-in fade-in mx-auto block rounded-lg duration-160 ease-out',
+                    actual ? 'max-w-none' : 'max-h-full max-w-full'
+                  )}
+                />
+              </button>
+              {noting && canNote && (
+                <Pins
+                  key={spot}
+                  picture={picture}
+                  pins={notes[spot] ?? NONE}
+                  editing={editing}
+                  onEdit={setEditing}
+                  onChange={(pins) => {
+                    setLeaving(false)
+                    setNotes((all) => ({ ...all, [spot]: pins }))
+                  }}
+                />
+              )}
+            </div>
           )}
         </div>
       </DialogContent>

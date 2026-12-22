@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 
 import type { ScreensBlock, ScreenStep } from './types'
 
+import { Media } from './media'
 import { BlockHead, has, type Shot, useBlockActions } from './primitives'
 
 const SIDE_WORD = { after: 'After', before: 'Before' } as const
@@ -11,7 +12,7 @@ const SIDE_WORD = { after: 'After', before: 'Before' } as const
 type Side = 'before' | 'after'
 
 /** A screen that can't be drawn yet, or at all: the frame's place, so nothing jumps. */
-function Placeholder({ shot, src }: { shot: Shot; src: string }) {
+export function Placeholder({ shot, src }: { shot: Shot; src: string }) {
   if (shot.state === 'loading')
     return (
       <div
@@ -69,11 +70,9 @@ function Frame({
           aria-label={`${word ?? 'Screen'}: view larger`}
           onClick={(e) => onOpen?.(e.currentTarget)}
         >
-          <img
+          <Media
             src={shot.url}
             alt={word ?? 'Screen'}
-            draggable={false}
-            loading="lazy"
             onError={() => imageFailed?.(src)}
             className={cn(
               'block aspect-[16/10] w-full object-cover object-top',

@@ -225,11 +225,7 @@ pub fn pull_screens_with(
     let dir = screens_in(root, workspace).ok_or("bad workspace id")?;
     each_screen(args, &mut |slot| {
         let remote = remote_path(slot.as_str().unwrap_or_default());
-        let ext = Path::new(&remote)
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        if !crate::report::EXTENSIONS.contains(&ext.as_str()) {
+        if crate::report::mime(Path::new(&remote)).is_none() {
             return Ok(()); // the usual check says what is wrong with it
         }
         let bytes = fetch(&remote)?;
@@ -246,8 +242,9 @@ pub fn pull_screens(workspace: &str, args: &mut Value) -> Result<(), String> {
     let m = load(workspace)
         .filter(|m| !m.id.is_empty())
         .ok_or("this workspace has no sandbox yet")?;
-    let limit = crate::report::MAX_IMAGE_BYTES + 1;
     pull_screens_with(&data_dir(), workspace, args, |remote| {
+        let mime = crate::report::mime(Path::new(remote)).unwrap_or_default();
+        let limit = crate::report::max_bytes(mime) + 1;
         let output = command()
             .args([
                 "ssh",

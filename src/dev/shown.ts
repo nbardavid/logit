@@ -5,6 +5,7 @@
 // report is the agent's blocks, as the host stores them (screens inlined).
 import type { Report } from '../model/report'
 
+import { CLIP } from './clip'
 import {
   assistant,
   initAnswer,
@@ -112,6 +113,7 @@ const BROKEN = [
         before: 'shots/menu-before.png',
         caption: 'The settings menu',
       },
+      { after: 'shots/submenu.mp4', caption: 'The submenu sliding out (a clip)' },
     ],
     title: 'Two more menus',
   },
@@ -191,6 +193,7 @@ export async function shownImage(cwd: string, path: string): Promise<string> {
   if (cwd !== PATHS.amber) throw new Error(`${cwd} is not a workspace`)
   if (path === 'shots/menu-before.png') return MENU_STEP.before
   if (path === 'shots/menu-after.png') return MENU_STEP.after
+  if (path === 'shots/submenu.mp4') return CLIP
   if (path === 'shots/slow.png') {
     await new Promise((resolve) => setTimeout(resolve, 8000))
     return MENU_STEP.after

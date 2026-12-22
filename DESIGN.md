@@ -357,6 +357,16 @@ Claude's questions (`app/question-card.tsx`) are the agent speaking, not a form.
   row is padded 14 / 10: a 20px number cap (`rounded-sm` hairline, `text-xs` faint), the label
   `text-base` regular ink, the description under it `text-sm` muted. Both wrap, never cut.
   "Recommended" is a `text-xs` faint word at the row's right, on the label's line.
+- **Options with a picture** (an option's `preview` names an image or a clip in the worktree)
+  are tiles: the picture at 16/10, a hairline, then the row as above with "Recommended" under
+  the label. Two columns from 340px, three from 600px when there are three. Options without a
+  picture keep the grouped list under the tiles. The words pick; a
+  picture opens the options side by side over the window (`app/compare-options.tsx`), whole
+  and as large as fits: one row up to three, two by two for four, those without a picture as
+  a list under them; its pictures stand on `chrome` and never go under 240px tall (a small
+  window scrolls). The focus ring goes round the picture and its words. There ← → or a digit goes to an option and ↩ picks it; a pick closes it,
+  or Done for a multi-select. A picture there opens alone, larger, where notes go; Esc comes
+  back.
 - **States**: hover `hover` (120ms); pressed `active`; picked, the cap inks (`foreground`
   fill, white number, 160ms) on a `chrome` wash, the mark stays; focus the inset tan ring.
 - **No form in a chat**: the composer is the free answer, so the card has no field. One
@@ -448,7 +458,7 @@ in a chat. One set of components serves the Report tab and the chat.
   - steps: what was run and how it went (done, failed or skipped, with a detail);
   - table: a comparison;
   - decisions: choices already made, each with what was set aside;
-  - screens: a before/after pair, one screen, or a numbered flow;
+  - screens: a before/after pair, one screen, or a numbered flow; each an image or a clip;
   - left: what the user still has to do.
 
   No new kinds without the owner.
@@ -466,6 +476,14 @@ in a chat. One set of components serves the Report tab and the chat.
   says "Image not found" (or "Image not shown" for any other reason) and names the file in
   mono, with the full reason on hover. A report's screens are copied beside it and drawn at
   once.
+- **Clips** (mp4, mov, webm, 8 MB) loop without sound, only while in view, with a small "Clip"
+  mark. Under reduced motion the first frame stands. Enlarged, a clip has its controls and
+  Space plays or pauses it. It takes no notes.
+- **Notes on a screen**: enlarged, Comment (C) turns the picture into a place to click. Each
+  click drops a numbered ink pin with its field beside it. "Add the note to the chat" (⌘↩)
+  puts the picture with its pins and the numbered list in the composer; nothing is sent. While
+  a question waits, only the words go, each with its place. Esc asks once before dropping
+  notes that were not added. The phone has no notes.
 - **Narrow**: the blocks follow their `@container/report` width. A pair of screens stacks
   below 420px. A table scrolls sideways inside its frame, never the page.
 

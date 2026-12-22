@@ -18,6 +18,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Arrive, Fold } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
+import type { Annotated } from '../report/blocks'
+
 import { commandTokens, isAppCommand, parseCommand, rankCommands, slashAt } from '../chat/commands'
 import { signedOut, withoutSignInError } from '../chat/handoff'
 import {
@@ -44,8 +46,10 @@ import {
 import { AccountSelect } from './account-select'
 import { ModelSelect } from './agent-select'
 import { AgentBar, RunningAgents } from './agents'
+import { AnnotateContext, annotateInto } from './annotate'
 import { CommandHint, CommandMenu } from './command-menu'
 import { ContextMeter } from './context-meter'
+import { draftOf, joinDraft, keepDraft, takeAdditions } from './drafts'
 import { ImageStrip } from './image-strip'
 import { overlayShown } from './overlay'
 import { pasteImages } from './pasted-images'
@@ -247,18 +251,6 @@ function stepOf(e: KeyboardEvent): number {
   return 0
 }
 
-const DRAFTS = 'logit.chat.drafts'
-
-/** Unsent prompts saved by an earlier launch, by chat: their text only. */
-function savedTexts(): Record<string, string> {
-  try {
-    const all: unknown = JSON.parse(localStorage.getItem(DRAFTS) ?? '{}')
-    return typeof all === 'object' && all !== null ? (all as Record<string, string>) : {}
-  } catch {
-    return {}
-  }
-}
-
 /**
  * A chat drawn live: the window around it redraws only when what it shows changes, this one on
  * every line Claude writes.
@@ -285,26 +277,6 @@ export function LiveChatView({
   const reading =
     waited !== props.id && session !== null && state.turns.length === 0 && state.status !== 'exited'
   return <ChatView {...props} state={state} reading={reading} />
-}
-
-/**
- * Each tab's unsent prompt and images: switching tabs or workspaces never loses them, and the
- * text survives quitting too (images stay in memory: too big to keep).
- */
-const drafts = new Map<string, { text: string; images: Image[] }>(
-  Object.entries(savedTexts()).map(([id, text]) => [id, { images: [], text }])
-)
-
-function keepDraft(id: string, text: string, images: Image[]) {
-  drafts.set(id, { images, text })
-  const all = savedTexts()
-  if (text === '') delete all[id]
-  else all[id] = text
-  try {
-    localStorage.setItem(DRAFTS, JSON.stringify(all))
-  } catch {
-    // Only a convenience: the text then lives until the window closes.
-  }
 }
 
 export function ChatView({
@@ -334,21 +306,40 @@ export function ChatView({
   state,
 }: Props) {
   const signIn = onSignIn !== undefined && signedOut(state) ? onSignIn : null
-  const [draft, setDraft] = useState(() => drafts.get(id)?.text ?? '')
+  const [draft, setDraft] = useState(() => draftOf(id).text)
   const [caret, setCaret] = useState(() => draft.length)
   // Pasted images, shown over the prompt until it is sent.
-  const [images, setImages] = useState<Image[]>(() => drafts.get(id)?.images ?? [])
+  const [images, setImages] = useState<Image[]>(() => draftOf(id).images)
   // Another tab: its own unsent prompt comes back (set while rendering, so never shown wrong).
-  const [draftOf, setDraftOf] = useState(id)
-  if (draftOf !== id) {
-    setDraftOf(id)
-    setDraft(drafts.get(id)?.text ?? '')
-    setCaret((drafts.get(id)?.text ?? '').length)
-    setImages(drafts.get(id)?.images ?? [])
+  const [draftFor, setDraftFor] = useState(id)
+  if (draftFor !== id) {
+    const kept = draftOf(id)
+    setDraftFor(id)
+    setDraft(kept.text)
+    setCaret(kept.text.length)
+    setImages(kept.images)
   }
   useEffect(() => {
-    keepDraft(id, draft, images)
+    keepDraft(id, { images, text: draft })
   }, [id, draft, images])
+  // Notes pinned on a screen, from this chat or its page, join the prompt.
+  useEffect(
+    () =>
+      takeAdditions(id, (add) => {
+        const next = joinDraft(draftOf(id), add)
+        keepDraft(id, next)
+        setDraft(next.text)
+        setCaret(next.text.length)
+        setImages(next.images)
+        // After the viewer gave the focus back to the screen it opened from.
+        setTimeout(() => {
+          const el = field.current
+          el?.focus()
+          el?.setSelectionRange(el.value.length, el.value.length)
+        }, 160)
+      }),
+    [id]
+  )
   // A `!` first makes the prompt a shell command (Claude Code's bash mode). The draft keeps
   // the `!`; the field shows what follows it, behind a `$`.
   const shellMode = onShell !== undefined && draft.startsWith('!')
@@ -409,6 +400,11 @@ export function ChatView({
   useLayoutEffect(() => {
     answerRef.current = onAnswer
   })
+  const asking = questions !== null
+  const annotate = useCallback(
+    (shots: Annotated[]) => void annotateInto(id, shots, asking),
+    [id, asking]
+  )
   const stopping = state.stopping
   const questionCard = useMemo(() => {
     const asked = permission ? questionsOf(permission) : null
@@ -416,6 +412,7 @@ export function ChatView({
     return (
       <QuestionCard
         key={permission.requestId}
+        cwd={cwd}
         handle={card}
         permission={permission}
         questions={asked}
@@ -423,7 +420,7 @@ export function ChatView({
         onAnswer={(choice, answers) => answerRef.current(permission, choice, answers)}
       />
     )
-  }, [permission, stopping])
+  }, [permission, stopping, cwd])
 
   // A chat navigated to takes the keys, question pending or not; a question arriving in the
   // chat you look at leaves the focus where it is, and its answer gives it back.
@@ -741,25 +738,27 @@ export function ChatView({
             </div>
           </>
         ) : (
-          <Transcript
-            // Each chat opens where it was left, else on its own last page.
-            key={id}
-            memory={id}
-            cwd={cwd}
-            place={place}
-            state={signIn ? withoutSignInError(state) : state}
-            blocked={blocked}
-            intro={intro}
-            reading={reading}
-            question={questionCard}
-            notice={
-              signIn ? (
-                <SignInCard provider={providerOf(agent.model)} onSignIn={signIn} />
-              ) : undefined
-            }
-            onOpenAgent={openAgent}
-            onOpenFile={openFile}
-          />
+          <AnnotateContext value={annotate}>
+            <Transcript
+              // Each chat opens where it was left, else on its own last page.
+              key={id}
+              memory={id}
+              cwd={cwd}
+              place={place}
+              state={signIn ? withoutSignInError(state) : state}
+              blocked={blocked}
+              intro={intro}
+              reading={reading}
+              question={questionCard}
+              notice={
+                signIn ? (
+                  <SignInCard provider={providerOf(agent.model)} onSignIn={signIn} />
+                ) : undefined
+              }
+              onOpenAgent={openAgent}
+              onOpenFile={openFile}
+            />
+          </AnnotateContext>
         )}
       </Arrive>
       {/* Toasts float at the pane's right, above the question and the composer. */}

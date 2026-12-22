@@ -6,12 +6,25 @@ type Json = Record<string, unknown>
 const obj = (v: unknown): Json => (typeof v === 'object' && v !== null ? (v as Json) : {})
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
+export interface QuestionOption {
+  label: string
+  description: string
+  /** The picture (or clip) of what it gives, a path in the worktree. */
+  image?: string
+}
+
 /** One of AskUserQuestion's questions: Claude waits on the user's pick. */
 export interface Question {
   question: string
   header: string
-  options: { label: string; description: string }[]
+  options: QuestionOption[]
   multiSelect: boolean
+}
+
+/** An option's `preview` is free text; logit asks for a picture's path there, and draws that. */
+function previewImage(preview: unknown): { image?: string } {
+  const path = str(preview).trim()
+  return /^[^\n]+\.(png|jpe?g|webp|mp4|mov|webm)$/i.test(path) ? { image: path } : {}
 }
 
 /** The questions a permission asks, when it is AskUserQuestion's; null for any other tool. */
@@ -23,7 +36,11 @@ export function questionsOf(p: Permission): Question[] | null {
     return {
       header: str(q.header),
       multiSelect: q.multiSelect === true,
-      options: options.map((o) => ({ description: str(o.description), label: str(o.label) })),
+      options: options.map((o) => ({
+        description: str(o.description),
+        label: str(o.label),
+        ...previewImage(o.preview),
+      })),
       question: str(q.question),
     }
   })

@@ -215,7 +215,7 @@ pub fn schema(description: &str) -> Value {
                     "text": line, "setAside": line,
                 }, "required": ["text"] } },
             }, "required": ["kind", "items"] },
-            { "type": "object", "description": "Screenshots: a before/after pair, one screen, or a flow of steps. Image paths (png, jpg, jpeg, webp, 4 MB each), absolute or relative to the worktree.", "properties": {
+            { "type": "object", "description": "Screenshots: a before/after pair, one screen, or a flow of steps. Image paths (png, jpg, jpeg, webp, 4 MB each), absolute or relative to the worktree. A path may also be a short clip (mp4, mov, webm, 8 MB) when what matters moves: an animation, a gesture, a few steps in a row; it plays in a loop, without sound, so keep it to a few seconds.", "properties": {
                 "kind": kind("screens"), "title": title,
                 "steps": { "type": "array", "minItems": 1, "maxItems": MAX_SCREEN_STEPS, "items": { "type": "object", "properties": {
                     "caption": line, "before": { "type": "string" }, "after": { "type": "string" },
@@ -683,8 +683,9 @@ pub fn shown_image(cwd: String, path: String) -> Result<String, String> {
 }
 
 /// The `shot:` scheme the window's `<img>` loads screens from (`shot://localhost/?cwd=…&path=…`),
-/// read on a thread of its own: no queue behind slow commands, no base64 over IPC.
-pub fn shot_response(uri: &str) -> tauri::http::Response<Vec<u8>> {
+/// read on a thread of its own: no queue behind slow commands, no base64 over IPC. A clip is
+/// read piece by piece (`range`, the request's header), as the window's player asks for it.
+pub fn shot_response(uri: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
     let query = uri.split_once('?').map_or("", |(_, q)| q);
     let (mut cwd, mut path) = (String::new(), String::new());
     for (k, v) in tauri::Url::parse(&format!("shot://localhost/?{query}"))
@@ -698,24 +699,54 @@ pub fn shot_response(uri: &str) -> tauri::http::Response<Vec<u8>> {
         }
     }
     let answer = shown_file(&cwd, &path).and_then(|file| {
-        let mime = match file.extension().and_then(|e| e.to_str()).unwrap_or("") {
-            "png" => "image/png",
-            "webp" => "image/webp",
-            _ => "image/jpeg",
-        };
-        std::fs::read(&file)
-            .map(|bytes| (mime, bytes))
+        let mime = crate::report::mime(&file).unwrap_or("image/jpeg");
+        read_range(&file, range)
+            .map(|(bytes, part)| (mime, bytes, part))
             .map_err(|e| format!("could not read {}: {e}", file.display()))
     });
     let builder = tauri::http::Response::builder().header("Cache-Control", "no-cache");
     match answer {
-        Ok((mime, bytes)) => builder.header("Content-Type", mime).body(bytes),
+        Ok((mime, bytes, part)) => {
+            let builder = builder
+                .header("Content-Type", mime)
+                .header("Accept-Ranges", "bytes");
+            match part {
+                Some(part) => builder.status(206).header("Content-Range", part),
+                None => builder,
+            }
+            .body(bytes)
+        }
         Err(reason) => builder
             .status(404)
             .header("Content-Type", "text/plain")
             .body(reason.into_bytes()),
     }
     .unwrap_or_default()
+}
+
+/// A file's bytes, or the part a `bytes=a-b` range asks for with its `Content-Range`. A range
+/// that makes no sense gets the whole file.
+fn read_range(file: &Path, range: Option<&str>) -> std::io::Result<(Vec<u8>, Option<String>)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(file)?;
+    let len = f.metadata()?.len();
+    let part = range
+        .and_then(|r| r.strip_prefix("bytes="))
+        .and_then(|r| r.split_once('-'))
+        .and_then(|(a, b)| {
+            let last = len.checked_sub(1)?;
+            let start = a.parse::<u64>().ok()?;
+            let end = b.parse::<u64>().unwrap_or(last).min(last);
+            (start <= end).then_some((start, end))
+        });
+    let mut bytes = Vec::new();
+    let Some((start, end)) = part else {
+        f.read_to_end(&mut bytes)?;
+        return Ok((bytes, None));
+    };
+    f.seek(SeekFrom::Start(start))?;
+    f.take(end - start + 1).read_to_end(&mut bytes)?;
+    Ok((bytes, Some(format!("bytes {start}-{end}/{len}"))))
 }
 
 #[cfg(test)]
@@ -923,10 +954,43 @@ mod tests {
 
     #[test]
     fn the_shot_scheme_answers_only_workspace_screens_with_why_not() {
-        let r = shot_response("shot://localhost/?cwd=%2Fnot%20a%2Fworkspace&path=shots%2Fa.png");
+        let r = shot_response(
+            "shot://localhost/?cwd=%2Fnot%20a%2Fworkspace&path=shots%2Fa.png",
+            None,
+        );
         assert_eq!(r.status(), 404);
         let body = String::from_utf8(r.body().clone()).unwrap();
         assert_eq!(body, "/not a/workspace is not a workspace");
-        assert_eq!(shot_response("shot://localhost/").status(), 404);
+        assert_eq!(shot_response("shot://localhost/", None).status(), 404);
+    }
+
+    #[test]
+    fn a_clip_shows_as_a_screen_up_to_its_own_limit() {
+        let wt = temp("clips");
+        std::fs::write(wt.join("ok.mp4"), vec![0u8; 5 * 1024 * 1024]).unwrap();
+        std::fs::write(wt.join("big.webm"), vec![0u8; 8 * 1024 * 1024 + 1]).unwrap();
+        std::fs::write(wt.join("big.png"), vec![0u8; 5 * 1024 * 1024]).unwrap();
+        assert!(image_in(&wt, "ok.mp4", "after").is_ok());
+        let e = image_in(&wt, "big.webm", "after").unwrap_err();
+        assert!(e.contains("at most 8 MB") && e.contains("cut it"), "{e}");
+        let e = image_in(&wt, "big.png", "after").unwrap_err();
+        assert!(e.contains("at most 4 MB") && e.contains("crop it"), "{e}");
+    }
+
+    #[test]
+    fn a_clip_is_read_by_the_ranges_its_player_asks() {
+        let file = temp("ranges").join("a.mp4");
+        std::fs::write(&file, b"0123456789").unwrap();
+        let read = |r: Option<&str>| {
+            let (bytes, part) = read_range(&file, r).unwrap();
+            (String::from_utf8(bytes).unwrap(), part)
+        };
+        let part = |bytes: &str, r: &str| (bytes.to_string(), Some(r.to_string()));
+        assert_eq!(read(None), ("0123456789".into(), None));
+        assert_eq!(read(Some("bytes=0-1")), part("01", "bytes 0-1/10"));
+        assert_eq!(read(Some("bytes=8-")), part("89", "bytes 8-9/10"));
+        assert_eq!(read(Some("bytes=8-99")), part("89", "bytes 8-9/10"));
+        assert_eq!(read(Some("bytes=20-30")).1, None);
+        assert_eq!(read(Some("lines=1-2")).1, None);
     }
 }

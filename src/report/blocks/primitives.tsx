@@ -12,6 +12,8 @@ export interface Zoom {
   steps: ScreenStep[]
   step: number
   side: 'before' | 'after'
+  /** The same steps by file path, when they were named so: how notes on them say which. */
+  files?: readonly ScreenStep[]
 }
 
 export interface BlockActions {
