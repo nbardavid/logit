@@ -153,7 +153,7 @@ export function Pins({
                 onEdit(null)
               }}
             >
-              <Trash2Icon className="size-3.5" strokeWidth={1.75} />
+              <Trash2Icon className="size-3.5" />
             </button>
           </div>
         </div>

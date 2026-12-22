@@ -509,7 +509,7 @@ function ToolGroup({ blocks, cwd, shown }: { blocks: Keyed[]; cwd: string; shown
 }
 
 /** A prompt: the user's words in a bubble at the right of the column. */
-const USER = `max-w-[80%] self-end rounded-lg bg-bubble px-3.5 py-[11px] text-base text-ink-soft whitespace-pre-wrap wrap-anywhere`
+const USER = `max-w-[80%] self-end rounded-lg bg-bubble px-3.5 py-2.5 text-base text-ink-soft whitespace-pre-wrap wrap-anywhere`
 
 /** What a prompt says, as one line of text: the ruler's tooltip. */
 export function promptText(turn: Turn): string {
@@ -852,7 +852,7 @@ function LiveLine({ cwd, state, watch }: { cwd: string; state: ChatState; watch:
       <div
         role="progressbar"
         aria-label="Compacting the conversation"
-        className="bg-muted ml-[26px] h-1 w-48 overflow-hidden rounded-full"
+        className="bg-muted ml-6.5 h-1 w-48 overflow-hidden rounded-full"
       >
         <div className="bg-foreground/60 h-full w-2/5 animate-[sweep_1.4s_ease-in-out_infinite] rounded-full motion-reduce:animate-none" />
       </div>

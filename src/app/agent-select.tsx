@@ -55,7 +55,7 @@ function Intelligence({ models, onChange, value }: Props) {
         style={{ gridTemplateColumns: `repeat(${levels.length}, minmax(0, 1fr))` }}
       >
         {/* The container: a recessed well the knob travels in, nothing else inked. */}
-        <div className="bg-chrome pointer-events-none absolute inset-x-0 top-0 h-7 rounded-lg shadow-[inset_0_0_0_1px_rgb(43_40_38/0.06)]">
+        <div className="bg-chrome pointer-events-none absolute inset-x-0 top-0 h-7 rounded-lg shadow-hairline">
           <div
             className="absolute inset-y-0"
             style={{ left: `${50 / levels.length}%`, right: `${50 / levels.length}%` }}
@@ -76,7 +76,7 @@ function Intelligence({ models, onChange, value }: Props) {
               className="absolute inset-0 transition-transform duration-200 ease-out motion-reduce:transition-none"
               style={{ transform: `translateX(${(at / (levels.length - 1)) * 100}%)` }}
             >
-              <span className="bg-foreground absolute top-1/2 left-0 h-5 w-2.5 -translate-1/2 rounded-sm shadow-[0_1px_2px_rgb(43_40_38/0.25)]" />
+              <span className="bg-foreground absolute top-1/2 left-0 h-5 w-2.5 -translate-1/2 rounded-sm shadow-knob" />
             </span>
           </div>
         </div>
@@ -143,7 +143,7 @@ function Rail({ onPick, tab }: { tab: Provider; onPick: (p: Provider) => void })
             p === tab ? 'bg-accent' : 'opacity-55 hover:bg-hover hover:opacity-100'
           )}
         >
-          <AssistantLogo provider={p} className="size-[18px]" />
+          <AssistantLogo provider={p} className="size-4.5" />
         </button>
       ))}
     </nav>
@@ -176,7 +176,7 @@ function CodexSignIn() {
     <div className="border-border -mx-1 mt-1 flex flex-none flex-col gap-1 border-t px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-muted-foreground text-xs">Codex is signed out</span>
-        <SignInButton pending={pending} start={start} className="h-6" />
+        <SignInButton pending={pending} start={start} size="xs" />
       </div>
       {error !== null && <span className="text-critical-ink text-xs wrap-anywhere">{error}</span>}
     </div>

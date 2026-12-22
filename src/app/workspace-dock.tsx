@@ -60,8 +60,9 @@ function setupState(run: Workspace['setup'], running: boolean) {
   return { dot: 'failing', said: exit.toLowerCase(), text: exit } as const
 }
 
+/** A dock tab: the same 28px pill as the tabs over the chat and the right panel. */
 const TAB =
-  "relative flex h-full flex-none items-center gap-1.5 px-2 text-sm whitespace-nowrap transition-colors duration-120 ease-out after:absolute after:right-2 after:bottom-0 after:left-2 after:h-0.5 after:rounded-t-[1px] after:bg-tan after:transition-[scale] after:duration-300 after:ease-out after:content-['']"
+  'flex h-7 flex-none items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors duration-120 ease-out'
 
 export function WorkspaceDock(props: Props) {
   const { setup, terms, workspace } = props
@@ -163,7 +164,7 @@ export function WorkspaceDock(props: Props) {
             )}
           />
         </button>
-        <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           <DockTab label="Setup" on={open && shown === 'setup'} onClick={() => show('setup')}>
             {setup?.exists === true && <TabDot tone={s.dot} />}
           </DockTab>
@@ -185,7 +186,7 @@ export function WorkspaceDock(props: Props) {
           ))}
           <button
             type="button"
-            className="text-faint hover:text-foreground flex w-7 flex-none items-center justify-center transition-colors duration-120"
+            className="text-faint hover:text-foreground flex size-7 flex-none items-center justify-center transition-colors duration-120"
             aria-label="New terminal"
             data-tip="New terminal"
             data-tip-side="top"
@@ -250,15 +251,13 @@ function DockTab({
   children?: React.ReactNode
 }) {
   return (
-    <span className="group/tab relative flex flex-none items-stretch">
+    <span className="group/tab relative flex flex-none items-center">
       <button
         type="button"
         className={cn(
           TAB,
-          on
-            ? 'text-foreground after:scale-x-100'
-            : 'text-faint hover:text-muted-foreground after:scale-x-0',
-          onClose && 'pr-5'
+          on ? 'bg-muted text-foreground' : 'text-faint hover:text-muted-foreground',
+          onClose && 'pr-6'
         )}
         onClick={onClick}
       >
@@ -269,7 +268,7 @@ function DockTab({
         <button
           type="button"
           aria-label={`Close ${label}`}
-          className="text-faint hover:text-foreground absolute top-1/2 right-0.5 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm opacity-0 transition-opacity duration-120 group-hover/tab:opacity-100 focus-visible:opacity-100"
+          className="text-faint hover:text-foreground absolute top-1/2 right-1 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm opacity-0 transition-opacity duration-120 group-hover/tab:opacity-100 focus-visible:opacity-100"
           onClick={onClose}
         >
           <XIcon className="size-3" />
@@ -299,14 +298,14 @@ function SetupEmpty(props: Props & { exists: boolean; said: string }) {
       </span>
       <span className="flex flex-wrap justify-center gap-1.5">
         {props.exists && (
-          <Button type="button" variant="secondary" size="sm" onClick={props.onSetupRun}>
+          <Button type="button" variant="secondary" onClick={props.onSetupRun}>
             Run setup
           </Button>
         )}
-        <Button type="button" variant="secondary" size="sm" onClick={props.onSetupEdit}>
+        <Button type="button" variant="secondary" onClick={props.onSetupEdit}>
           {props.exists ? 'Edit' : 'Create script'}
         </Button>
-        <Button type="button" variant="secondary" size="sm" onClick={props.onSetupAgent}>
+        <Button type="button" variant="secondary" onClick={props.onSetupAgent}>
           Write it with a chat
         </Button>
       </span>

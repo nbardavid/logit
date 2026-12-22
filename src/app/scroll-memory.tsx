@@ -134,7 +134,7 @@ export function LatestButton(p: {
       <div
         className={cn(
           'from-background pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t to-transparent transition-opacity',
-          p.faded ? 'opacity-0 duration-100 ease-in' : 'opacity-100 duration-140 ease-out'
+          p.faded ? 'opacity-0 duration-110 ease-in' : 'opacity-100 duration-160 ease-out'
         )}
       />
       <div className="pointer-events-none absolute inset-x-0 bottom-2 mx-auto flex w-full max-w-[768px] justify-center px-6 @min-[840px]:justify-start">
@@ -147,7 +147,7 @@ export function LatestButton(p: {
             'bg-background text-faint hover:bg-hover hover:text-foreground inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-md border transition-[color,background-color] duration-120 @min-[840px]:-ml-11',
             p.fresh > 0 && 'text-foreground shadow-composer pr-1.5 pl-2.5 text-xs font-medium',
             p.hidden
-              ? 'opacity-0 transition-opacity duration-100 ease-in'
+              ? 'opacity-0 transition-opacity duration-110 ease-in'
               : 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
           )}
           onClick={p.onClick}

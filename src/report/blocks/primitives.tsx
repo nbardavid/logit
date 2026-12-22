@@ -92,7 +92,7 @@ export function Inline({ text }: { text: string }) {
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2)
           return (
             // oxlint-disable-next-line no-array-index-key -- a sentence's pieces, in order
-            <code key={i} className="bg-hover rounded-sm px-1 py-px font-mono text-[0.88em]">
+            <code key={i} className="bg-hover rounded-sm px-1 py-px font-mono text-mono">
               {part.slice(1, -1)}
             </code>
           )

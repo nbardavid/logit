@@ -2,7 +2,7 @@
 @import 'tw-animate-css';
 
 /* Canvas: a warm-grey window ground, the sidebar drawn straight on it, and the chat and the
-   right panel as white sheets inset from it (a 12px corner, a soft shadow, 8px apart). Inside
+   right panel as white sheets inset from it (a 12px corner, a soft shadow, 10px apart). Inside
    the sheets: soft fills instead of borders, quiet lines instead of cards, one tan accent.
    Colour otherwise says what needs attention, as small dots and words. The values are
    DESIGN.md's Tokens table; change them there too.
@@ -79,7 +79,7 @@
   /* The Merge button. */
   --merge: #2a8045;
   --merge-hover: #23713b;
-  /* Only the active-tab underline and ::selection. */
+  /* The caret and ::selection. */
   --tan: #c29c87;
   /* A command the prompt names, marked behind its text. */
   --command: color-mix(in srgb, var(--tan) 24%, transparent);
@@ -123,6 +123,11 @@
     0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.06), 0 12px 40px -10px rgb(0 0 0 / 0.14);
   /* A white pill on a grey: the selected sidebar row, a segmented control's pick. */
   --shadow-pill: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+
+  /* What the pointer drags: a switch's and a slider's knob, white on a track. */
+  --shadow-knob: 0 0 0 1px rgb(43 40 38 / 0.1), 0 1px 3px rgb(43 40 38 / 0.22);
+  /* The edge of a picture or a tinted tile (avatars, wells): 1px of ink, inside it. */
+  --shadow-hairline: inset 0 0 0 1px rgb(43 40 38 / 0.08);
 
   /* Waiting's wash, beside good-wash and critical-wash: an assumption, a warn mark. */
   --warn-wash: #fbf4e2;
@@ -174,6 +179,7 @@
   /* Organic curves for every `ease-*`: a long soft landing instead of the stock ones. */
   --ease-out: var(--ease-soft);
   --ease-in-out: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-settle: var(--ease-settle);
   --ease-glide: var(--glide);
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: var(--mono);
@@ -203,6 +209,17 @@
   /* Code: blocks, diffs, a tool's target, a path to read in full (mono). */
   --text-mono: 12.5px;
   --text-mono--line-height: 20px;
+  /* The phone's scale (src/mobile): a step up from the desktop's, for a thumb's distance.
+     touch-xs its meta, touch its chrome, touch-lg its rows and fields (iOS zooms the page into
+     a field set smaller than 16px), touch-title a screen's title. */
+  --text-touch-xs: 13px;
+  --text-touch-xs--line-height: 18px;
+  --text-touch: 15px;
+  --text-touch--line-height: 20px;
+  --text-touch-lg: 16px;
+  --text-touch-lg--line-height: 22px;
+  --text-touch-title: 22px;
+  --text-touch-title--line-height: 28px;
   /* Empty-state titles only. */
   --text-lg: 20px;
   --text-lg--line-height: 28px;
@@ -213,6 +230,10 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* The phone's sheets and its composer. */
+  --radius-touch: 22px;
+  /* A project's folder in the sidebar: its rows' 8px plus its own 3px of padding. */
+  --radius-folder: calc(var(--radius) + 3px);
 
   --spacing-bar: var(--bar);
   --spacing-gap: var(--gap);
@@ -223,6 +244,8 @@
   --shadow-composer-focus: var(--shadow-composer-focus);
   --shadow-sheet: var(--shadow-sheet);
   --shadow-pill: var(--shadow-pill);
+  --shadow-knob: var(--shadow-knob);
+  --shadow-hairline: var(--shadow-hairline);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -32,7 +32,7 @@ function Ring({ share, tone }: { share: number; tone: keyof typeof STROKE }) {
   const length = 2 * Math.PI * r
   return (
     <svg viewBox="0 0 14 14" className="size-3.5 -rotate-90" aria-hidden>
-      <circle cx="7" cy="7" r={r} fill="none" strokeWidth="2" className="stroke-line" />
+      <circle cx="7" cy="7" r={r} fill="none" strokeWidth="2" className="stroke-line-strong" />
       <circle
         cx="7"
         cy="7"
@@ -97,7 +97,7 @@ function Row({ color, row }: { row: BreakdownRow; color: string }) {
   const quiet = row.kind !== 'loaded'
   return (
     <div className="flex h-5 items-center gap-2">
-      <span className={cn('size-2 flex-none rounded-[2px]', color)} />
+      <span className={cn('size-2 flex-none rounded-full', color)} />
       <span className={cn('flex-1 truncate', quiet ? 'text-faint' : 'text-muted-foreground')}>
         {row.name}
       </span>
@@ -221,7 +221,7 @@ export function ContextMeter({
         </div>
         <div
           className={cn(
-            'flex flex-col gap-0.5 text-xs transition-opacity duration-150',
+            'flex flex-col gap-0.5 text-xs transition-opacity duration-160',
             colored ? 'opacity-100' : 'opacity-0'
           )}
         >

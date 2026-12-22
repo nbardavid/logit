@@ -400,13 +400,13 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             <header className="pt-safe border-b">
               <div className="flex h-12 items-center gap-1 px-1">
                 <IconButton label="Menu" onClick={() => openSide('left')}>
-                  <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+                  <MenuIcon className="size-5.5" />
                 </IconButton>
-                <span className="text-foreground flex-1 text-[16px] font-semibold">logit</span>
+                <span className="text-foreground flex-1 text-touch-lg font-semibold">logit</span>
               </div>
             </header>
             {banner}
-            <div className="text-muted-foreground grid flex-1 place-items-center px-8 pb-24 text-center text-[15px]">
+            <div className="text-muted-foreground grid flex-1 place-items-center px-8 pb-24 text-center text-touch">
               {loaded.kind === 'loading' ? <Dot tone="working" /> : 'Pick a workspace in the menu.'}
             </div>
           </div>
@@ -415,13 +415,11 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       <Drawer side="left" open={side === 'left'} label="Workspaces" onClose={closeSide}>
         <header className="pt-safe flex-none">
           <div className="flex h-13 items-center gap-3 px-4">
-            <h1 className="text-foreground flex-1 text-[22px] leading-7 font-bold tracking-[-0.01em]">
-              logit
-            </h1>
+            <h1 className="text-foreground flex-1 text-touch-title font-semibold">logit</h1>
             <MacMark status={status} />
             <span className="-mr-2">
               <IconButton label="New workspace" onClick={() => setComposing(true)}>
-                <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+                <PlusIcon className="size-5.5" />
               </IconButton>
             </span>
           </div>
@@ -430,7 +428,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             <div className="flex flex-col gap-2 px-4 pt-1 pb-3">
               {installable && (
                 <Offer
-                  icon={<DownloadIcon className="size-4" strokeWidth={2} />}
+                  icon={<DownloadIcon className="size-4" />}
                   label="Install logit"
                   hint="On your home screen"
                   onClick={() => void promptInstall().catch(() => {})}
@@ -438,7 +436,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
               )}
               {canAsk && (
                 <Offer
-                  icon={<BellIcon className="size-4" strokeWidth={2} />}
+                  icon={<BellIcon className="size-4" />}
                   label="Turn on notifications"
                   hint="When an agent needs you"
                   onClick={() => void askNotifications()}
@@ -478,7 +476,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
                 )
               )}
               {catalog.workspaces.length === 0 && loaded.kind !== 'loading' && (
-                <p className="text-muted-foreground px-8 pt-24 text-center text-[15px]">
+                <p className="text-muted-foreground px-8 pt-24 text-center text-touch">
                   No workspaces yet. Start one with +.
                 </p>
               )}
@@ -489,7 +487,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       {actionFailed !== null && (
         <button
           type="button"
-          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-left text-[15px] shadow-lg duration-160"
+          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-left text-touch shadow-popover duration-160"
           onClick={() => setActionFailed(null)}
         >
           {actionFailed}
@@ -573,7 +571,7 @@ function Section({
     <section className="pb-2">
       <h2
         className={cn(
-          'flex h-10 items-end gap-2 px-4 pb-2 text-[13px] font-semibold',
+          'flex h-10 items-end gap-2 px-4 pb-2 text-touch-xs font-semibold',
           warn ? 'text-warn-ink' : 'text-faint'
         )}
       >
@@ -593,7 +591,7 @@ function Parked({ children, count }: { count: number; children: ReactNode }) {
       <button
         type="button"
         aria-expanded={open}
-        className="text-muted-foreground active:bg-active flex h-11 w-full items-center gap-2.5 px-4 text-[15px] transition-colors duration-120"
+        className="text-muted-foreground active:bg-active flex h-11 w-full items-center gap-2.5 px-4 text-touch transition-colors duration-120"
         onClick={() => setOpen((o) => !o)}
       >
         <span className="grid size-3.5 place-items-center">
@@ -713,7 +711,7 @@ function Row({
         // The hairline elbow from the workspace that started it.
         <span
           aria-hidden="true"
-          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-[4px] border-b border-l"
+          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-sm border-b border-l"
           style={{ left: 16 + (depth - 1) * STEP + 6 }}
         />
       )}
@@ -723,7 +721,7 @@ function Row({
       {project !== undefined && <ProjectAvatar name={project.name} size="sm" />}
       <span
         className={cn(
-          'min-w-0 flex-1 truncate text-[16px] leading-5',
+          'min-w-0 flex-1 truncate text-touch-lg leading-5',
           bold ? 'text-foreground font-semibold' : 'text-ink-soft',
           paused && 'opacity-60'
         )}
@@ -732,7 +730,7 @@ function Row({
       </span>
       <span
         className={cn(
-          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-[13px] tabular-nums',
+          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-touch-xs tabular-nums',
           paused && 'opacity-60'
         )}
       >
@@ -783,12 +781,12 @@ function Offer({
   return (
     <button
       type="button"
-      className="bg-active text-foreground animate-in fade-in flex h-11 w-full items-center gap-3 rounded-[10px] px-3.5 text-left text-[15px] font-medium duration-200 active:opacity-70"
+      className="bg-active text-foreground animate-in fade-in flex h-11 w-full items-center gap-3 rounded-lg px-3.5 text-left text-touch font-medium duration-200 active:opacity-70"
       onClick={onClick}
     >
       <span className="text-muted-foreground grid size-4 flex-none place-items-center">{icon}</span>
       <span className="flex-1 truncate">{label}</span>
-      <span className="text-label flex-none truncate text-[13px] font-normal">{hint}</span>
+      <span className="text-label flex-none truncate text-touch-xs font-normal">{hint}</span>
     </button>
   )
 }

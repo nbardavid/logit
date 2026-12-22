@@ -9,16 +9,11 @@ import { type Account, DEFAULT_ACCOUNT, fullness, quotaOf } from '../model/accou
 import { AssistantLogo } from './assistant-logo'
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
+import { cardClass, fieldError, groupFoot, groupTitle, rowClass } from './settings-card'
 import { Switch } from './settings-controls'
 import { reloadCodexAccount, signIn, useCodexAccount } from './sign-in'
 import { SignInButton, useSignIn } from './sign-in-card'
 import { dropAccount, reloadAccounts, useAccountQuotas, useAccounts } from './use-accounts'
-
-const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
-const cardClass = 'bg-background divide-y overflow-hidden rounded-lg border'
-const rowClass = 'flex min-h-11 items-center justify-between gap-6 px-4 py-2.5'
-const groupFoot = 'text-faint mt-2 px-1 text-xs'
-const fieldError = 'text-critical-ink text-xs wrap-anywhere'
 
 /** Who an account is, in one line: its email, else that nobody is signed in. */
 export function accountName(account: Account): string {
@@ -61,7 +56,6 @@ function RemoveAccount({ account }: { account: Account }) {
   return (
     <Button
       variant="ghost"
-      size="sm"
       className={cn(armed && 'text-critical-ink hover:text-critical-ink')}
       onBlur={() => setArmed(false)}
       onMouseLeave={() => setArmed(false)}
@@ -100,7 +94,6 @@ function CodexSignOut() {
   return (
     <Button
       variant="ghost"
-      size="sm"
       className={cn(armed && 'text-critical-ink hover:text-critical-ink')}
       onBlur={() => setArmed(false)}
       onMouseLeave={() => setArmed(false)}
@@ -130,7 +123,7 @@ function CodexAccountGroup() {
       <div className={cardClass}>
         <div className={rowClass}>
           <div className="flex min-w-0 items-center gap-3">
-            <AssistantLogo provider="codex" className="size-[18px] flex-none" />
+            <AssistantLogo provider="codex" className="size-4.5 flex-none" />
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="truncate text-sm">{who}</span>
               {account?.plan !== undefined && account.plan !== '' && (
@@ -146,7 +139,7 @@ function CodexAccountGroup() {
             ))}
         </div>
       </div>
-      {error !== null && <div className={cn(fieldError, 'mt-2 px-1')}>{error}</div>}
+      {error !== null && <div className={cn(fieldError, 'mt-2')}>{error}</div>}
       <p className={groupFoot}>
         Codex chats run with your own Codex settings and its ChatGPT sign-in.
       </p>
@@ -185,13 +178,13 @@ export function AccountsPane() {
           <span className="text-muted-foreground text-sm">
             {adding ? 'Finish in the sign-in window…' : 'Another Claude subscription'}
           </span>
-          <Button variant="outline" size="sm" disabled={adding} onClick={add}>
+          <Button variant="outline" disabled={adding} onClick={add}>
             {adding ? <BrailleSpinner loader={loaders.working} /> : <PlusIcon />}
             Add account
           </Button>
         </div>
       </div>
-      {error !== null && <div className={cn(fieldError, 'mt-2 px-1')}>{error}</div>}
+      {error !== null && <div className={cn(fieldError, 'mt-2')}>{error}</div>}
       <p className={groupFoot}>
         Every account shares your Claude Code settings, skills, plugins and history; only who is
         signed in changes. Pick a project&apos;s accounts in its own settings.

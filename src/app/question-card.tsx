@@ -397,14 +397,15 @@ export function QuestionCard({
       </button>
       {!instant && (
         <Button
-          size="sm"
           className="disabled:bg-line-strong flex-none disabled:opacity-100"
           aria-keyshortcuts="Meta+Enter"
           disabled={disabled || !complete}
           onClick={submit}
         >
           Send
-          <Kbd className="text-white/60 @max-[420px]:hidden">⌘↩</Kbd>
+          <Kbd onInk className="@max-[420px]:hidden">
+            ⌘↩
+          </Kbd>
         </Button>
       )}
     </div>

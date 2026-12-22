@@ -26,14 +26,14 @@ function ComboboxTrigger({ children, className, ...props }: ComboboxPrimitive.Tr
   return (
     <ComboboxPrimitive.Trigger
       className={cn(
-        'hover:bg-foreground/6 data-popup-open:bg-foreground/6 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pr-2 pl-2.5 text-sm font-medium transition-colors duration-120',
+        'hover:bg-foreground/6 data-popup-open:bg-foreground/6 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap transition-colors duration-120',
         className
       )}
       data-slot="combobox-trigger"
       {...props}
     >
       {children}
-      <ChevronDownIcon className="text-label size-3.5" />
+      <ChevronDownIcon className="text-label size-3.5 flex-none" />
     </ComboboxPrimitive.Trigger>
   )
 }
@@ -53,13 +53,13 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 function ComboboxSearch({ className, ...props }: ComboboxPrimitive.Input.Props) {
   return (
     <div
-      className="border-border text-faint -mx-1 mb-1 flex h-[38px] shrink-0 items-center gap-2 border-b px-3"
+      className="border-border text-faint -mx-1 mb-1 flex h-9 shrink-0 items-center gap-2 border-b px-3"
       data-slot="combobox-search"
     >
       <SearchIcon className="size-3.5 shrink-0" />
       <ComboboxPrimitive.Input
         className={cn(
-          'text-foreground min-w-0 flex-1 bg-transparent text-sm outline-none select-text',
+          'text-foreground placeholder:text-label min-w-0 flex-1 bg-transparent text-sm outline-none select-text',
           className
         )}
         {...props}

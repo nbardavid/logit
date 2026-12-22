@@ -103,10 +103,10 @@ export function ServersPane(props: Props) {
           own. The agent can read how the repo starts its apps and declare them for you.
         </span>
         <span className="flex gap-1.5">
-          <Button type="button" size="sm" onClick={props.onAsk}>
+          <Button type="button" onClick={props.onAsk}>
             Ask agent
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(true)}>
+          <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
             Write it myself
           </Button>
         </span>
@@ -181,12 +181,7 @@ export function ServersPane(props: Props) {
                 </span>
                 <span className="flex gap-1.5">
                   {config.repo === null ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setEditing(true)}
-                    >
+                    <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
                       Edit servers
                     </Button>
                   ) : (
@@ -230,7 +225,7 @@ function Row(p: {
         onClick={p.onClick}
       >
         {/* A status that changes cross-fades in place: the dot, then its word. */}
-        <span key={p.tone} className={cn(SWAP, 'grid size-[11px] flex-none place-items-center')}>
+        <span key={p.tone} className={cn(SWAP, 'grid size-2.75 flex-none place-items-center')}>
           <Dot tone={p.tone} label={p.said} />
         </span>
         <span className="text-foreground w-20 flex-none truncate font-medium">{p.name}</span>
@@ -281,7 +276,7 @@ function RowAction(p: {
         type="button"
         variant="outline"
         size="xs"
-        className="h-5 flex-none px-1.5"
+        className="flex-none"
         onClick={() => p.onStart([name])}
       >
         Restart
@@ -361,10 +356,8 @@ function ConfigEditor(p: {
         }}
       />
       <span className="flex items-center gap-2">
-        <Button type="submit" size="sm">
-          Save
-        </Button>
-        <Button type="button" variant="secondary" size="sm" onClick={p.onCancel}>
+        <Button type="submit">Save</Button>
+        <Button type="button" variant="secondary" onClick={p.onCancel}>
           Cancel
         </Button>
         <span className={cn('truncate text-xs', error === null ? 'text-faint' : 'text-critical')}>

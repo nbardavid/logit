@@ -18,7 +18,7 @@ import { NO_WALLPAPER, type SceneFile } from './wallpapers'
 
 /** The outline trigger a menu or picker opens from. */
 const triggerClass =
-  'border-border bg-background hover:border-line-strong data-popup-open:border-line-strong inline-flex h-7 min-w-[132px] items-center gap-2 rounded-md border pr-1.5 pl-2.5 text-sm transition-[border-color,background-color] duration-120 ease-out outline-none'
+  'border-border bg-background hover:border-line-strong data-popup-open:border-line-strong inline-flex h-7 min-w-[132px] items-center gap-2 rounded-lg border pr-1.5 pl-2.5 text-sm transition-[border-color,background-color] duration-120 ease-out outline-none'
 
 export function Switch({
   checked,
@@ -35,7 +35,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      className="bg-line-strong aria-checked:bg-foreground relative h-[18px] w-8 flex-none rounded-full transition-[background-color] duration-150 ease-[ease] after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(43_40_38/0.2)] after:transition-transform after:duration-300 after:ease-out aria-checked:after:translate-x-3.5"
+      className="bg-line-strong aria-checked:bg-foreground relative h-4.5 w-8 flex-none rounded-full transition-[background-color] duration-160 ease-out after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-knob after:transition-transform after:duration-300 after:ease-out aria-checked:after:translate-x-3.5"
       onClick={() => onChange(!checked)}
     />
   )
@@ -93,7 +93,7 @@ export function Slider({
             <SliderPrimitive.Indicator className="bg-foreground rounded-full" />
             <SliderPrimitive.Thumb
               aria-label={label}
-              className="size-3.5 rounded-full bg-white shadow-[0_0_0_1px_rgb(43_40_38/0.12),0_1px_3px_rgb(43_40_38/0.25)] outline-none focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--tan)_45%,transparent)]"
+              className="size-3.5 rounded-full bg-white shadow-knob outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
             />
           </SliderPrimitive.Track>
         </SliderPrimitive.Control>
@@ -125,7 +125,7 @@ export function Stepper({
     onChange(Math.min(max, Math.max(min, Math.round((value + n) * 100) / 100)))
   return (
     <div
-      className="border-border bg-background flex h-7 items-center rounded-md border"
+      className="border-border bg-background flex h-7 items-center rounded-lg border"
       role="spinbutton"
       tabIndex={0}
       aria-label={label}
@@ -190,7 +190,7 @@ export function Segmented({
           role="radio"
           aria-checked={value === option}
           tabIndex={value === option ? 0 : -1}
-          className="text-muted-foreground hover:text-foreground aria-checked:bg-background aria-checked:text-foreground h-6 min-w-11 rounded-md px-2.5 text-xs font-medium tabular-nums transition-[color,background-color,box-shadow] duration-120 ease-out aria-checked:shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(43_40_38/0.06)]"
+          className="text-muted-foreground hover:text-foreground aria-checked:bg-background aria-checked:text-foreground h-6 min-w-11 rounded-md px-2.5 text-center text-xs font-medium tabular-nums transition-[color,background-color,box-shadow] duration-120 ease-out aria-checked:shadow-pill"
           onClick={() => onChange(option)}
         >
           {option}
@@ -338,7 +338,7 @@ export function TextField({
   useEffect(() => setDraft(value), [value])
   return (
     <Input
-      className={cn('h-7 w-60 px-2.5', mono === true && 'font-mono text-xs')}
+      className={cn('w-60', mono === true && 'font-mono text-xs')}
       aria-label={label}
       placeholder={placeholder}
       value={draft}
@@ -354,7 +354,7 @@ const tileFrame = cn(
   'border-border bg-background relative aspect-[16/10] w-full overflow-hidden rounded-md border transition-[outline-color,border-color] duration-120 ease-out',
   'outline-2 outline-offset-2 outline-transparent',
   'group-hover/tile:border-line-strong group-aria-checked/tile:outline-foreground',
-  'group-focus-visible/tile:outline-[color-mix(in_srgb,var(--tan)_70%,transparent)]'
+  'group-focus-visible/tile:outline-ring'
 )
 const tileClass =
   'group/tile text-muted-foreground hover:text-foreground aria-checked:text-foreground flex min-w-0 flex-col gap-2 text-left transition-[color] duration-120 ease-out outline-none'

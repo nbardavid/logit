@@ -8,13 +8,7 @@ import { cn } from '@/lib/utils'
 
 /** The app's mark, as on the Home Screen. */
 function Mark() {
-  return (
-    <img
-      src="/icon-192.png"
-      alt=""
-      className="size-16 rounded-[15px] shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_1px_3px_rgb(0_0_0/0.06)]"
-    />
-  )
+  return <img src="/icon-192.png" alt="" className="size-16 rounded-xl shadow-pill" />
 }
 
 /** A first-run screen: the mark, a title, what to do, and its button at the thumb. */
@@ -32,10 +26,8 @@ function Welcome({
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <Mark />
         <div className="flex flex-col gap-2">
-          <h1 className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.01em]">
-            {title}
-          </h1>
-          <div className="text-muted-foreground mx-auto max-w-[320px] text-[15px] text-balance leading-[22px]">
+          <h1 className="text-foreground text-touch-title font-semibold">{title}</h1>
+          <div className="text-muted-foreground mx-auto max-w-[320px] text-touch text-balance">
             {children}
           </div>
         </div>
@@ -46,7 +38,6 @@ function Welcome({
 }
 
 /** The big touch button of these screens. */
-const BIG = 'h-12 w-full rounded-xl text-[17px] font-semibold'
 
 type Camera =
   | { kind: 'off' }
@@ -144,7 +135,7 @@ export function Scan({ onCode }: { onCode: (url: string) => Promise<void> }) {
         />
         {/* The square to aim at: the code reads anywhere in the frame, it only guides. */}
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div className="size-[248px] rounded-[28px] shadow-[0_0_0_200vmax_rgb(0_0_0/0.45)] ring-2 ring-white/90" />
+          <div className="size-[248px] rounded-touch shadow-[0_0_0_200vmax_rgb(0_0_0/0.45)] ring-2 ring-white/90" />
         </div>
         <div className="pt-safe absolute inset-x-0 top-0 flex justify-end px-3">
           <button
@@ -160,8 +151,8 @@ export function Scan({ onCode }: { onCode: (url: string) => Promise<void> }) {
           </button>
         </div>
         <div className="pb-safe absolute inset-x-0 bottom-0 flex flex-col items-center gap-1 px-6 pb-6 text-center text-white">
-          <span className="text-[17px] font-semibold">Scan the code on your Mac</span>
-          <span className={cn('text-[15px] text-white/75', wrong !== null && 'text-[#ffb4a8]')}>
+          <span className="text-touch-lg font-semibold">Scan the code on your Mac</span>
+          <span className={cn('text-touch text-white/75', wrong !== null && 'text-[#ffb4a8]')}>
             {wrong ?? 'logit › Settings › Mobile'}
           </span>
         </div>
@@ -173,7 +164,8 @@ export function Scan({ onCode }: { onCode: (url: string) => Promise<void> }) {
       title="Pair with your Mac"
       action={
         <Button
-          className={BIG}
+          size="touch-lg"
+          className="w-full"
           onClick={() => {
             setWrong(null)
             setCamera({ kind: 'starting' })
@@ -185,7 +177,7 @@ export function Scan({ onCode }: { onCode: (url: string) => Promise<void> }) {
     >
       {camera.kind === 'error' ? (
         <span className="text-critical-ink inline-flex items-start gap-2 text-left">
-          <CameraOffIcon className="mt-[3px] size-4 flex-none" />
+          <CameraOffIcon className="mt-0.75 size-4 flex-none" />
           {camera.message}
         </span>
       ) : (
@@ -202,10 +194,10 @@ export function Scan({ onCode }: { onCode: (url: string) => Promise<void> }) {
 function Step({ children, n }: { n: number; children: ReactNode }) {
   return (
     <li className="flex min-h-11 items-center gap-3 text-left">
-      <span className="bg-active text-foreground grid size-7 flex-none place-items-center rounded-full text-[13px] font-semibold tabular-nums">
+      <span className="bg-active text-foreground grid size-7 flex-none place-items-center rounded-full text-touch-xs font-semibold tabular-nums">
         {n}
       </span>
-      <span className="text-foreground flex flex-wrap items-center gap-x-1.5 text-[15px] leading-[22px]">
+      <span className="text-foreground flex flex-wrap items-center gap-x-1.5 text-touch">
         {children}
       </span>
     </li>
@@ -228,14 +220,14 @@ export function AddToHome() {
         <Step n={1}>
           Tap
           <span className={ICON_CHIP} aria-label="Share">
-            <ShareIcon className="size-4" strokeWidth={2} />
+            <ShareIcon className="size-4" />
           </span>
           below
         </Step>
         <Step n={2}>
           Choose
           <span className={ICON_CHIP} aria-hidden="true">
-            <SquarePlusIcon className="size-4" strokeWidth={2} />
+            <SquarePlusIcon className="size-4" />
           </span>
           <span className="font-medium">Add to Home Screen</span>
         </Step>

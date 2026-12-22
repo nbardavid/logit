@@ -83,7 +83,7 @@ export function TopBar(props: Props) {
       </div>
       {props.title !== undefined && (
         <span
-          className="text-foreground mr-1.5 max-w-[220px] flex-none truncate text-base font-semibold"
+          className="text-foreground mr-1.5 ml-1 max-w-[220px] flex-none truncate text-base font-semibold"
           data-tauri-drag-region
         >
           {props.title}

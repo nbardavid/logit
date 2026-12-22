@@ -181,9 +181,9 @@ export function NewWorkspace(props: Props) {
           }
         }}
       >
-        <div className="border-border flex h-12 flex-none items-center gap-2 border-b px-2.5">
+        <div className="border-border flex h-12 flex-none items-center gap-2 border-b px-2">
           <Menu>
-            <MenuTrigger className="group hover:bg-hover data-popup-open:bg-hover inline-flex h-8 items-center gap-2 rounded-lg pr-2 pl-[7px] text-sm font-medium transition-colors duration-120">
+            <MenuTrigger className="group hover:bg-hover data-popup-open:bg-hover inline-flex h-7 items-center gap-2 rounded-lg px-2 text-sm font-medium transition-colors duration-120">
               {project && <ProjectAvatar name={project.name} />}
               {project?.name ?? 'Project'}
               <ChevronDownIcon className="text-label size-3.5 flex-none" />
@@ -211,7 +211,7 @@ export function NewWorkspace(props: Props) {
           {base !== null && (
             <span className="animate-in fade-in flex duration-160 ease-out">
               <Combo
-                className="text-muted-foreground h-7 pr-1.5 pl-2 font-mono text-xs font-normal"
+                className="text-muted-foreground font-mono text-xs font-normal"
                 align="end"
                 alignOffset={6}
                 popupClassName="w-[280px]"
@@ -266,14 +266,14 @@ export function NewWorkspace(props: Props) {
             {error}
           </div>
         )}
-        <div className="flex h-12 flex-none items-center gap-3 pr-2.5 pl-2">
+        <div className="flex h-12 flex-none items-center gap-3 px-2">
           <ModelSelect value={props.selection} models={props.models} onChange={props.onSelection} />
           {project?.boat && (
             <button
               type="button"
               aria-pressed={boat}
               className={cn(
-                'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-120',
+                'inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs transition-colors duration-120',
                 boat ? 'bg-active text-foreground' : 'text-muted-foreground hover:bg-hover'
               )}
               data-tip="Run its agent on a Boat sandbox instead of this Mac"
@@ -292,7 +292,7 @@ export function NewWorkspace(props: Props) {
               ? 'Starts without a prompt'
               : '⇧↩ new line'}
           </span>
-          <Button size="sm" disabled={busy} onClick={create}>
+          <Button disabled={busy} onClick={create}>
             {/* Both labels share one cell: the button keeps its width as they cross-fade. */}
             <span className="grid">
               <span
@@ -303,7 +303,7 @@ export function NewWorkspace(props: Props) {
                 )}
               >
                 Create
-                <Kbd className="text-white/60">↩</Kbd>
+                <Kbd onInk>↩</Kbd>
               </span>
               <span
                 aria-hidden={!busy}

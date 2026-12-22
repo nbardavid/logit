@@ -32,7 +32,7 @@ export function MacMark({ status }: { status: LinkStatus }) {
   if (status === 'online') label = 'Mac connected'
   else if (status === 'connecting') label = 'Connecting'
   return (
-    <span className="text-label flex h-6 items-center gap-1.5 text-[13px]" aria-label={label}>
+    <span className="text-label flex h-6 items-center gap-1.5 text-touch-xs" aria-label={label}>
       <span className="grid size-3 place-items-center">
         {status === 'connecting' ? (
           <Dot tone="working" />
@@ -70,7 +70,7 @@ export function StatusLine({
       <div className="min-h-0 overflow-hidden">
         <div
           className={cn(
-            'flex h-8 items-center gap-2 px-4 text-[13px]',
+            'flex h-8 items-center gap-2 px-4 text-touch-xs',
             last?.stale === true ? 'text-critical-ink' : 'text-muted-foreground'
           )}
         >

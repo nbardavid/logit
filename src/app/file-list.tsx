@@ -80,7 +80,7 @@ function PathLabel({ dir, name, path }: { dir: string; name: string; path: strin
         render={
           <span
             ref={box}
-            className="flex h-[18px] min-w-0 flex-1 flex-row-reverse flex-wrap items-baseline justify-end overflow-hidden text-sm"
+            className="flex h-4.5 min-w-0 flex-1 flex-row-reverse flex-wrap items-baseline justify-end overflow-hidden text-sm"
           />
         }
       >
@@ -203,9 +203,9 @@ function Row({
           {side !== 'staged' && (
             <Button
               type="button"
-              variant="ghost"
+              variant={armed ? 'destructive' : 'ghost'}
               size="icon-sm"
-              className={armed ? 'bg-critical hover:bg-critical text-white hover:text-white' : act}
+              className={armed ? undefined : act}
               aria-label={armed ? `Discard ${name}: click again` : `Discard changes to ${name}`}
               data-tip={armed ? 'Click again to discard' : 'Discard'}
               data-tip-align="end"

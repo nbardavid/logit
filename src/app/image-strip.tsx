@@ -72,10 +72,10 @@ export function ImageStrip({
             <button
               type="button"
               aria-label={`Remove image ${i + 1}`}
-              className="bg-foreground text-background absolute -top-1.5 -right-1.5 grid size-[18px] place-items-center rounded-full opacity-0 transition-opacity duration-120 group-hover/image:opacity-100 focus-visible:opacity-100"
+              className="bg-foreground text-background absolute -top-1.5 -right-1.5 grid size-4.5 place-items-center rounded-full opacity-0 transition-opacity duration-120 group-hover/image:opacity-100 focus-visible:opacity-100"
               onClick={() => onRemove(i)}
             >
-              <XIcon className="size-3" strokeWidth={2.5} />
+              <XIcon className="size-3" />
             </button>
           )}
         </div>

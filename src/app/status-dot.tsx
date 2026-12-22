@@ -41,7 +41,7 @@ function Working({ enter, ...a11y }: { 'aria-label'?: string; 'role'?: string; '
     <span
       {...a11y}
       className={cn(
-        'text-foreground grid size-[11px] flex-none place-items-center',
+        'text-foreground grid size-2.75 flex-none place-items-center',
         enter && 'swap-in'
       )}
     >

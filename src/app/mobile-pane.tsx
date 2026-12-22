@@ -5,13 +5,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+import { cardClass, fieldError, groupFoot, groupTitle, rowClass } from './settings-card'
 import { Switch, TextField } from './settings-controls'
-
-const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
-const cardClass = 'bg-background divide-y overflow-hidden rounded-lg border'
-const rowClass = 'flex min-h-11 items-center justify-between gap-6 px-4 py-2.5'
-const groupFoot = 'text-faint mt-2 px-1 text-xs'
-const fieldError = 'text-critical-ink text-xs wrap-anywhere'
 
 interface Phone {
   id: string
@@ -69,7 +64,6 @@ function RemovePhone({ onRemove }: { onRemove: () => void }) {
   return (
     <Button
       variant="ghost"
-      size="sm"
       className={cn(armed && 'text-critical-ink hover:text-critical-ink')}
       onBlur={() => setArmed(false)}
       onMouseLeave={() => setArmed(false)}
@@ -91,7 +85,7 @@ function PairCard({ paired, pairing }: { paired: boolean; pairing: Pairing }) {
   }, [])
   const left = pairing.expiresAt - now
   return (
-    <div className="animate-in fade-in flex flex-col items-center gap-3 px-4 py-5 duration-150 ease-out">
+    <div className="animate-in fade-in flex flex-col items-center gap-3 px-4 py-5 duration-160 ease-out">
       {paired && (
         <div className="flex size-44 flex-col items-center justify-center gap-2">
           <CheckIcon className="size-6" />
@@ -198,7 +192,7 @@ export function MobilePane() {
             />
           </div>
         </div>
-        {error !== null && <div className={cn(fieldError, 'mt-2 px-1')}>{error}</div>}
+        {error !== null && <div className={cn(fieldError, 'mt-2')}>{error}</div>}
         {!hasRelay && <p className={groupFoot}>Run your own relay: see relay/README.md</p>}
       </section>
       {hasRelay && (
@@ -226,7 +220,7 @@ export function MobilePane() {
               <span className="text-muted-foreground text-sm">
                 {count === 0 ? 'No phone paired yet' : 'Another phone'}
               </span>
-              <Button variant="outline" size="sm" onClick={showing ? cancel : pair}>
+              <Button variant="outline" onClick={showing ? cancel : pair}>
                 {showing ? <XIcon /> : <QrCodeIcon />}
                 {showing ? 'Cancel' : 'Pair a phone'}
               </Button>

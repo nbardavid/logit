@@ -207,26 +207,25 @@ export function ZoomedShot({
           {canNote && (
             <Button
               variant="ghost"
-              size="sm"
               aria-pressed={noting}
               className={cn(noting && 'bg-active text-foreground')}
               onClick={toggle}
             >
-              <MessageSquarePlusIcon strokeWidth={1.75} />
+              <MessageSquarePlusIcon />
               Comment
               <Kbd>C</Kbd>
             </Button>
           )}
           {count > 0 && (
-            <Button size="sm" className="swap-in" onClick={send}>
+            <Button className="swap-in" onClick={send}>
               Add {count === 1 ? 'the note' : `${count} notes`} to the chat
-              <Kbd className="text-white/60">⌘↩</Kbd>
+              <Kbd onInk>⌘↩</Kbd>
             </Button>
           )}
           {onPick && count === 0 && (
-            <Button size="sm" className="swap-in" onClick={pick}>
+            <Button className="swap-in" onClick={pick}>
               Pick this one
-              <Kbd className="text-white/60">↩</Kbd>
+              <Kbd onInk>↩</Kbd>
             </Button>
           )}
           <span className="text-faint flex-none pr-2 text-xs">Esc closes</span>

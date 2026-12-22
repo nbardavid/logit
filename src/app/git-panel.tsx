@@ -116,8 +116,6 @@ function HeadDot({ icon }: { icon: PrHeadline['icon'] }) {
   return <span className={cn('size-1.5 flex-none rounded-full', HEAD_DOT[icon])} />
 }
 
-/** `.btn-merge`: GitHub's green; no hover change while disabled. */
-const merge = 'bg-merge text-white hover:bg-merge hover:not-disabled:bg-merge-hover px-2.5'
 /** Inline confirmations swap in place: a fade, no movement. */
 const swap = 'animate-in fade-in duration-120 ease-out'
 
@@ -223,6 +221,8 @@ function Head({
   if (refused) ask = { action: 'cleanup-anyway' }
   if (action === 'merge') ask = { action, base: pr?.base ?? '', failing, number: pr?.number ?? 0 }
   const words = confirmWords(ask, claude)
+  let yesVariant: 'default' | 'destructive' | 'merge' = action === 'merge' ? 'merge' : 'default'
+  if (cautious) yesVariant = 'destructive'
   let yesLabel = action === 'merge' ? 'Merge' : 'Clean up'
   if (refused) yesLabel = 'Delete anyway'
   if (busy !== null) yesLabel = 'Working…'
@@ -239,7 +239,6 @@ function Head({
       <Button
         type="button"
         variant={action === 'merge' && blocked === null ? 'outline' : 'default'}
-        size="sm"
         aria-label={unpublished ? 'Publish the branch' : `Push ${ahead}`}
         disabled={busy !== null}
         onClick={() =>
@@ -264,7 +263,6 @@ function Head({
       <Button
         type="button"
         variant="outline"
-        size="sm"
         aria-label="Ask Claude to open a PR"
         data-tip="Ask Claude to open a PR"
         data-tip-align="end"
@@ -295,7 +293,7 @@ function Head({
       >
         {pr && headline && (
           <>
-            <span className="grid size-[11px] flex-none place-items-center">
+            <span className="grid size-2.75 flex-none place-items-center">
               <HeadDot icon={headline.icon} />
             </span>
             <button
@@ -372,9 +370,7 @@ function Head({
             <Button
               ref={yes}
               type="button"
-              variant={cautious ? 'destructive' : 'default'}
-              size="sm"
-              className={cn(action === 'merge' && !failing && merge)}
+              variant={yesVariant}
               title={words.title}
               disabled={busy !== null}
               onClick={() =>
@@ -393,7 +389,7 @@ function Head({
             >
               {yesLabel}
             </Button>
-            <Button ref={no} type="button" variant="outline" size="sm" onClick={cancel}>
+            <Button ref={no} type="button" variant="outline" onClick={cancel}>
               No
             </Button>
           </span>
@@ -415,10 +411,8 @@ function Head({
               <Button
                 ref={actionButton}
                 type="button"
-                variant={action === 'merge' && blocked === null ? 'default' : 'secondary'}
-                size="sm"
+                variant={action === 'merge' && blocked === null ? 'merge' : 'secondary'}
                 className={cn(
-                  action === 'merge' && blocked === null && merge,
                   // Unavailable reads as a quiet grey button naming why, never a faded green.
                   'disabled:opacity-100',
                   blocked !== null && 'text-muted-foreground'
@@ -441,7 +435,6 @@ function Head({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               aria-label={`Open #${pr.number} on GitHub`}
               onClick={() => void openUrl(pr.url)}
             >
@@ -530,7 +523,7 @@ export function GitPanel(props: GitPanelProps) {
     shown !== 'report' &&
     report.state !== null &&
     report.state !== 'working' && (
-      <span className="animate-in fade-in grid size-[11px] place-items-center duration-160 ease-out">
+      <span className="animate-in fade-in grid size-2.75 place-items-center duration-160 ease-out">
         <ReportDot
           state={report.state}
           label={`The page says: ${REPORT_STATE[report.state].word}`}

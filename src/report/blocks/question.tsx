@@ -67,7 +67,7 @@ export function Question({
                 </span>
                 {on && (
                   <CheckIcon
-                    className="text-foreground mt-[3px] size-3.5 flex-none"
+                    className="text-foreground mt-0.75 size-3.5 flex-none"
                     aria-label="Picked"
                   />
                 )}
@@ -84,7 +84,7 @@ export function Question({
       >
         <Swap on={status} className="flex min-w-0 items-center gap-1.5">
           {status === 'pending' && <span className="bg-warn breathe size-1.5 rounded-full" />}
-          {status === 'answered' && <CheckIcon className="text-good size-3.5" strokeWidth={2} />}
+          {status === 'answered' && <CheckIcon className="text-good size-3.5" />}
           {STATUS[status]}
           {status === 'answered' && answer.length > 0 && (
             <span className="text-foreground min-w-0 truncate font-medium">

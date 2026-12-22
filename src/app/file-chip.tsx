@@ -9,7 +9,7 @@ export const CHIP =
   'group/chip inline-flex h-6 max-w-full items-center gap-1.5 rounded-md px-1.5 transition-colors duration-120 hover:bg-hover'
 
 function FileIcon({ path }: { path: string }) {
-  const cls = 'text-label size-[13px] flex-none'
+  const cls = 'text-label size-3.5 flex-none'
   if (/\.(png|jpe?g|gif|svg|webp|ico|icns|avif)$/i.test(path))
     return <FileImageIcon className={cls} />
   if (/\.(md|mdx|txt|rst|csv|log)$/i.test(path) || !/\.[a-z0-9]+$/i.test(path))

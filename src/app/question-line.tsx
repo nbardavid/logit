@@ -45,7 +45,7 @@ export function AskedRecord({ block }: { block: Block & { kind: 'tool' } }) {
           <div
             key={q.question}
             title={`${q.question} → ${reply}`}
-            className="text-faint flex min-h-7 min-w-0 items-center gap-1.5 py-[3px] text-base"
+            className="text-faint flex min-h-7 min-w-0 items-center gap-1.5 py-0.75 text-base"
           >
             {/* Where a group's chevron sits: the text lines up with "Ran 3 commands". */}
             <span className="flex w-3.5 flex-none justify-center">
@@ -135,7 +135,7 @@ export function QuestionBar({
           'group/bar bg-background hover:bg-hover shadow-composer flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-left text-sm transition-[background-color,opacity] duration-120',
           away
             ? 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
-            : 'opacity-0 duration-100 ease-in'
+            : 'opacity-0 duration-110 ease-in'
         )}
         // The composer keeps the focus: Enter and the numbers still answer.
         onMouseDown={(e) => e.preventDefault()}

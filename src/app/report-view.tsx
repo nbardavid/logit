@@ -139,7 +139,12 @@ function StateLine({
   }
   return (
     <span className="flex min-w-0 items-center gap-1.5" title={title}>
-      <In as="span" key={word} enter={SWAP_IN} className="grid size-3 flex-none place-items-center">
+      <In
+        as="span"
+        key={word}
+        enter={SWAP_IN}
+        className="grid size-3 flex-none items-center justify-items-start @min-[560px]/report:justify-items-center"
+      >
         {mark}
       </In>
       <In as="span" key={`w-${word}`} enter={SWAP_IN} className={cn('flex-none font-medium', ink)}>
@@ -252,7 +257,7 @@ export function ReportHead({
         <h2 className="text-foreground text-title min-w-0 flex-1 font-semibold text-balance break-words select-text">
           {clampText(title, REPORT_LIMITS.title)}
         </h2>
-        <div className="flex h-5 max-w-full min-w-0 flex-none items-center text-xs @min-[560px]/report:h-[26px] @min-[560px]/report:max-w-[45%]">
+        <div className="flex h-5 max-w-full min-w-0 flex-none items-center text-xs @min-[560px]/report:h-6.5 @min-[560px]/report:max-w-[45%]">
           {stateLine}
         </div>
       </div>
@@ -260,8 +265,7 @@ export function ReportHead({
         <div className="flex min-w-0 flex-1 items-center gap-1.5">{meta}</div>
         <Button
           variant="ghost"
-          size="sm"
-          className="text-muted-foreground -mr-2 flex-none text-xs"
+          className="text-muted-foreground -mr-2 flex-none"
           disabled={onOpenChat === null}
           title={onOpenChat === null ? 'Its chat is closed' : (openTip ?? 'Go to its chat')}
           onClick={onOpenChat ?? undefined}
@@ -380,7 +384,7 @@ function Section({
         <span
           key={washes}
           aria-hidden
-          className="bg-hover pointer-events-none absolute inset-x-[-12px] inset-y-1.5 rounded-lg opacity-0 motion-safe:animate-[tint_1.6s_cubic-bezier(0.2,0,0,1)]"
+          className="bg-hover pointer-events-none absolute inset-x-[-12px] inset-y-1.5 rounded-lg opacity-0 motion-safe:animate-[tint_1.6s_var(--ease-settle)]"
         />
       )}
       <h3 className="relative flex min-w-0 flex-wrap items-baseline gap-x-1.5 @min-[560px]/report:flex-col @min-[560px]/report:gap-0.5">
@@ -629,10 +633,10 @@ export function ReportPane({
   } else if (entry?.error != null) {
     body = (
       <div className="text-faint animate-in fade-in flex flex-col items-center gap-2 px-3 pt-24 text-center duration-160">
-        <CircleAlertIcon className="text-label size-5" strokeWidth={1.5} />
+        <CircleAlertIcon className="text-label size-5" />
         <span className="text-muted-foreground font-medium">Couldn&rsquo;t read the page</span>
         <span className="max-w-[260px] text-xs break-words">{entry.error}</span>
-        <Button variant="secondary" size="sm" className="mt-2" onClick={onRetry}>
+        <Button variant="secondary" className="mt-2" onClick={onRetry}>
           Try again
         </Button>
       </div>

@@ -137,8 +137,8 @@ export function ProjectAvatar({
         src={image}
         alt=""
         className={cn(
-          'flex-none object-cover shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]',
-          size === 'md' ? 'size-[18px] rounded-[5px]' : 'size-4 rounded-sm',
+          'flex-none object-cover shadow-hairline',
+          size === 'md' ? 'size-4.5 rounded-sm' : 'size-4 rounded-sm',
           className
         )}
       />
@@ -146,8 +146,8 @@ export function ProjectAvatar({
   return (
     <span
       className={cn(
-        'grid flex-none place-items-center font-bold text-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]',
-        size === 'md' ? 'size-[18px] rounded-[5px] text-2xs' : 'size-4 rounded-sm text-2xs',
+        'grid flex-none place-items-center font-semibold text-white shadow-hairline',
+        size === 'md' ? 'size-4.5 rounded-sm text-2xs' : 'size-4 rounded-sm text-2xs',
         className
       )}
       style={{ background: projectTone(name) }}
@@ -213,13 +213,13 @@ const NAV =
  * task, and at the right the meta in small `label` ink. Its centre is at 15px, where the
  * tree's elbows land.
  */
-const ROW = 'flex h-[30px] w-full items-center gap-2 pr-2'
+const ROW = 'flex h-7.5 w-full items-center gap-2 pr-2'
 const LINE = 'flex h-5 min-w-0 flex-1 items-center gap-2'
 /** The meta at the row's right. The hover tools' gradient covers it; over a chat background it
  * fades out instead (`.row-meta`). */
 const META = 'row-meta'
 /** A section label: each project's name, small and quiet. */
-const LABEL = 'text-faint text-2xs font-semibold tracking-[0.02em]'
+const LABEL = 'text-faint text-xs font-medium'
 /**
  * The hover tools over a row's end: they fade in over a gradient of the row's own fill. Over a
  * chat background the fill is see-through and can't hide anything: no gradient, and what sits
@@ -360,11 +360,11 @@ export function Sidebar(props: Props) {
             data-tip="New workspace · ⌘N"
             onClick={() => projectId !== null && props.onNewWorkspace(projectId)}
           >
-            <PlusIcon className="text-faint size-[15px] shrink-0" />
+            <PlusIcon className="text-faint size-4 shrink-0" />
             <span className="min-w-0 flex-1 text-left">New workspace</span>
           </button>
           <button type="button" className={NAV} data-tip="Search · ⌘P" onClick={props.onProjects}>
-            <SearchIcon className="text-faint size-[15px] shrink-0" />
+            <SearchIcon className="text-faint size-4 shrink-0" />
             <span className="min-w-0 flex-1 text-left">Search</span>
           </button>
           {needs !== undefined && <NeedsEntry needs={needs} />}
@@ -409,7 +409,7 @@ export function Sidebar(props: Props) {
                 >
                   <div
                     className={cn(
-                      'group/row relative mb-0.5 flex h-[30px] items-center rounded-[8px] [--row:var(--sidebar)]',
+                      'group/row relative mb-0.5 flex h-7.5 items-center rounded-lg [--row:var(--sidebar)]',
                       here && 'bg-background shadow-pill [--row:var(--background)]'
                     )}
                     data-reorder-measure
@@ -469,7 +469,7 @@ export function Sidebar(props: Props) {
                         {all.length === 0 && (
                           <button
                             type="button"
-                            className="text-label hover:bg-ground-hover hover:text-muted-foreground flex h-[30px] items-center gap-2 rounded-[8px] pl-2 text-sm transition-[background-color,color] duration-120"
+                            className="text-label hover:bg-ground-hover hover:text-muted-foreground flex h-7.5 items-center gap-2 rounded-lg pl-2 text-sm transition-[background-color,color] duration-120"
                             onClick={() => props.onNewWorkspace(project.id)}
                           >
                             <PlusIcon className="size-3.5 flex-none" />
@@ -604,7 +604,7 @@ function RowTint({ flash, signal }: { signal: 'done' | 'waiting' | 'failing'; fl
         'pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-0',
         'bg-[linear-gradient(90deg,color-mix(in_srgb,var(--tone)_28%,transparent),transparent_70%)]',
         TINT[signal],
-        play && 'animate-[tint_1.2s_cubic-bezier(0.2,0,0,1)]'
+        play && 'animate-[tint_1.2s_var(--ease-settle)]'
       )}
     />
   )
@@ -759,7 +759,7 @@ function WorkspaceRow(
   return (
     <div
       className={cn(
-        'group/row text-sidebar-foreground relative isolate rounded-[8px] text-sm transition-[background-color,box-shadow] duration-120 [--row:var(--sidebar)]',
+        'group/row text-sidebar-foreground relative isolate rounded-lg text-sm transition-[background-color,box-shadow] duration-120 [--row:var(--sidebar)]',
         active
           ? 'bg-background shadow-pill text-sidebar-accent-foreground [--row:var(--background)]'
           : 'hover:bg-ground-hover hover:[--row:var(--ground-hover)]'
@@ -815,7 +815,7 @@ function WorkspaceRow(
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={8}>
             <span className="font-mono">{tip.join(' · ')}</span>
-            {number >= 0 && number < 9 && <Kbd className="text-white/60">⌘{number + 1}</Kbd>}
+            {number >= 0 && number < 9 && <Kbd onInk>⌘{number + 1}</Kbd>}
           </TooltipContent>
         </Tooltip>
       )}
@@ -833,7 +833,7 @@ function WorkspaceRow(
               {kids}
               <ChevronRightIcon
                 className={cn(
-                  'size-3.5 transition-[rotate] duration-250 ease-out',
+                  'size-3.5 transition-[rotate] duration-240 ease-out',
                   !tree.folded && 'rotate-90'
                 )}
               />
@@ -869,7 +869,7 @@ const STEP = 14
  * avatar's), see-through so it sits on any window colour, with 3px of room so the rows' pills
  * sit inside it. */
 const FOLDER =
-  'rounded-[11px] p-[3px] transition-[box-shadow] duration-120 bg-[color-mix(in_oklab,var(--folder)_11%,transparent)] shadow-[inset_0_0_0_0.5px_color-mix(in_oklab,var(--folder)_18%,transparent)]'
+  'rounded-folder p-0.75 transition-[box-shadow] duration-120 bg-[color-mix(in_oklab,var(--folder)_11%,transparent)] shadow-[inset_0_0_0_0.5px_color-mix(in_oklab,var(--folder)_18%,transparent)]'
 const folderTint = (name: string) => ({ '--folder': projectTone(name) }) as CSSProperties
 
 /** A parent's quiet count of what sits under it; folded, what asks below shows as a dot. */
@@ -889,7 +889,7 @@ function KidsCount({ tree }: { tree: RowTree }) {
         {asks ? tree.asking : n}
         <ChevronRightIcon
           className={cn(
-            'size-3 transition-[rotate] duration-250 ease-out',
+            'size-3 transition-[rotate] duration-240 ease-out',
             !tree.folded && 'rotate-90'
           )}
         />
@@ -920,7 +920,7 @@ function TreeFold({
       {/* Folded, its 2px go too: else they break the parent's guide past it. */}
       <div
         className={cn(
-          'min-h-0 overflow-hidden transition-[padding] duration-150',
+          'min-h-0 overflow-hidden transition-[padding] duration-160',
           !first && !hidden && 'pt-0.5'
         )}
       >
@@ -953,7 +953,7 @@ function NeedsEntry({ needs }: { needs: SidebarNeeds }) {
       aria-keyshortcuts="Meta+0"
       onClick={needs.onNext}
     >
-      <InboxIcon className="text-faint size-[15px] shrink-0" />
+      <InboxIcon className="text-faint size-4 shrink-0" />
       {/* The two labels share one cell: the swap cross-fades with no shift. */}
       <span className="grid min-w-0 flex-1 text-left">
         <span
@@ -1006,7 +1006,7 @@ function ParkedHead({
       type="button"
       className={cn(
         LABEL,
-        'group/parked hover:text-muted-foreground mt-0.5 flex h-7 items-center gap-1 rounded-md pl-[30px] transition-[color] duration-120'
+        'group/parked hover:text-muted-foreground mt-0.5 flex h-7 items-center gap-1 rounded-md pl-7.5 transition-[color] duration-120'
       )}
       aria-expanded={open}
       onClick={onToggle}
@@ -1014,7 +1014,7 @@ function ParkedHead({
       <span>Parked</span>
       <span className="font-normal tabular-nums">{count}</span>
       <ChevronRightIcon
-        className={cn('size-3.5 transition-[rotate] duration-250 ease-out', open && 'rotate-90')}
+        className={cn('size-3.5 transition-[rotate] duration-240 ease-out', open && 'rotate-90')}
       />
     </button>
   )

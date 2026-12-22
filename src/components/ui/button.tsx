@@ -13,6 +13,10 @@ import { cn } from '@/lib/utils'
  * - `outline`: white with a hairline (Later).
  * - `ghost`: nothing at rest, grey under the pointer; with an `icon` size it is `.icon-btn`.
  * - `destructive`: the red fill for what cannot be undone.
+ * - `merge`: GitHub's green, for Merge alone; no hover change while disabled.
+ *
+ * Two heights: 28px (`default`, `icon`), and 24px (`xs`, `icon-sm`) inside a row, a bar's
+ * edge or a card's foot. A button never sets its own height, corner or text size.
  */
 const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-120 select-none active:not-disabled:scale-[0.96] disabled:cursor-default disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -20,10 +24,12 @@ const buttonVariants = cva(
     defaultVariants: { size: 'default', variant: 'default' },
     variants: {
       size: {
-        'default': 'h-[30px] px-3',
+        'default': "h-7 px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         'icon': 'size-7',
         'icon-sm': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3.5",
-        'sm': "h-7 px-2.5 text-sm [&_svg:not([class*='size-'])]:size-3.5",
+        // The phone's (src/mobile): room for a thumb.
+        'touch': 'h-9 px-3.5 text-touch',
+        'touch-lg': 'h-12 rounded-xl px-4 text-touch-lg font-semibold',
         'xs': "h-6 gap-1 rounded-md px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
       },
       variant: {
@@ -32,6 +38,7 @@ const buttonVariants = cva(
         ghost:
           'text-faint hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground',
         link: 'text-foreground decoration-tan underline-offset-2 hover:underline',
+        merge: 'bg-merge hover:not-disabled:bg-merge-hover text-white',
         outline: 'border-border bg-background hover:border-line-strong hover:bg-hover border',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-active',
       },

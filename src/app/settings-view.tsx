@@ -46,6 +46,7 @@ import {
 } from './project-look'
 import { EDIT_BACKGROUND_PROMPT, NEW_BACKGROUND_PROMPT } from './prompts'
 import { noteSetting } from './setting-notes'
+import { cardClass, fieldError, groupFoot, groupTitle, rowClass, rowHelp } from './settings-card'
 import {
   BackgroundTiles,
   LoaderPicker,
@@ -83,15 +84,6 @@ import {
 } from './wallpapers'
 
 type Stored = Record<string, SettingValue>
-
-/** A group: its label over a card of rows. */
-const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
-const cardClass = 'bg-background divide-y overflow-hidden rounded-lg border'
-const rowClass = 'flex min-h-11 items-center justify-between gap-6 px-4 py-2.5'
-const rowHelp = 'text-muted-foreground text-xs'
-/** Under a card: what the whole group means, said once. */
-const groupFoot = 'text-faint mt-2 px-1 text-xs'
-const fieldError = 'text-critical-ink text-xs wrap-anywhere'
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -410,7 +402,6 @@ function HostPane({
           <div className="flex flex-none" onMouseLeave={() => setArmed(false)}>
             <Button
               type="button"
-              size="sm"
               variant={armed ? 'destructive' : 'outline'}
               disabled={busy}
               onBlur={() => setArmed(false)}
@@ -477,7 +468,6 @@ function AboutPane({ path, update }: { update: Update; path: string }) {
           />
           <Button
             type="button"
-            size="sm"
             variant={update.version === null ? 'outline' : 'default'}
             disabled={devBuild || update.checking || update.installing}
             onClick={update.version === null ? update.check : update.install}
@@ -513,7 +503,6 @@ function AboutPane({ path, update }: { update: Update; path: string }) {
           <Label label="Source" />
           <Button
             variant="ghost"
-            size="sm"
             className="text-muted-foreground"
             onClick={() => void openUrl('https://github.com/nbardavid/logit').catch(() => {})}
           >
@@ -537,9 +526,9 @@ export interface ProjectLook {
 const folderName = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path
 
 const swatch =
-  'grid size-7 place-items-center rounded-full outline-2 outline-offset-2 outline-transparent transition-[outline-color,transform] duration-120 ease-out hover:scale-110 aria-checked:outline-foreground focus-visible:outline-[color-mix(in_srgb,var(--tan)_70%,transparent)] motion-reduce:hover:scale-100'
+  'grid size-7 place-items-center rounded-full outline-2 outline-offset-2 outline-transparent transition-[outline-color,transform] duration-120 ease-out hover:scale-110 aria-checked:outline-foreground focus-visible:outline-ring motion-reduce:hover:scale-100'
 const iconTile =
-  'text-muted-foreground hover:bg-hover hover:text-foreground aria-checked:bg-active aria-checked:text-foreground grid size-8 place-items-center rounded-md text-xs font-bold transition-[background-color,color] duration-120 ease-out outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--tan)_70%,transparent)]'
+  'text-muted-foreground hover:bg-hover hover:text-foreground aria-checked:bg-active aria-checked:text-foreground grid size-8 place-items-center rounded-md text-xs font-semibold transition-[background-color,color] duration-120 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** Every hue round the Custom dot until a colour of its own is picked. */
 const RAINBOW =
@@ -574,14 +563,7 @@ function CustomTone({
             className={cn(swatch, 'text-white')}
             style={{ background: value === '' ? RAINBOW : value }}
           >
-            {value === '' ? (
-              <PlusIcon
-                className="size-3.5 drop-shadow-[0_0_1px_rgb(0_0_0/0.4)]"
-                strokeWidth={2.5}
-              />
-            ) : (
-              <CheckIcon className="size-3.5" strokeWidth={2.5} />
-            )}
+            {value === '' ? <PlusIcon className="size-3.5 " /> : <CheckIcon className="size-3.5" />}
           </button>
         }
       />
@@ -693,7 +675,7 @@ function ProjectPane({
                 aria-checked={look.color === ''}
                 aria-label="From its name"
                 data-tip="From its name"
-                className={cn(swatch, 'text-2xs font-bold text-white')}
+                className={cn(swatch, 'text-2xs font-semibold text-white')}
                 style={{ background: nameTone(project.name) }}
                 onClick={() => set({ color: '' })}
               >
@@ -711,7 +693,7 @@ function ProjectPane({
                   style={{ background: tone.id }}
                   onClick={() => set({ color: tone.id })}
                 >
-                  {look.color === tone.id && <CheckIcon className="size-3.5" strokeWidth={2.5} />}
+                  {look.color === tone.id && <CheckIcon className="size-3.5" />}
                 </button>
               ))}
               <CustomTone
@@ -767,7 +749,7 @@ function ProjectPane({
                 onClick={() => fileInput.current?.click()}
               >
                 {isImageIcon(look.icon) ? (
-                  <img src={look.icon} alt="" className="size-5 rounded-[4px] object-cover" />
+                  <img src={look.icon} alt="" className="size-5 rounded-sm object-cover" />
                 ) : (
                   <ImageIcon className="size-4" />
                 )}
@@ -818,7 +800,6 @@ function ProjectPane({
             />
             <Button
               variant="outline"
-              size="sm"
               onClick={() =>
                 void invoke('edit_setup_script', { projectId: project.id }).catch(() => {})
               }
@@ -850,7 +831,6 @@ function RestoreDefaults({ changed, onRestore }: { changed: number; onRestore: (
     >
       <Button
         variant="ghost"
-        size="sm"
         tabIndex={changed === 0 ? -1 : 0}
         className={cn(armed && 'text-critical-ink hover:text-critical-ink')}
         onBlur={() => setArmed(false)}
@@ -1022,7 +1002,7 @@ export function SettingsView({
 }
 
 const navTab =
-  'hover:bg-hover text-muted-foreground aria-selected:bg-active aria-selected:text-foreground flex h-8 flex-none items-center gap-2.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-[background-color,color] duration-120 outline-none'
+  'hover:bg-hover text-muted-foreground aria-selected:bg-active aria-selected:text-foreground flex h-7.5 flex-none items-center gap-2.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-[background-color,color] duration-120 outline-none'
 
 /** The sections, then one per project, down the window's left side. ↑/↓ step through them,
  * as ⌃Tab does. */
@@ -1073,7 +1053,7 @@ function SettingsNav() {
         <span className="text-label px-2.5 pt-4 pb-2 text-xs font-medium">Projects</span>
       )}
       {projects.map((p) =>
-        tab(projectPane(p.id), <ProjectAvatar name={p.name} size="sm" className="mx-px" />, p.name)
+        tab(projectPane(p.id), <ProjectAvatar name={p.name} size="sm" />, p.name)
       )}
     </div>
   )

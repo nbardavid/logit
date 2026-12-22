@@ -28,10 +28,10 @@ function ago(ms: number) {
 function WindowRow({ window }: { window: UsageWindow }) {
   const percent = window.percent ?? 0
   return (
-    <div className="flex flex-col gap-[3px]">
+    <div className="flex flex-col gap-0.75">
       <div className="flex items-center gap-2.5">
         <span className="w-[60px] flex-none font-medium">{window.label}</span>
-        <span className="bg-hover h-[5px] flex-1 overflow-hidden rounded-full">
+        <span className="bg-hover h-1.25 flex-1 overflow-hidden rounded-full">
           <span
             className={cn('block h-full rounded-full', barTone(percent))}
             style={{ width: `${percent}%` }}
@@ -41,7 +41,7 @@ function WindowRow({ window }: { window: UsageWindow }) {
           {window.percent === null ? '—' : `${Math.round(percent)}%`}
         </span>
       </div>
-      <div className="text-muted-foreground flex flex-wrap gap-x-2.5 gap-y-0.5 pl-[70px] text-xs">
+      <div className="text-muted-foreground flex flex-wrap gap-x-2.5 gap-y-0.5 pl-17.5 text-xs">
         {window.timeRemaining !== null && <span>resets in {window.timeRemaining}</span>}
         {window.pace && (
           <span className={paceTone(window.pace.stage)}>

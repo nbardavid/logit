@@ -30,7 +30,7 @@ export function Placeholder({ shot, src }: { shot: Shot; src: string }) {
       title={shot.reason}
       className="bg-chrome border-border text-faint flex aspect-[16/10] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 text-center text-xs"
     >
-      <ImageOffIcon className="size-4" strokeWidth={1.5} />
+      <ImageOffIcon className="size-4" />
       <span className="text-muted-foreground font-medium">
         {/no file/i.test(shot.reason) ? 'Image not found' : 'Image not shown'}
       </span>

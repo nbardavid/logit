@@ -258,7 +258,7 @@ function Row({ act, busy, error, hot, loader, onHover, onRun, server }: RowProps
               tabIndex={-1}
               className={cn(
                 'text-muted-foreground hover:bg-background hover:text-foreground h-7 rounded-md px-2 text-sm transition-colors duration-120',
-                i === act && 'bg-background text-foreground shadow-[0_0_0_1px_var(--line-strong)]',
+                i === act && 'bg-background text-foreground shadow-pill',
                 action === 'sign-out' && 'hover:text-critical-ink'
               )}
               onClick={() => onRun(action)}

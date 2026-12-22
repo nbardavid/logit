@@ -70,9 +70,7 @@ export function CompareOptions({
             ← → options · ↩ picks
           </span>
           {question.multiSelect ? (
-            <Button size="sm" onClick={onClose}>
-              Done
-            </Button>
+            <Button onClick={onClose}>Done</Button>
           ) : (
             <span className="text-faint flex-none text-xs">Esc closes</span>
           )}

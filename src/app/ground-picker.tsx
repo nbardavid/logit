@@ -715,7 +715,7 @@ function LookSlider({
       />
       <span
         aria-hidden
-        className="pointer-events-none absolute top-1/2 -translate-1/2 rounded-full bg-white shadow-[0_0_0_0.5px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.25)] transition-[height] duration-140 ease-out"
+        className="pointer-events-none absolute top-1/2 -translate-1/2 rounded-full bg-white shadow-[0_0_0_0.5px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.25)] transition-[height] duration-160 ease-out"
         style={{ height: THUMB.h + (lifted ? 4 : 0), left: x, width: THUMB.w }}
       />
       {lifted && (
@@ -799,7 +799,7 @@ export function GroundPanel() {
       </div>
       {/* Blur only means something once the desktop shows through. */}
       {transparency > 0 && (
-        <div className="animate-in fade-in flex flex-col gap-1.5 duration-150">
+        <div className="animate-in fade-in flex flex-col gap-1.5 duration-160">
           <div className="flex h-7 items-center justify-between">
             <span className="text-xs font-semibold">Blur</span>
             <Segmented
@@ -889,7 +889,7 @@ export function GroundSwatch() {
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="outline" size="sm" className="gap-2 pr-2.5 pl-1.5">
+          <Button variant="outline" className="gap-2 pr-2.5 pl-1.5">
             <span
               aria-hidden
               className="size-4 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]"

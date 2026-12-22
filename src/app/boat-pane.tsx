@@ -11,12 +11,8 @@ import type { BoatTarget, Workspace } from '../model/catalog'
 
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
+import { cardClass, groupFoot, groupTitle, rowClass } from './settings-card'
 import { SelectMenu, Switch } from './settings-controls'
-
-const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
-const groupFoot = 'text-faint mt-2 px-1 text-xs'
-const cardClass = 'bg-background divide-y overflow-hidden rounded-lg border'
-const rowClass = 'flex min-h-11 items-center justify-between gap-6 px-4 py-2.5'
 
 interface BoatOrg {
   id: string | null
@@ -214,7 +210,6 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           disabled={busy || !data.ready}
           onClick={() => act(stopped ? 'boat_resume' : 'boat_stop')}
         >
@@ -224,7 +219,6 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           onClick={() =>
             void navigator.clipboard.writeText(ssh).then(() => {
               setCopied(true)

@@ -6,8 +6,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 
 import { type AgentRun, type Block, toolSummary } from '../chat/model'
-import { BrailleSpinner } from './braille-spinner'
-import { useLoaderChoice } from './loader-choice'
+import { Dot } from './status-dot'
 
 const tools = (run: AgentRun) =>
   run.chat.turns.flatMap((t) => t.blocks).filter((b) => b.kind === 'tool')
@@ -26,8 +25,8 @@ function status(run: AgentRun, cwd: string): string {
 const firstLine = (text: string) => text.trim().split('\n')[0] ?? ''
 
 function Mark({ run }: { run: AgentRun }) {
-  const loaders = useLoaderChoice()
-  if (run.running) return <BrailleSpinner loader={loaders.working} className="text-faint" />
+  // The status loader, 11px square: the wide one the chat works under would run over the title.
+  if (run.running) return <Dot tone="working" />
   let tone = 'bg-good'
   if (run.call.stopped === true || run.task?.status === 'stopped')
     tone = 'border-faint border-[1.5px]'

@@ -57,7 +57,7 @@ export function ArtifactList({
 
   return (
     <div className="animate-in fade-in slide-in-from-top-[6px] flex min-h-0 flex-1 flex-col duration-300 ease-out">
-      <div className="text-faint flex h-[38px] flex-none items-center gap-2 border-b px-3">
+      <div className="text-faint flex h-9 flex-none items-center gap-2 border-b px-3">
         <SearchIcon className="size-3.5 flex-none" />
         <input
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened by a click to search at once

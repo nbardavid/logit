@@ -124,7 +124,7 @@ export function CommandHint({ command }: { command: SlashCommand }) {
     <div
       className={cn(
         SHEET,
-        'animate-in fade-in zoom-in-[0.98] slide-in-from-bottom-[4px] overflow-hidden bg-chrome shadow-[0_0_0_1px_var(--border)] duration-240 ease-out'
+        'animate-in fade-in zoom-in-[0.98] slide-in-from-bottom-[4px] overflow-hidden bg-chrome ring-1 ring-border duration-240 ease-out'
       )}
       aria-live="polite"
     >

@@ -120,7 +120,7 @@ export function SquareCrop({
   return (
     <div className="flex items-center gap-6">
       <div
-        className="bg-well relative flex-none cursor-grab touch-none overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_var(--border)] select-none active:cursor-grabbing"
+        className="bg-well relative flex-none cursor-grab touch-none overflow-hidden rounded-lg shadow-hairline select-none active:cursor-grabbing"
         style={{ height: FRAME, width: FRAME }}
         onPointerDown={down}
         onPointerMove={move}
@@ -150,13 +150,10 @@ export function SquareCrop({
           onChange={(e) => zoomTo(Number(e.target.value))}
         />
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            onClick={() => onDone(cut(img, -at.x / scale, -at.y / scale, FRAME / scale))}
-          >
+          <Button onClick={() => onDone(cut(img, -at.x / scale, -at.y / scale, FRAME / scale))}>
             Use
           </Button>
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         </div>

@@ -88,7 +88,7 @@ const segments = (text: string, named: { end: number; start: number }[]) => {
     out.push(
       <mark
         key={start}
-        className="bg-command rounded-[3px] text-transparent shadow-[0_0_0_2px_var(--command)]"
+        className="bg-command rounded-sm text-transparent shadow-[0_0_0_2px_var(--command)]"
       >
         {text.slice(start, end)}
       </mark>
@@ -161,16 +161,16 @@ interface Props {
 }
 
 /** A key cap on the ink button. */
-const KBD_INK = 'text-white/60'
 // The row dims as a whole while the turn stops: its buttons don't dim a second time.
-const ANSWER = 'h-6 rounded-md px-2.5 text-sm font-normal disabled:opacity-100'
+const ANSWER = 'font-normal disabled:opacity-100'
 /** Deny and Always allow: plain words on the row, grey under the pointer. */
 const QUIET_ANSWER = cn(ANSWER, 'text-ink-soft/85 hover:bg-active hover:text-foreground')
 
 /**
  * Claude asks to use a tool: one row on top of the composer (DESIGN.md › The permission row):
  * a waiting dot, the tool and what it would run, then Deny, Always allow and Allow with their
- * shortcuts. A long command wraps (up to 4 lines, then scrolls).
+ * shortcuts. A long command wraps (up to 4 lines, then scrolls); in a narrow pane the answers
+ * go on a line of their own.
  */
 function PermissionRow({
   cwd,
@@ -187,7 +187,7 @@ function PermissionRow({
   return (
     <div
       className={cn(
-        'bg-chrome flex items-center gap-3 rounded-t-xl border-b py-2 pr-2.5 pl-3.5 text-sm transition-opacity duration-160',
+        'bg-chrome flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border-b py-2 pr-2.5 pl-3.5 text-sm transition-opacity duration-160',
         'animate-in fade-in duration-200 ease-out',
         disabled && 'opacity-60'
       )}
@@ -198,15 +198,16 @@ function PermissionRow({
       <span className="grid size-3.5 flex-none place-items-center">
         <Dot tone="waiting" />
       </span>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className="flex min-w-0 grow basis-28 items-baseline gap-2">
         <span className="text-foreground flex-none">{permission.toolName}</span>
         <code className="text-foreground line-clamp-4 max-h-20 min-w-0 overflow-auto font-mono text-mono whitespace-pre-wrap wrap-anywhere select-text">
           {toolSummary(permission.toolName, permission.input, cwd) || permission.description}
         </code>
       </span>
       {/* No button takes the focus: a key meant for the composer never answers. */}
-      <div className="flex flex-none items-center gap-1">
+      <div className="ml-auto flex flex-none items-center gap-1">
         <Button
+          size="xs"
           variant="ghost"
           className={QUIET_ANSWER}
           aria-keyshortcuts="Meta+Backspace"
@@ -218,6 +219,7 @@ function PermissionRow({
         </Button>
         {permission.suggestions.length > 0 && (
           <Button
+            size="xs"
             variant="ghost"
             className={QUIET_ANSWER}
             aria-keyshortcuts="Shift+Meta+Enter"
@@ -229,13 +231,14 @@ function PermissionRow({
           </Button>
         )}
         <Button
+          size="xs"
           className={ANSWER}
           aria-keyshortcuts="Meta+Enter"
           disabled={disabled}
           onClick={() => onAnswer(permission, 'allow')}
         >
           Allow
-          <Kbd className={KBD_INK}>⌘↩</Kbd>
+          <Kbd onInk>⌘↩</Kbd>
         </Button>
       </div>
     </div>
@@ -243,7 +246,7 @@ function PermissionRow({
 }
 
 // The ink square that sends (or stops): no hover change, grey and opaque when disabled.
-const SEND = 'rounded-md hover:bg-primary disabled:bg-line-strong disabled:opacity-100'
+const SEND = 'hover:bg-primary disabled:bg-line-strong disabled:opacity-100'
 
 function stepOf(e: KeyboardEvent): number {
   if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) return 1
@@ -706,7 +709,7 @@ export function ChatView({
         disabled={state.stopping}
         onClick={onInterrupt}
       >
-        <SquareIcon className="size-[10px] fill-current" />
+        <SquareIcon className="size-2.5 fill-current" />
       </Button>
     )
   else
@@ -877,7 +880,7 @@ export function ChatView({
               onKeyDown={onKeyDown}
               onPaste={onPaste}
             />
-            <div className="flex h-10 flex-none items-center gap-1 px-2">
+            <div className="@container/bar flex h-10 flex-none items-center gap-1 px-2">
               {off ? (
                 <span className="text-faint flex h-7 items-center pl-2">
                   {agentLabel(agent, models)}
@@ -886,7 +889,7 @@ export function ChatView({
                 <ModelSelect
                   value={agent}
                   models={models}
-                  className="text-muted-foreground hover:bg-hover data-popup-open:bg-hover h-7 gap-1 rounded-md pr-1.5 pl-2 font-normal [&>svg:last-child]:size-3"
+                  className="text-muted-foreground hover:bg-hover data-popup-open:bg-hover h-7 gap-1 pr-1.5 pl-2 font-normal [&>svg:last-child]:size-3"
                   open={agentOpen}
                   onOpenChange={setAgentOpen}
                   finalFocus={field}
@@ -906,7 +909,7 @@ export function ChatView({
               />
               {/* Where the keys go from anywhere; gone once they are here. */}
               {!off && (
-                <Kbd className="text-label mr-1.5 transition-opacity duration-120 ease-out group-focus-within/composer:opacity-0">
+                <Kbd className="text-label mr-1.5 hidden transition-opacity @min-[440px]/bar:inline-flex duration-120 ease-out group-focus-within/composer:opacity-0">
                   ⌘L
                 </Kbd>
               )}

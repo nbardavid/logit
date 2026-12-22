@@ -234,7 +234,7 @@ export function RenameField({
     <Input
       ref={field}
       className={cn(
-        'bg-hover text-foreground h-auto flex-1 rounded-md border-0 px-1.5 py-[3px] shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:ring-0',
+        'bg-hover text-foreground h-auto flex-1 rounded-md border-0 px-1.5 py-0.75 ring-1 ring-line-strong ring-inset focus-visible:ring-1 focus-visible:ring-line-strong',
         className
       )}
       aria-label={label}
@@ -333,7 +333,11 @@ function TabButton({
       {/* The whole title, wrapped: a tip that cuts it would only repeat the tab. */}
       <TooltipContent className="max-w-[360px] items-start whitespace-normal">
         <span className="min-w-0 wrap-break-word">{item.title}</span>
-        {index < 9 && <Kbd className="flex-none text-white/60">⌃{index + 1}</Kbd>}
+        {index < 9 && (
+          <Kbd onInk className="flex-none">
+            ⌃{index + 1}
+          </Kbd>
+        )}
       </TooltipContent>
     </Tooltip>
   )
@@ -461,7 +465,8 @@ export function TabBar(props: Props) {
             render={
               <Button
                 variant="ghost"
-                className="text-muted-foreground my-auto h-6 flex-none rounded-md px-1.5 text-xs tabular-nums"
+                size="xs"
+                className="text-muted-foreground my-auto flex-none px-1.5 tabular-nums"
                 aria-label={`${hidden.length} more tabs`}
               />
             }
@@ -474,7 +479,7 @@ export function TabBar(props: Props) {
               const index = items.indexOf(item)
               return (
                 <MenuItem key={item.id} onClick={() => props.onSelect(item)}>
-                  <Icon className="p-px" />
+                  <Icon />
                   <span className="min-w-0 flex-1 truncate">{item.title}</span>
                   {item.signal && <StatusDot signal={item.signal} />}
                   {index < 9 && <Kbd>⌃{index + 1}</Kbd>}

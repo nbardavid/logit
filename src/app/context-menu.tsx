@@ -106,7 +106,6 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
                   {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the question is the only thing on screen */}
                   <Button
                     variant="secondary"
-                    size="sm"
                     autoFocus={asking.confirm.cautious === true}
                     onClick={onClose}
                   >
@@ -115,7 +114,6 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
                   {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the question is the only thing on screen */}
                   <Button
                     variant="destructive"
-                    size="sm"
                     className={DANGER_HOVER}
                     autoFocus={asking.confirm.cautious !== true}
                     disabled={busy}

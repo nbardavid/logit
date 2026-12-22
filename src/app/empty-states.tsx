@@ -12,7 +12,7 @@ export function NoWorkspace({ name, onNew }: { name: string; onNew: () => void }
     <div className={QUIET}>
       <span className={EMPTY_TITLE}>{name}</span>
       <span className="text-base">Every piece of work gets its own worktree.</span>
-      <Button variant="secondary" className="h-8" onClick={onNew}>
+      <Button variant="secondary" onClick={onNew}>
         New workspace
         <Kbd>⌘N</Kbd>
       </Button>
