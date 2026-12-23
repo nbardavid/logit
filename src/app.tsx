@@ -207,7 +207,7 @@ export function App() {
   // Chats an earlier launch left open come back, in the worktrees that still exist: live when
   // the background host still runs them, asleep otherwise. Its terminals come back as tabs.
   // A host too old to keep gives nothing back until it is restarted.
-  const agentAsk = useAgentAsks()
+  const agentAsk = useAgentAsks(chats.follow)
   const restored = useRef(false)
   // Before paint: the empty workspace's composer, held back until now, never flashes first.
   useLayoutEffect(() => {

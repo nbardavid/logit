@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Catalog, Workspace } from '../model/catalog'
 
+import { inward, restOf, settles } from './drag'
 import {
   codeStep,
   firstTab,
@@ -12,6 +13,7 @@ import {
   pushAllowed,
   showInstall,
   statusLine,
+  withLeaving,
   workspaceTabs,
 } from './model'
 
@@ -202,4 +204,36 @@ test('tells iOS apart', () => {
   expect(isIos('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe(true)
   expect(isIos('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe(false)
   expect(isIos('Mozilla/5.0 (Linux; Android 15; Pixel 8)', 5)).toBe(false)
+})
+
+describe('a row that leaves the list', () => {
+  test('stays after the one it followed until it has folded', () => {
+    expect(withLeaving(['a', 'b', 'c'], ['a', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(withLeaving(['a', 'b', 'c'], ['b', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(withLeaving(['a', 'b', 'c', 'd'], ['a', 'd'])).toEqual(['a', 'b', 'c', 'd'])
+  })
+  test('the new order is the Mac’s', () => {
+    expect(withLeaving(['a', 'b'], ['b', 'a', 'n'])).toEqual(['b', 'a', 'n'])
+    expect(withLeaving([], ['a'])).toEqual(['a'])
+  })
+})
+
+describe('a panel let go', () => {
+  test('goes to the nearer side when put down, where it was thrown otherwise', () => {
+    expect(settles(0.6, 0)).toBe(true)
+    expect(settles(0.4, 0)).toBe(false)
+    expect(settles(0.2, 0.003)).toBe(true)
+    expect(settles(0.8, -0.003)).toBe(false)
+  })
+  test('a throw keeps its pace within bounds', () => {
+    expect(restOf(0.5, 0)).toBe(260)
+    expect(restOf(0.5, 0.05)).toBe(120)
+    expect(restOf(1, 0.001)).toBe(260)
+  })
+  test('each edge opens towards the middle of the screen', () => {
+    const size = { h: 400, w: 200 }
+    expect(inward('left', 100, 0, size)).toBe(0.5)
+    expect(inward('right', -100, 0, size)).toBe(0.5)
+    expect(inward('bottom', 0, 100, size)).toBe(-0.25)
+  })
 })

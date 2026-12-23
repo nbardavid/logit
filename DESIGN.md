@@ -58,6 +58,8 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Task page splits in (a workspace with a page)   | 200ms     | ease-in-out | the right panel opens at 40 % (≤ 560px), as panels do   |
 | Sidebar: Parked group folds / unfolds           | 180ms     | ease-in-out | grid rows and fade, the chevron turns                   |
 | "Needs you": ⌘0 finds nothing                   | 160ms     | ease-out    | label cross-fades to "Nothing needs you", 1.6s, back    |
+| Phone: menu, side panel, sheet (dragged)        | per frame | none        | the panel follows the finger, its veil with it          |
+| Phone: the same, let go or opened by a button   | 260ms     | settle      | lands open or shut, by distance and the finger's speed  |
 | Window colour picker (enter / exit)             | 160 / 110 | out / in    | the popover's: fade + zoom 0.98 from the anchor / fade  |
 | Window colour: a drag on the field or a slider  | per frame | none        | the ground follows each frame (CSS variables on rAF)    |
 | Window colour: a preset or an arrow key         | ~400ms    | spring      | Yab's 0.27 s / 0.65 spring, a little past and back      |
@@ -91,6 +93,9 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 - A chat keeps where it was read. Switched back to, it opens on the same exchange (or at the
   end if it was following); what arrived meanwhile shows as an "N new" pill with a chevron
   in the ↓ button's place, which scrolls to the end.
+- On the phone, every panel can be dragged shut (`mobile/drag.ts`) and the system's back closes
+  the top one first (`mobile/back.ts`). A short disconnect says nothing: what was on screen
+  stays, and "Connecting…" shows only after 1.2s.
 - Use tw-animate (`animate-in`, `fade-in`, `slide-in-from-*-[Npx]`, `zoom-in-[0.98]`) and
   Tailwind transitions; tw-animate only accepts whole steps or bracketed values.
 

@@ -130,7 +130,8 @@ fn shut_down(sock: &Path) {
 
 /// Holds the presence connection for the app's life. When the host goes (a crash, a restart),
 /// the next one is started and told the window is there, or it would stop chats as idle.
-/// What the host asks of the window on it (for an agent) reaches the webview as `host-ask`.
+/// What the host asks of the window on it (for an agent) reaches the webview as `host-ask`, and
+/// a chat's Claude just started (by a phone, perhaps) as `host-started`.
 fn hold_presence(presence: &Presence, app: &AppHandle) -> Result<(), String> {
     if presence.0.swap(true, Ordering::SeqCst) {
         return Ok(());
@@ -144,6 +145,8 @@ fn hold_presence(presence: &Presence, app: &AppHandle) -> Result<(), String> {
             if let Ok(v) = serde_json::from_str::<Value>(&line) {
                 if v["ask"].is_object() {
                     let _ = app.emit("host-ask", &v["ask"]);
+                } else if v["started"].is_object() {
+                    let _ = app.emit("host-started", &v["started"]);
                 }
             }
         }

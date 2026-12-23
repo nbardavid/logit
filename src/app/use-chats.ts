@@ -41,10 +41,21 @@ import {
 } from '../chat/model'
 import { REPORT_TOOL, reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
-import { type Provider, PROVIDER_NAMES, providerOf } from '../model/agents'
+import { PROVIDER_NAMES, providerOf } from '../model/agents'
+import {
+  earlierLines,
+  historyBefore,
+  historyLength,
+  isExit,
+  isLive,
+  isSleep,
+  readHistory,
+  sentPrompt,
+  settleUnqueue,
+} from './chat-lines'
 import { movedOn } from './needs'
 import { signInChat } from './sign-in'
-import { HOST_BLOCKED, type HostChat } from './use-host'
+import { HOST_BLOCKED, type HostChat, LINK_LOST } from './use-host'
 
 export interface ChatTab {
   record: ChatRecord
@@ -95,105 +106,6 @@ export function titleOf(text: string): string {
   const cut = flat.slice(0, TITLE_LENGTH - 1)
   const word = cut.lastIndexOf(' ')
   return `${(word > TITLE_LENGTH / 2 ? cut.slice(0, word) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
-}
-
-/** The host's mark between a chat's replay and what happens from now on. */
-function isLive(line: string): boolean {
-  try {
-    return (
-      line.includes('logit_live') && (JSON.parse(line) as { type?: unknown }).type === 'logit_live'
-    )
-  } catch {
-    return false
-  }
-}
-
-/** The host's word that the chat's Claude has ended. */
-function isExit(line: string): boolean {
-  try {
-    return (
-      line.includes('logit_exit') && (JSON.parse(line) as { type?: unknown }).type === 'logit_exit'
-    )
-  } catch {
-    return false
-  }
-}
-
-/** The host's word that it stopped the chat's idle Claude to save memory (`logit_sleep`). */
-function isSleep(line: string): boolean {
-  try {
-    return (
-      line.includes('logit_sleep') &&
-      (JSON.parse(line) as { type?: unknown }).type === 'logit_sleep'
-    )
-  } catch {
-    return false
-  }
-}
-
-/** A chat's transcript lines: `chat_history` sends them as raw bytes, joined by newlines. */
-async function readHistory(sessionId: string, workspaceId: string): Promise<string[]> {
-  const raw = await invoke<ArrayBuffer>('chat_history', { sessionId, workspaceId })
-  const text = new TextDecoder().decode(raw)
-  return text === '' ? [] : text.split('\n')
-}
-
-/** Which assistant ran a session: Codex's ids say so (`codex.rs`). */
-const sessionProvider = (session: string): Provider =>
-  session.startsWith('codex-') ? 'codex' : 'claude'
-
-/**
- * What a chat said before it moved to the other assistant: each earlier session's transcript,
- * each followed by the line saying where it went on (`logit_note`).
- */
-async function earlierLines(record: ChatRecord): Promise<string[]> {
-  const earlier = record.earlier ?? []
-  const read = await Promise.all(
-    earlier.map(async (s) => readHistory(s, record.workspaceId).catch(() => []))
-  )
-  return read.flatMap((lines, i) => {
-    const next = earlier[i + 1]
-    const name =
-      PROVIDER_NAMES[next === undefined ? providerOf(record.model) : sessionProvider(next)]
-    return [...lines, JSON.stringify({ text: `Continued with ${name}`, type: 'logit_note' })]
-  })
-}
-
-/** A sub-agent's line, which `chat_history` appends after the session's own (`logitAgent`). */
-function isAgentLine(line: string): boolean {
-  try {
-    return 'logitAgent' in (JSON.parse(line) as object)
-  } catch {
-    return false
-  }
-}
-
-/** How many lines of the session's own transcript there are: what the host counts from. */
-export const historyLength = (history: readonly string[]) =>
-  history.filter((l) => !isAgentLine(l)).length
-
-/**
- * The transcript as it was when the host started Claude: its first `len` lines of its own, then
- * the sub-agents'. Cutting the whole list would let sub-agent lines push the cut past the
- * start, and the host's replay would add those messages again, out of place.
- */
-export function historyBefore(history: readonly string[], len: number): string[] {
-  const own = history.filter((l) => !isAgentLine(l))
-  return [...own.slice(0, len), ...history.filter(isAgentLine)]
-}
-
-/** Hands a `cancel_async_message` answer to whoever asked for it. */
-function settleUnqueue(line: string, waiting: Map<string, (cancelled: boolean) => void>) {
-  try {
-    const m = JSON.parse(line) as {
-      type?: string
-      response?: { request_id?: string; response?: { cancelled?: unknown } }
-    }
-    if (m.type !== 'control_response') return
-    waiting.get(m.response?.request_id ?? '')?.(m.response?.response?.cancelled === true)
-  } catch {
-    // Not JSON: not an answer.
-  }
 }
 
 /** Chats last shown whose transcript stays loaded once left: going back to one is instant. */
@@ -262,6 +174,13 @@ export function useChats(hooks: Hooks) {
   const recent = useRef<string[]>([])
   /** Chats whose idle Claude the host stopped: the screen stays, the next prompt resumes it. */
   const asleep = useRef(new Set<string>())
+  /**
+   * Chats to read again whole (they were started, or went on, elsewhere): what shows stays until
+   * the transcript and the replay are both in, then changes at once.
+   */
+  const stale = useRef(new Set<string>())
+  /** Lines written with nothing to show for them: their echo from the host is not drawn. */
+  const quiet = useRef(new Set<string>())
   /** Queued prompts being taken back, by request id: their answer says if Claude let go. */
   const unqueues = useRef(new Map<string, (cancelled: boolean) => void>())
   /** `/mcp`'s requests in flight, by request id. */
@@ -396,6 +315,8 @@ export function useChats(hooks: Hooks) {
         live.current.delete(id)
       }
       const replaying = !live.current.has(id)
+      const prompt = replaying ? null : sentPrompt(line)
+      if (prompt && quiet.current.delete(prompt.uuid)) return
       if (line.includes(UNQUEUE)) settleUnqueue(line, unqueues.current)
       // `/mcp`'s answers go to its panel, never into the chat.
       const mcpAnswered = mcpAnswer(line)
@@ -405,7 +326,12 @@ export function useChats(hooks: Hooks) {
       }
       queuedRef.current.push({
         apply: (c: ChatTab) => {
-          const state = reduceLine(c.state, line)
+          const reduced = reduceLine(c.state, line)
+          // A prompt written on the other device: named, dated and timed as one from here.
+          const theirs = prompt !== null && reduced !== c.state ? prompt : null
+          const starts =
+            theirs !== null && c.state.status !== 'working' && reduced.status === 'working'
+          const state = starts ? { ...reduced, startedAt: Date.now() } : reduced
           const sessionId = state.sessionId ?? c.record.sessionId
           const followed = followModel(c, state, latest.current.hooks)
           const asked = state.pending.length > c.state.pending.length
@@ -416,8 +342,22 @@ export function useChats(hooks: Hooks) {
           const withSession =
             sessionId === followed.sessionId ? followed : { ...followed, sessionId }
           // A result just in: the workspace's age restarts (not for a replayed one).
+          const names =
+            theirs !== null &&
+            c.record.title === 'New chat' &&
+            theirs.text !== '' &&
+            parseCommand(theirs.text) === null
           const record =
-            finished && !replaying ? { ...withSession, activeAt: Date.now() } : withSession
+            (finished && !replaying) || theirs
+              ? {
+                  ...withSession,
+                  activeAt: Date.now(),
+                  ...(names && { title: titleOf(theirs.text) }),
+                }
+              : withSession
+          if (theirs) {
+            queueMicrotask(() => latest.current.hooks.onSent(c.record.workspaceId))
+          }
           // A replay redraws what happened; the host's `unread` already says what was missed.
           const next = { ...c, record, state, unread: c.unread || (finished && !replaying) }
           if ((asked || finished) && !replaying) {
@@ -470,12 +410,18 @@ export function useChats(hooks: Hooks) {
       const { effort, sessionId, workspaceId } = chat.record
       const host = hosted.current.get(id)
       hosted.current.delete(id)
+      const whole = stale.current.delete(id)
       const start = async () => {
         await stopping.current.get(id)
+        // Let go of meanwhile (closed, cleared, the phone's line dropped): not this one's to start.
+        const mine = () => {
+          if (procs.current.get(id) !== proc) throw new Error('the chat was reloaded')
+        }
         const [history, before] = await Promise.all([
           sessionId === null ? [] : readHistory(sessionId, workspaceId).catch(() => []),
           earlierLines(chat.record),
         ])
+        mine()
         // The host replays everything since Claude started: the transcript gives what came before.
         const lines = host ? historyBefore(history, host.historyLen) : history
         // The transcript says which model the session was on last: it resumes on that one.
@@ -483,8 +429,11 @@ export function useChats(hooks: Hooks) {
         const { model } = followModel(chat, replayed, latest.current.hooks)
         // Started again after it ended: the chat on screen stays as it is (its last error
         // too), and takes prompts again.
-        const revived = chat.state.status === 'exited' || asleep.current.delete(id)
-        if (revived) {
+        const slept = asleep.current.delete(id)
+        const revived = !whole && (chat.state.status === 'exited' || slept)
+        if (whole && host) {
+          // Shown as it was until its replay is in (`caught`).
+        } else if (revived) {
           edit(id, (c) =>
             c.state.status === 'exited' ? { ...c, state: { ...c.state, status: 'idle' } } : c
           )
@@ -506,13 +455,50 @@ export function useChats(hooks: Hooks) {
         // Read-only until then: the transcript shows, nothing runs.
         if (!latest.current.hooks.canStart(id)) throw new Error(HOST_BLOCKED)
         const channel = new Channel<string>()
+        let caught: string[] | null = whole && host ? [] : null
+        /** The transcript and the replay in one state, in place of what showed. */
+        const swap = (replay: readonly string[], over: boolean) => {
+          let state = replayed
+          for (const line of replay) state = reduceLine(state, line)
+          edit(id, (c) => {
+            const next = {
+              ...c,
+              moved: undefined,
+              record: followModel(c, state, latest.current.hooks),
+              state: over ? { ...state, status: 'idle' as const } : state,
+            }
+            for (const artifact of publishedArtifacts(blocksOf(state))) {
+              queueMicrotask(() => latest.current.hooks.onArtifact(next, artifact, false))
+            }
+            return next
+          })
+        }
         // A cleared chat's old Claude may still speak: only this one's lines count.
         channel.onmessage = (line) => {
-          if (procs.current.get(id) === proc) onLine(id, line)
+          if (procs.current.get(id) !== proc) return
+          if (caught === null) {
+            onLine(id, line)
+            return
+          }
+          // Gone between the host's list and now: read, and asleep.
+          const over = isExit(line) || isSleep(line)
+          if (!over && !isLive(line)) {
+            caught.push(line)
+            return
+          }
+          const replay = caught
+          caught = null
+          swap(replay, over)
+          if (over) {
+            procs.current.delete(id)
+            asleep.current.add(id)
+            unload(id)
+          } else onLine(id, line)
         }
         const account = host
           ? (host.account ?? DEFAULT_ACCOUNT)
           : await latest.current.hooks.accountOf(chat.record.workspaceId, chat.record.account)
+        mine()
         accountOn.current.set(id, account)
         const begin = {
           account,
@@ -533,12 +519,12 @@ export function useChats(hooks: Hooks) {
         procs.current.delete(id)
         const message = error instanceof Error ? error.message : String(error)
         // Held by an old host: the transcript stays, read-only; the bar above says why.
-        const errors = message === HOST_BLOCKED ? [] : [message]
+        const errors = message === HOST_BLOCKED || LINK_LOST.has(message) ? [] : [message]
         edit(id, (c) => ({ ...c, state: { ...c.state, errors, status: 'exited' } }))
       })
       return proc
     },
-    [edit, onLine]
+    [edit, onLine, unload]
   )
 
   /**
@@ -568,6 +554,26 @@ export function useChats(hooks: Hooks) {
     [wake]
   )
 
+  /**
+   * Joins chats the host runs: the one on screen first (`view`), the others one at a time behind
+   * it, so its transcript never waits in line behind ten others.
+   */
+  const attach = useCallback(
+    (alive: readonly HostChat[], after = 300) => {
+      if (alive.length === 0) return
+      for (const h of alive) hosted.current.set(h.id, h)
+      const onScreen = alive.find((h) => h.id === shown.current)
+      if (onScreen) void wake(onScreen.id).catch(() => {})
+      const rest = async () => {
+        for (const h of alive) {
+          if (hosted.current.has(h.id)) await wake(h.id).catch(() => {})
+        }
+      }
+      setTimeout(() => void rest(), after)
+    },
+    [wake]
+  )
+
   /** Chats saved by an earlier launch: those the host still runs reattach, the rest sleep. */
   const restore = useCallback(
     (records: { record: ChatRecord; cwd: string }[], host: HostChat[]) => {
@@ -578,18 +584,84 @@ export function useChats(hooks: Hooks) {
         unread: host.some((h) => h.id === record.id && h.unread),
       }))
       setChats(list)
-      const alive = host.filter((h) => h.alive && list.some((c) => c.record.id === h.id))
-      for (const h of alive) hosted.current.set(h.id, h)
-      // The chat on screen reattaches first (`view`); the others one at a time behind it, so
-      // its transcript never waits in line behind ten others.
-      const attachRest = async () => {
-        for (const h of alive) {
-          if (hosted.current.has(h.id)) await wake(h.id).catch(() => {})
-        }
-      }
-      setTimeout(() => void attachRest(), 300)
+      attach(host.filter((h) => h.alive && list.some((c) => c.record.id === h.id)))
     },
-    [setChats, wake]
+    [attach, setChats]
+  )
+
+  /** Chats the host runs that this window does not hold: started, or woken, on another device. */
+  const follow = useCallback(
+    (host: readonly HostChat[]) => {
+      const news = host.filter(
+        (h) =>
+          h.alive &&
+          !procs.current.has(h.id) &&
+          !hosted.current.has(h.id) &&
+          latest.current.chats.some((c) => c.record.id === h.id)
+      )
+      for (const h of news) stale.current.add(h.id)
+      attach(news, 0)
+    },
+    [attach]
+  )
+
+  /**
+   * The phone's chats, as the Mac now has them, changed in place: one opened there joins, one
+   * closed there goes, a name follows. Nothing is started nor stopped.
+   */
+  const sync = useCallback(
+    (records: readonly { record: ChatRecord; cwd: string }[], host: readonly HostChat[]) => {
+      const known = new Map(latest.current.chats.map((c) => [c.record.id, c]))
+      const list = records.map(({ cwd, record }): ChatTab => {
+        const c = known.get(record.id)
+        if (c === undefined) {
+          const unread = host.some((h) => h.id === record.id && h.unread)
+          return { cwd, record, state: { ...initialChat, status: 'idle' }, unread }
+        }
+        // While it streams, the chat knows its session before the Mac has saved it.
+        const sessionId = procs.current.has(record.id)
+          ? (c.record.sessionId ?? record.sessionId)
+          : record.sessionId
+        const next = { ...record, sessionId }
+        return c.cwd === cwd && JSON.stringify(next) === JSON.stringify(c.record)
+          ? c
+          : { ...c, cwd, record: next }
+      })
+      const ids = new Set(list.map((c) => c.record.id))
+      for (const id of known.keys()) {
+        if (ids.has(id)) continue
+        for (const map of [procs, hosted, live, held, stale, asleep]) map.current.delete(id)
+      }
+      const same =
+        list.length === latest.current.chats.length &&
+        list.every((c, i) => c === latest.current.chats[i])
+      if (!same) setChats(list)
+      attach(host.filter((h) => h.alive && ids.has(h.id) && !known.has(h.id)))
+      follow(host.filter((h) => known.has(h.id)))
+    },
+    [attach, follow, setChats]
+  )
+
+  /**
+   * The phone's line dropped and is back: every stream was cut with it. The chat on screen and
+   * those that run are read again, the screen staying as it is until they are; the rest unload.
+   */
+  const resync = useCallback(
+    (host: readonly HostChat[]) => {
+      procs.current.clear()
+      hosted.current.clear()
+      live.current.clear()
+      queuedRef.current = []
+      recent.current = shown.current === undefined ? [] : [shown.current]
+      const alive = new Set(host.filter((h) => h.alive).map((h) => h.id))
+      for (const c of latest.current.chats) if (!alive.has(c.record.id)) unload(c.record.id)
+      follow(host)
+      const id = shown.current
+      if (id === undefined || alive.has(id)) return
+      stale.current.add(id)
+      void wake(id).catch(() => {})
+    },
+    [follow, unload, wake]
   )
 
   const add = useCallback(
@@ -841,8 +913,10 @@ export function useChats(hooks: Hooks) {
         void send(id, text)
         return
       }
-      edit(id, (c) => ({ ...c, state: addNote(c.state, note, crypto.randomUUID()) }))
-      void write(id, userLine(text, null))
+      const uuid = crypto.randomUUID()
+      quiet.current.add(uuid)
+      edit(id, (c) => ({ ...c, state: addNote(c.state, note, uuid) }))
+      void write(id, userLine(text, null, uuid))
     },
     [edit, send, write]
   )
@@ -991,7 +1065,10 @@ export function useChats(hooks: Hooks) {
       procs.current.delete(id)
       live.current.delete(id)
       setChats((list) => list.filter((c) => c.record.id !== id))
-      void proc?.then(async () => invoke('chat_stop', { id })).catch(() => {})
+      void proc
+        ?.catch(() => {})
+        .then(async () => invoke('chat_stop', { id }))
+        .catch(() => {})
     },
     [setChats]
   )
@@ -1004,12 +1081,14 @@ export function useChats(hooks: Hooks) {
       clear,
       close,
       create,
+      follow,
       interrupt,
       live$,
       mcp,
       openSession,
       rename,
       restore,
+      resync,
       seen,
       send,
       setAccount,
@@ -1019,6 +1098,7 @@ export function useChats(hooks: Hooks) {
       signIn,
       stopTask,
       switchAssistant,
+      sync,
       tell,
       unqueue,
       view,
@@ -1032,12 +1112,14 @@ export function useChats(hooks: Hooks) {
       clear,
       close,
       create,
+      follow,
       interrupt,
       live$,
       mcp,
       openSession,
       rename,
       restore,
+      resync,
       seen,
       send,
       setAccount,
@@ -1046,6 +1128,7 @@ export function useChats(hooks: Hooks) {
       shell,
       signIn,
       switchAssistant,
+      sync,
       tell,
       unqueue,
       view,

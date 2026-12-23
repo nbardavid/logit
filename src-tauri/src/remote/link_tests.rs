@@ -439,3 +439,23 @@ fn a_wrong_room_key_is_reported() {
     assert!(!ready);
     assert_eq!(why, "the relay refused this Mac's room key");
 }
+
+#[test]
+fn the_catalog_and_the_pages_written_show_as_a_change() {
+    let _g = TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    test_home("saved");
+    let data = crate::store::data_dir();
+    let write = |file: &str, text: &str| {
+        // Two writes in one clock tick would date the same.
+        std::thread::sleep(Duration::from_millis(15));
+        crate::store::write_atomic(&data.join(file), text).unwrap();
+        saved_at(&data)
+    };
+    let first = write("catalog.json", "{}");
+    assert_eq!(first, saved_at(&data), "nothing written, nothing said");
+    let page = write("reports/w/report.json", "{}");
+    assert_ne!(first, page);
+    let again = write("reports/w/report.json", "{ }");
+    assert_ne!(page, again, "a page replaced");
+    assert_ne!(again, write("catalog.json", "{ }"), "the catalog replaced");
+}

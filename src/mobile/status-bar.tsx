@@ -46,6 +46,21 @@ export function MacMark({ status }: { status: LinkStatus }) {
   )
 }
 
+/** A reconnect of a second says nothing: the screen stays as it is. Bad news shows at once. */
+function useCalm(line: ReturnType<typeof statusLine>) {
+  const [slow, setSlow] = useState(false)
+  const passing = line !== null && !line.stale
+  useEffect(() => {
+    if (!passing) return
+    const timer = setTimeout(() => setSlow(true), 1200)
+    return () => {
+      clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [passing])
+  return passing && !slow ? null : line
+}
+
 /** The line itself; it folds away (height and fade) when the Mac is back. */
 export function StatusLine({
   network,
@@ -56,7 +71,7 @@ export function StatusLine({
   now: number
   network: boolean
 }) {
-  const line = statusLine(status, now, network)
+  const line = useCalm(statusLine(status, now, network))
   // The last words stay while the row folds, so it never empties before it closes.
   const [last, setLast] = useState(line)
   if (line !== null && (last?.text !== line.text || last.stale !== line.stale)) setLast(line)

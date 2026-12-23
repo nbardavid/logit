@@ -86,10 +86,9 @@ const ALLOWED: Record<string, string[]> = {
   'app/tab-bar.tsx': ['#000'],
   // The stroke itself, set once per window.
   'main.tsx': ['strokeWidth={1.5}'],
-  // The veil behind the phone's sheets.
-  'mobile/actions.tsx': ['bg-black'],
   'mobile/main.tsx': ['strokeWidth={1.75}'],
-  'mobile/workspace.tsx': ['bg-black'],
+  // The veil behind the phone's panels and sheets.
+  'mobile/panels.tsx': ['bg-black'],
   'report/blocks/primitives.tsx': ['strokeWidth={2.2}'],
 }
 

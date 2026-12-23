@@ -27,12 +27,14 @@ class FakeSocket implements SocketLike {
   onmessage: ((ev: { data: unknown }) => void) | null = null
   onclose: ((ev: { code: number; reason: string }) => void) | null = null
   open = true
+  /** Dead without a word, as a page's socket after the phone slept. */
+  frozen = false
   constructor(
     private relay: FakeRelay,
     readonly conn: number
   ) {}
   send(data: string) {
-    if (this.open) this.relay.fromPhone(this, data)
+    if (this.open && !this.frozen) this.relay.fromPhone(this, data)
   }
   close(code = 1000) {
     this.relay.closed(this, code)
@@ -40,7 +42,7 @@ class FakeSocket implements SocketLike {
   /** The relay's frame to the phone, after the current task, as a socket would. */
   deliver(msg: object) {
     const data = JSON.stringify(msg)
-    setTimeout(() => this.open && this.onmessage?.({ data }), 0)
+    setTimeout(() => this.open && !this.frozen && this.onmessage?.({ data }), 0)
   }
 }
 
@@ -98,6 +100,10 @@ class FakeRelay {
       host.opened(p)
       p.deliver({ t: 'host_online' })
     }
+  }
+  /** Every phone socket goes dead, with no close. */
+  freeze() {
+    for (const p of this.phones) p.frozen = true
   }
   /** The network drops: every phone socket ends abnormally. */
   drop() {
@@ -252,7 +258,15 @@ async function until(what: () => boolean, ms = 2000) {
   }
 }
 
-async function setup(opts: { paired?: boolean; offline?: number; reopen?: boolean } = {}) {
+async function setup(
+  opts: {
+    paired?: boolean
+    offline?: number
+    reopen?: boolean
+    silence?: number
+    stale?: number
+  } = {}
+) {
   const host = await FakeHost.make()
   const relay = new FakeRelay(host)
   if (opts.offline !== undefined) relay.hostOffline(opts.offline)
@@ -268,6 +282,7 @@ async function setup(opts: { paired?: boolean; offline?: number; reopen?: boolea
     backoff: { first: 10, max: 40 },
     name: 'iPhone',
     reopen: opts.reopen,
+    silence: { dead: opts.silence ?? 60_000, stale: opts.stale ?? 60_000 },
     socket: relay.socket,
     store,
   })
@@ -483,5 +498,54 @@ test('a call past one relay frame goes in parts the host joins', async () => {
   expect(callFrames({ args: {}, cmd: 'catalog', id: 1 })).toEqual([
     '{"args":{},"cmd":"catalog","id":1}',
   ])
+  link.close()
+})
+
+test('a line gone silent is dropped and dialled again, by itself', async () => {
+  const { link, relay, statuses } = await setup({ paired: true, silence: 60 })
+  await until(() => statuses.at(-1) === 'online')
+  // The page slept: the socket is dead, and nobody says so.
+  relay.freeze()
+  await until(() => relay.dials === 2 && statuses.at(-1) === 'online')
+  link.close()
+})
+
+test('a line that speaks is kept', async () => {
+  const { host, link, relay, statuses } = await setup({ paired: true, silence: 80 })
+  await until(() => statuses.at(-1) === 'online')
+  for (let i = 0; i < 12; i++) {
+    const ws = relay.phones[0]
+    if (ws) await host.send(ws, { event: 'host_list', list: {} })
+    await tick(20)
+  }
+  expect(relay.dials).toBe(1)
+  link.close()
+})
+
+test('back on screen, a silent line is replaced at once; a fresh one is kept', async () => {
+  const { link, relay, statuses } = await setup({ paired: true, silence: 60_000, stale: 30 })
+  await until(() => statuses.at(-1) === 'online')
+  link.wake()
+  expect(relay.dials).toBe(1)
+  relay.freeze()
+  await tick(50)
+  link.wake()
+  expect(relay.dials).toBe(2)
+  await until(() => statuses.at(-1) === 'online')
+  expect(await link.invoke('catalog')).toEqual(CATALOG)
+  link.close()
+})
+
+test('a read under way when the line drops is asked again; an action is not', async () => {
+  const { host, link, relay, statuses } = await setup({ paired: true })
+  await until(() => statuses.at(-1) === 'online')
+  relay.freeze()
+  const read = link.invoke('catalog')
+  const action = link.invoke('chat_send', { id: 'c', line: 'x' }).catch((error: unknown) => error)
+  await tick(20)
+  relay.drop()
+  expect(await action).toBe('connection lost')
+  expect(await read).toEqual(CATALOG)
+  expect(host.calls.map((c) => c.cmd)).toEqual(['catalog'])
   link.close()
 })

@@ -2,21 +2,17 @@
 // several, a composer pinned over the keyboard), the menu (the sidebar) behind the left
 // button, its Report page and PR (Merge when ready) in a panel from the right. The chats run
 // through the desktop's own `useChats`, over the link: what streams on the Mac streams here.
-import { invoke } from '@tauri-apps/api/core'
 import {
-  ArrowUpIcon,
   ChevronDownIcon,
   FileTextIcon,
-  GitMergeIcon,
   GitPullRequestIcon,
   MenuIcon,
   PlusIcon,
-  SquareIcon,
   XIcon,
 } from 'lucide-react'
 import {
   type ReactNode,
-  type RefObject,
+  type Ref,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -25,43 +21,47 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { ErrorLine } from '@/components/ui/error-line'
 import { IconButton } from '@/components/ui/icon-button'
 import { Pressable } from '@/components/ui/pressable'
 import { Segmented } from '@/components/ui/segmented'
-import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
+import { Arrive } from '@/lib/presence'
 
 import type { HostList } from '../app/use-host'
 import type { Reports } from '../app/use-reports'
 import type { Catalog, Project, Workspace } from '../model/catalog'
 
-import { type CardHandle, numbersOf, QuestionCard } from '../app/question-card'
 import { reportTab } from '../app/report-view'
-import { colourWord, workspaceFacts } from '../app/sidebar'
-import { Dot } from '../app/status-dot'
-import { Transcript } from '../app/transcript'
+import { colourWord } from '../app/sidebar'
 import { turnsEnded, useChats, useLiveChat } from '../app/use-chats'
 import { useModels } from '../app/use-models'
-import { initialChat, type Permission, questionsOf, toolSummary } from '../chat/model'
-import { prHeadline, type PullRequest, toPullRequest } from '../git/pr'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { reportedModel } from '../model/agents'
-import { firstTab, workspaceTabs } from './model'
+import { ChatPane } from './chat'
+import { firstTab, shownName, workspaceTabs } from './model'
+import { Drawer, Quiet } from './panels'
+import { PrBar, usePr } from './pr'
+
+const NO_CHATS: HostList['chats'] = []
 
 interface Props {
   ws: Workspace
   project: Project
   catalog: Catalog
-  hostList: HostList
+  /** null until the Mac has said what it runs: no chat is read before. */
+  hostList: HostList | null
+  /** How many times the link came back: each time, the chats are read again. */
+  epoch: number
   reports: Reports
-  /** The Mac answers: offline, nothing can be sent. */
+  /** The Mac answers right now. */
   online: boolean
+  /** The Mac can't be reached: nothing can be sent. A moment's reconnect is not that. */
+  away: boolean
   /** Opens the menu (the workspace list). */
   onMenu: () => void
   /** The right panel (Report and PR) is open. */
   side: boolean
   onSide: (open: boolean) => void
+  sidePanel: Ref<HTMLElement>
   /** What the phone says about the Mac (connecting, unreachable), under the header. */
   banner?: ReactNode
   /** The chat to show first (one just made from the phone). */
@@ -75,8 +75,10 @@ interface Props {
 }
 
 export function WorkspaceScreen({
+  away,
   banner,
   catalog,
+  epoch,
   hostList,
   onActions,
   onAskPr,
@@ -87,6 +89,7 @@ export function WorkspaceScreen({
   project,
   reports,
   side,
+  sidePanel,
   startOn = null,
   ws,
 }: Props) {
@@ -106,7 +109,7 @@ export function WorkspaceScreen({
   const chats = useChats({
     accountOf: async (_workspace, chosen) => chosen ?? project.accounts?.[0] ?? DEFAULT_ACCOUNT,
     canStart: (id) =>
-      sent.current.has(id) || host.current.chats.some((h) => h.id === id && h.alive),
+      sent.current.has(id) || (host.current?.chats ?? NO_CHATS).some((h) => h.id === id && h.alive),
     modelOf: (reported, current) => reportedModel(reported, current, models),
     onArtifact: () => {},
     onAttention: () => {},
@@ -118,23 +121,32 @@ export function WorkspaceScreen({
     onSent: () => {},
   })
 
-  // Once per screen: a reconnect or a new chat on the Mac builds a fresh screen (its key).
-  const { restore } = chats
+  // As the Mac has them: a chat opened, closed, named or woken there follows here, in place.
+  const { resync, sync, view } = chats
+  const ran = hostList?.chats ?? NO_CHATS
   useEffect(() => {
-    restore(
+    sync(
       records.map((record) => ({ cwd: ws.path, record })),
-      host.current.chats
+      ran
     )
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the chats as they were on entry
-  }, [restore])
+  }, [records, ran, sync, ws.path])
+  // The link came back: every stream was cut with it.
+  const [entered] = useState(epoch)
+  useEffect(() => {
+    if (epoch !== entered) resync(host.current?.chats ?? NO_CHATS)
+  }, [epoch, entered, resync])
 
   // The chat on screen: the one that waits on the user (its question is asked only there),
   // else the first. Picked once, the user's pick holds.
   const own = new Set(records.map((r) => r.id))
-  const [waitingOnEntry] = useState(
-    () => hostList.chats.find((h) => own.has(h.id) && h.waiting)?.id ?? null
-  )
+  const [waitingOnEntry] = useState(() => ran.find((h) => own.has(h.id) && h.waiting)?.id ?? null)
   const [picked, setPicked] = useState<string | null>(startOn === null ? null : `chat:${startOn}`)
+  // One just made from here comes on screen.
+  const [started, setStarted] = useState(startOn)
+  if (started !== startOn) {
+    setStarted(startOn)
+    if (startOn !== null) setPicked(`chat:${startOn}`)
+  }
   const tabs = workspaceTabs(false, records)
   const tab =
     picked !== null && tabs.some((t) => t.id === picked) ? picked : firstTab(tabs, waitingOnEntry)
@@ -147,17 +159,27 @@ export function WorkspaceScreen({
   }, [side])
   const chatId = tab.startsWith('chat:') && tab !== 'chat:new' ? tab.slice(5) : null
 
-  const { view } = chats
+  const known = hostList !== null
+  const held = chatId !== null && chats.chats.some((c) => c.record.id === chatId)
   useEffect(() => {
-    if (chatId !== null) return view(chatId)
-  }, [chatId, view])
+    if (chatId !== null && held && known) return view(chatId)
+  }, [chatId, held, known, view])
+
+  /** Something the user does in a chat may start its Claude; only while it goes out. */
+  const acting = async (id: string, run: () => Promise<void>) => {
+    sent.current.add(id)
+    try {
+      await run()
+    } finally {
+      sent.current.delete(id)
+    }
+  }
 
   const chat = chats.chats.find((c) => c.record.id === chatId)
   // The chat on screen redraws on every line; the rest of the page only on what it shows.
   const liveState = useLiveChat(chats, chatId ?? '')
-  const facts = workspaceFacts(ws, catalog.chats)
   const word = colourWord(ws.path)
-  const title = ws.name === word ? (facts.task ?? ws.name) : ws.name
+  const title = shownName(ws, catalog.chats)
 
   const pr = usePr(ws.path, turnsEnded(chats.chats, ws.id), online)
   const report =
@@ -200,6 +222,7 @@ export function WorkspaceScreen({
             size="icon-touch"
             variant="touch"
             tip={false}
+            disabled={away}
             onClick={onNewChat}
           >
             <PlusIcon />
@@ -207,6 +230,7 @@ export function WorkspaceScreen({
           <IconButton
             label="Report"
             size="icon-touch"
+            className="relative"
             variant="touch"
             tip={false}
             onClick={() => onSide(true)}
@@ -220,12 +244,12 @@ export function WorkspaceScreen({
         {tabs.length > 1 && <Tabs tabs={tabs} tab={tab} onTab={setPicked} />}
       </header>
       {banner}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <Arrive on={tab} className="relative flex min-h-0 flex-1 flex-col">
         {tab === 'chat:new' && (
           <Quiet>
             <span className="flex flex-col items-center gap-3">
               No chat here yet.
-              <Button variant="outline" size="touch" disabled={!online} onClick={onNewChat}>
+              <Button variant="outline" size="touch" disabled={away} onClick={onNewChat}>
                 New chat
               </Button>
             </span>
@@ -237,20 +261,27 @@ export function WorkspaceScreen({
             cwd={ws.path}
             place={title}
             chat={chat && liveState ? { ...chat, state: liveState } : chat}
-            online={online}
-            onSend={async (text) => {
-              sent.current.add(chatId)
-              await chats.send(chatId, text)
-            }}
+            chatId={chatId}
+            away={away}
+            hasPast={records.some((r) => r.id === chatId && r.sessionId !== null)}
+            onSend={async (text) => acting(chatId, async () => chats.send(chatId, text))}
             onAnswer={(permission, choice, answers) => {
-              sent.current.add(chatId)
-              void chats.answer(chatId, permission, choice, answers)
+              // A refusal is the link's: the chat is read again with it, question included.
+              acting(chatId, async () => chats.answer(chatId, permission, choice, answers)).catch(
+                () => {}
+              )
             }}
             onStop={() => chats.interrupt(chatId)}
           />
         )}
-      </div>
-      <Drawer side="right" open={side} label="Report" onClose={() => onSide(false)}>
+      </Arrive>
+      <Drawer
+        side="right"
+        panel={sidePanel}
+        open={side}
+        label="Report"
+        onClose={() => onSide(false)}
+      >
         <div className="pt-safe flex h-12 flex-none items-center border-b pr-1 pl-4">
           <span className="text-foreground flex-1 text-touch-lg font-semibold">Report</span>
           <IconButton
@@ -267,7 +298,7 @@ export function WorkspaceScreen({
           <div className="flex h-12 flex-none items-center gap-2.5 border-b px-4">
             <GitPullRequestIcon className="text-label size-4 flex-none" />
             <span className="text-label flex-1 text-touch">No pull request</span>
-            <Button variant="outline" size="touch" disabled={!online} onClick={onAskPr}>
+            <Button variant="outline" size="touch" disabled={away} onClick={onAskPr}>
               Ask for PR
             </Button>
           </div>
@@ -282,59 +313,6 @@ export function WorkspaceScreen({
           )}
         </div>
       </Drawer>
-    </div>
-  )
-}
-
-/**
- * A panel over the screen from one side, as the desktop's sidebar and right panel: it slides in
- * over a veil, and a tap on the veil (or a swipe back, or the system's back) closes it. Kept
- * mounted, so what it shows stays where it was.
- */
-export function Drawer({
-  children,
-  label,
-  onClose,
-  open,
-  side,
-}: {
-  side: 'left' | 'right'
-  open: boolean
-  label: string
-  onClose: () => void
-  children: ReactNode
-}) {
-  return (
-    <>
-      <div
-        aria-hidden
-        className={cn(
-          'absolute inset-0 z-20 bg-black/25 transition-opacity duration-200 ease-out',
-          open ? 'opacity-100' : 'pointer-events-none opacity-0'
-        )}
-        onClick={onClose}
-      />
-      <aside
-        aria-label={label}
-        inert={!open}
-        className={cn(
-          'bg-background absolute inset-y-0 z-30 flex w-[min(86vw,380px)] flex-col transition-[transform,box-shadow] duration-260 ease-settle motion-reduce:transition-none',
-          side === 'left' ? 'left-0' : 'right-0',
-          open && 'translate-x-0 shadow-dialog',
-          !open && side === 'left' && '-translate-x-full',
-          !open && side === 'right' && 'translate-x-full'
-        )}
-      >
-        {children}
-      </aside>
-    </>
-  )
-}
-
-function Quiet({ children }: { children: ReactNode }) {
-  return (
-    <div className="text-muted-foreground animate-in fade-in grid flex-1 place-items-center px-8 pb-24 text-center text-touch duration-160">
-      {children}
     </div>
   )
 }
@@ -358,358 +336,6 @@ function Tabs({
         value={tab}
         onChange={onTab}
       />
-    </div>
-  )
-}
-
-/** The workspace's PR, read on entry, after each turn and when the Mac comes back. */
-function usePr(path: string, turns: number, online: boolean) {
-  const [value, setValue] = useState<PullRequest | null>(null)
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    if (!online) return
-    let live = true
-    invoke<string | null>('pr_view', { path }).then(
-      (raw) => {
-        if (live) setValue(raw === null ? null : toPullRequest(raw))
-      },
-      () => {
-        // gh didn't answer: what showed stays.
-      }
-    )
-    return () => {
-      live = false
-    }
-  }, [path, turns, online, tick])
-  return { refresh: () => setTick((n) => n + 1), value }
-}
-
-const PR_INK = {
-  blocked: 'text-critical-ink',
-  neutral: 'text-muted-foreground',
-  ok: 'text-good-ink',
-}
-
-/**
- * The PR in one line under the header: its number, where it stands, and Merge when it can
- * go. Merge asks once in place ("Merge into main?"), then runs gh's merge on the Mac.
- */
-function PrBar({
-  online,
-  onMerged,
-  path,
-  pr,
-}: {
-  pr: PullRequest
-  path: string
-  online: boolean
-  onMerged: () => void
-}) {
-  const head = prHeadline(pr)
-  const [step, setStep] = useState<'idle' | 'ask' | 'merging' | { error: string }>('idle')
-  if (pr.state === 'Closed') return null
-  const failing = pr.checks.some((c) => c.state === 'failing')
-  const merge = async () => {
-    setStep('merging')
-    try {
-      await invoke('pr_merge', { path })
-      setStep('idle')
-      onMerged()
-    } catch (error) {
-      setStep({ error: error instanceof Error ? error.message : String(error) })
-    }
-  }
-  const asking = step === 'ask'
-  return (
-    <div className="border-b px-4">
-      <div className="flex h-12 items-center gap-2.5">
-        {head.icon === 'merged' ? (
-          <GitMergeIcon className="text-merge size-4 flex-none" />
-        ) : (
-          <GitPullRequestIcon className="text-label size-4 flex-none" />
-        )}
-        <span className="text-foreground flex-none text-touch font-medium tabular-nums">
-          #{pr.number}
-        </span>
-        <span className={cn('min-w-0 flex-1 truncate text-touch', PR_INK[head.tone])}>
-          {asking ? `Into ${pr.base}${failing ? ', checks failing' : ''}?` : head.label}
-        </span>
-        {head.action === 'merge' && !asking && (
-          <Button
-            size="touch"
-            variant="merge"
-            disabled={!online || step === 'merging'}
-            onClick={() => setStep('ask')}
-          >
-            {step === 'merging' ? <Dot tone="working" /> : 'Merge'}
-          </Button>
-        )}
-        {asking && (
-          <span className="animate-in fade-in flex flex-none gap-2 duration-120">
-            <Button variant="outline" size="touch" onClick={() => setStep('idle')}>
-              No
-            </Button>
-            <Button
-              size="touch"
-              variant={failing ? 'destructive' : 'merge'}
-              disabled={!online}
-              onClick={() => void merge()}
-            >
-              Merge
-            </Button>
-          </span>
-        )}
-      </div>
-      {typeof step === 'object' && (
-        <p className="text-critical-ink -mt-1 pb-2.5 text-touch-xs break-words">
-          Couldn&rsquo;t merge: {step.error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-/** Claude asks to use a tool: what it would run, then Deny, Always allow and Allow. */
-function PermissionRow({
-  cwd,
-  disabled,
-  onAnswer,
-  permission,
-}: {
-  cwd: string
-  permission: Permission
-  disabled: boolean
-  onAnswer: (choice: 'allow' | 'always' | 'deny') => void
-}) {
-  return (
-    <div
-      role="alertdialog"
-      aria-label={`Allow ${permission.toolName}?`}
-      className="animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-2.5 border-t px-4 pt-3 pb-1 duration-200"
-    >
-      <div className="flex min-w-0 items-start gap-2.5">
-        <span className="grid h-5 w-3 flex-none place-items-center">
-          <Dot tone="waiting" />
-        </span>
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-foreground text-touch font-medium">{permission.toolName}</span>
-          <code className="text-foreground line-clamp-4 font-mono text-touch-xs whitespace-pre-wrap wrap-anywhere">
-            {toolSummary(permission.toolName, permission.input, cwd) || permission.description}
-          </code>
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size="touch"
-          className="flex-1"
-          disabled={disabled}
-          onClick={() => onAnswer('deny')}
-        >
-          Deny
-        </Button>
-        {permission.suggestions.length > 0 && (
-          <Button
-            variant="secondary"
-            size="touch"
-            className="flex-1"
-            disabled={disabled}
-            onClick={() => onAnswer('always')}
-          >
-            Always allow
-          </Button>
-        )}
-        <Button
-          size="touch"
-          className="flex-1"
-          disabled={disabled}
-          onClick={() => onAnswer('allow')}
-        >
-          Allow
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-function ChatPane({
-  chat,
-  cwd,
-  onAnswer,
-  online,
-  onSend,
-  onStop,
-  place,
-}: {
-  chat: ReturnType<typeof useChats>['chats'][number] | undefined
-  cwd: string
-  place: string
-  online: boolean
-  onSend: (text: string) => Promise<void>
-  onAnswer: (
-    permission: Permission,
-    choice: 'allow' | 'always' | 'deny',
-    answers?: Record<string, string>
-  ) => void
-  onStop: () => void
-}) {
-  const state = chat?.state ?? initialChat
-  const permission = state.pending[0]
-  const questions = permission ? questionsOf(permission) : null
-  const working = state.status === 'working' || state.status === 'starting'
-  const card = useRef<CardHandle | null>(null)
-  const answer = useRef(onAnswer)
-  answer.current = onAnswer
-  const stopping = state.stopping
-  const questionCard = useMemo(() => {
-    const asked = permission ? questionsOf(permission) : null
-    if (permission === undefined || asked === null) return null
-    return (
-      <QuestionCard
-        key={permission.requestId}
-        cwd={cwd}
-        handle={card}
-        permission={permission}
-        questions={asked}
-        disabled={stopping || !online}
-        onAnswer={(choice, answers) => answer.current(permission, choice, answers)}
-      />
-    )
-  }, [permission, stopping, online, cwd])
-
-  return (
-    <>
-      <Transcript
-        memory={chat?.record.id}
-        cwd={cwd}
-        place={place}
-        state={state}
-        blocked={false}
-        question={questionCard}
-      />
-      <div className="pb-safe bg-background">
-        {permission !== undefined && questions === null && (
-          <PermissionRow
-            cwd={cwd}
-            permission={permission}
-            disabled={stopping || !online}
-            onAnswer={(choice) => onAnswer(permission, choice)}
-          />
-        )}
-        <Composer
-          online={online}
-          working={working}
-          stopping={stopping}
-          question={questions !== null}
-          card={card}
-          onSend={onSend}
-          onStop={onStop}
-        />
-      </div>
-    </>
-  )
-}
-
-/**
- * The prompt field: 16px (iOS zooms into anything smaller), growing to a third of the screen.
- * Return makes a new line, the button sends; while Claude works and the field is empty, the
- * button stops it. While a question waits, the field answers it: empty sends the picks, a
- * number picks, words are a free answer.
- */
-function Composer({
-  card,
-  online,
-  onSend,
-  onStop,
-  question,
-  stopping,
-  working,
-}: {
-  online: boolean
-  working: boolean
-  stopping: boolean
-  question: boolean
-  card: RefObject<CardHandle | null>
-  onSend: (text: string) => Promise<void>
-  onStop: () => void
-}) {
-  const [draft, setDraft] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const field = useRef<HTMLTextAreaElement>(null)
-
-  useLayoutEffect(() => {
-    const el = field.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight / 3))}px`
-  }, [draft])
-
-  const text = draft.trim()
-  const stop = working && text === '' && !question
-  const submit = () => {
-    if (!online) return
-    if (stop) {
-      onStop()
-      return
-    }
-    setError(null)
-    if (question && card.current) {
-      const numbers = numbersOf(text)
-      if (text === '') card.current.submit()
-      else if (numbers !== null) card.current.numbers(numbers)
-      else card.current.type(text)
-      setDraft('')
-      return
-    }
-    if (text === '') return
-    setDraft('')
-    onSend(text).catch((error_: unknown) => {
-      setDraft((now) => (now === '' ? text : now))
-      setError(error_ instanceof Error ? error_.message : String(error_))
-    })
-  }
-
-  let placeholder = 'Message Claude'
-  if (!online) placeholder = 'Your Mac is away'
-  else if (question) placeholder = 'Or type an answer'
-  else if (working) placeholder = 'Queue a message'
-
-  return (
-    <div className="px-3 pt-2">
-      {error !== null && (
-        <ErrorLine touch className="px-1 pb-1.5">
-          Couldn&rsquo;t send: {error}
-        </ErrorLine>
-      )}
-      <div
-        className={cn(
-          'bg-background focus-within:border-line-strong flex items-end gap-2 rounded-touch border py-1 pr-1 pl-4 transition-[border-color,opacity] duration-120',
-          !online && 'opacity-60'
-        )}
-      >
-        <Textarea
-          look="bare"
-          ref={field}
-          rows={1}
-          value={draft}
-          disabled={!online}
-          placeholder={placeholder}
-          aria-label="Message"
-          enterKeyHint="enter"
-          className="min-h-[34px] py-[7px] text-touch-lg leading-5"
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <IconButton
-          size="icon-send"
-          label={stop ? 'Stop' : 'Send'}
-          disabled={!online || (stop ? stopping : text === '' && !question)}
-          onClick={submit}
-          tip={false}
-          variant="default"
-        >
-          {stop ? <SquareIcon className="size-3.5 fill-current" /> : <ArrowUpIcon />}
-        </IconButton>
-      </div>
     </div>
   )
 }

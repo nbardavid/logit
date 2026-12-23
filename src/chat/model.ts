@@ -547,14 +547,15 @@ export function reduceLine(state: ChatState, line: string, now = Date.now()): Ch
       }
     }
     case 'logit_sent': {
-      // What a window wrote to Claude, replayed to the next window: its prompts and answers.
+      // What a window (or the phone) wrote to Claude: its prompts and answers.
       const sent = obj(m.message)
       if (sent.type === 'control_response')
         return resolvePermission(state, str(obj(sent.response).request_id))
-      if (sent.type !== 'user') return state
-      const content = obj(sent.message).content
-      const text = promptText(content)
-      const images = imagesOf(content)
+      // `shouldQuery: false`: what the app told Claude on the side, never a prompt.
+      if (sent.type !== 'user' || sent.shouldQuery === false) return state
+      if ([...state.turns, ...state.queued].some((t) => t.id === sent.uuid)) return state
+      const { content } = obj(sent.message)
+      const [text, images] = [promptText(content), imagesOf(content)]
       if (text === '' && images.length === 0) return state
       return sendTurn(state, text, str(sent.uuid) || `u${state.turns.length}`, images)
     }
