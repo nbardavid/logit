@@ -329,6 +329,9 @@ pub struct Chrome {
     making: Mutex<()>,
     /// The app is closing: nothing starts Chrome again.
     leaving: AtomicBool,
+    /// What the window was told.
+    #[cfg(test)]
+    told: Mutex<Vec<(String, Value)>>,
 }
 
 /// What the panel sends: the user's hand and keys in the page.
@@ -370,6 +373,27 @@ pub enum Input {
     Copy { cut: bool },
     /// An option of the native list the page showed.
     Pick { index: u32 },
+    /// The user points at an element for the agent (`page/grab.js`): the page is told nothing.
+    Grab { event: Pointing, x: f64, y: f64 },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pointing {
+    Over,
+    Take,
+    Off,
+}
+
+/// `page/grab.js` with what it stands on, for this Mac's pages only: `watch.js`, run before it,
+/// leaves its mark on no other.
+fn grab_script() -> String {
+    let (find, source, grab) = (
+        include_str!("page/find.js"),
+        include_str!("page/source.js"),
+        include_str!("page/grab.js"),
+    );
+    format!("(() => {{\nif (window !== top || !window[Symbol.for('logit')] || !window.logitHint) return\n{find}\n{source}\n{grab}\n}})()")
 }
 
 impl Chrome {
@@ -381,6 +405,8 @@ impl Chrome {
     }
 
     fn emit(&self, event: &str, payload: Value) {
+        #[cfg(test)]
+        lock(&self.told).push((event.to_string(), payload.clone()));
         if let Some(app) = &self.app {
             let _ = app.emit_to("main", event, payload);
         }
@@ -558,7 +584,11 @@ impl Chrome {
             .to_string();
         let s = &session;
         wire.post(s, "Runtime.addBinding", json!({ "name": HINT }));
-        for script in [include_str!("page/watch.js"), include_str!("page/hints.js")] {
+        for script in [
+            include_str!("page/watch.js"),
+            include_str!("page/hints.js"),
+            &grab_script(),
+        ] {
             let source = json!({ "source": script, "runImmediately": true });
             wire.post(s, "Page.addScriptToEvaluateOnNewDocument", source);
         }
@@ -823,6 +853,16 @@ impl Chrome {
                             }
                         }
                     }
+                }
+                Input::Grab { event, x, y } => {
+                    let call = match event {
+                        Pointing::Over => "over",
+                        Pointing::Take => "take",
+                        Pointing::Off => "off",
+                    };
+                    let zoom = self.zoom(label);
+                    let js = format!("window[Symbol.for('logit-grab')]?.{call}({x}, {y}, {zoom})");
+                    wire.post(&session, "Runtime.evaluate", json!({ "expression": js }));
                 }
                 other => {
                     for (method, params) in pressed(&other) {
@@ -1135,7 +1175,7 @@ fn pressed(input: &Input) -> Vec<(&'static str, Value)> {
             "Runtime.evaluate",
             json!({ "expression": format!("window[Symbol.for('logit-pick')]?.({index})") }),
         )],
-        Input::Copy { .. } => vec![],
+        Input::Copy { .. } | Input::Grab { .. } => vec![],
     }
 }
 
@@ -1515,6 +1555,123 @@ pub mod tests {
         until("still signed in", || signed("b"));
         chrome.quit();
         until("closed again", || chrome.running().is_none());
+        let _ = std::fs::remove_dir_all(&profile);
+    }
+
+    #[test]
+    #[ignore = "starts Chrome"]
+    fn an_element_is_taken_and_the_page_hears_nothing() {
+        let (url, profile) = (serve(), std::env::temp_dir().join("logit-chrome-grab-test"));
+        let _ = std::fs::remove_dir_all(&profile);
+        let chrome = Arc::new(Chrome::default());
+        chrome.open(&profile, "a", &url).unwrap();
+        let is = |js: &str| chrome.eval("a", js) == Some(Value::Bool(true));
+        until("loaded", || is("!!document.querySelector('#o')"));
+        // Drawn at half its size.
+        let space = Space {
+            width: 620.0,
+            height: 500.0,
+            scale: 2.0,
+        };
+        chrome.show("a", space, Channel::new(|_| Ok(())));
+        assert_eq!(chrome.zoom("a"), 0.5);
+        let other = serve();
+        let body = format!(
+            r#"<style>.x{{position:absolute;left:400px;width:240px;height:40px;box-sizing:border-box;border:0}}</style>
+            <button class="x cta" data-testid="pay" style="top:0;font-size:16px"><svg width=16 height=16><path d="M0 0h16v16H0z"/></svg> Pay $48</button>
+            <label class=x style="top:50px;height:20px" for=mail>Email</label>
+            <input class=x id=mail style="top:70px" value="old@site.test">
+            <input class=x id=pass type=password aria-label=Password style="top:120px">
+            <form class=x style="top:170px;height:100px"><h2>Card for hunter22</h2><p>hunter22 typed@site.test</p><input id=again type=text></form>
+            <div class=x id=shade style="top:280px"></div>
+            <iframe class=x src="/in" style="top:330px;height:200px"></iframe>
+            <iframe class=x src="{other}/away" style="top:540px;height:100px"></iframe>
+            <div class=x contenteditable style="top:650px" aria-label=Note>secret note</div>"#
+        );
+        chrome.eval(
+            "a",
+            &format!(
+                "document.body.innerHTML = {}; mail.value = 'typed@site.test'; pass.value = 'hunter22';\
+                 shade.attachShadow({{mode: 'open'}}).innerHTML = '<button style=\"width:200px;height:40px\">Shady</button>';\
+                 window.heard = 0; for (const e of ['mousemove', 'mousedown', 'mouseup', 'click', 'pointerdown', 'mouseover'])\
+                 addEventListener(e, () => heard++, true); 1",
+                json!(body)
+            ),
+        );
+        until("the frames", || {
+            is("!!document.querySelector('iframe').contentDocument?.querySelector('#b')")
+        });
+        let point = |event, x, y| chrome.input("a", vec![Input::Grab { event, x, y }]);
+        let grabs = || -> Vec<Value> {
+            let told = lock(&chrome.told);
+            let hints = told.iter().filter(|(event, _)| event == "browser-hint");
+            hints
+                .filter_map(|(_, p)| p["hint"].get("grab").cloned())
+                .collect()
+        };
+        let take = |x: f64, y: f64| {
+            let had = grabs().len();
+            point(Pointing::Take, x, y);
+            until("taken", || grabs().len() > had);
+            grabs().pop().unwrap()
+        };
+
+        point(Pointing::Over, 500.0, 20.0);
+        until("a ring", || is("!!document.querySelector('logit-grab')"));
+        assert!(grabs().is_empty(), "pointing takes nothing");
+
+        // The button, from the icon in it.
+        let pay = take(530.0, 20.0);
+        assert_eq!(
+            (&pay["kind"], &pay["name"]),
+            (&json!("button"), &json!("Pay $48"))
+        );
+        assert_eq!(pay["selector"], "button[data-testid=\"pay\"]");
+        assert!(pay["ref"].as_str().unwrap().starts_with('e'));
+        assert!(pay["look"].as_str().unwrap().starts_with("240 \u{d7} 40px"));
+        assert!(pay["html"].as_str().unwrap().contains("class=\"x cta\""));
+        assert_eq!(pay["code"], json!([]), "not React: nothing guessed");
+
+        let mail = take(500.0, 90.0);
+        assert_eq!(
+            (&mail["kind"], &mail["name"]),
+            (&json!("field"), &json!("Email"))
+        );
+        assert_eq!(mail["selector"], "#mail");
+        let pass = take(500.0, 140.0);
+        assert_eq!(pass["name"], "Password");
+        // The page repeats the password in its own words.
+        let form = take(630.0, 265.0);
+        assert_eq!(form["kind"], "form");
+        let note = take(500.0, 670.0);
+        assert_eq!(
+            (&note["kind"], &note["name"]),
+            (&json!("field"), &json!("Note"))
+        );
+        for told in [&mail, &pass, &form, &note] {
+            let told = told.to_string();
+            for kept in ["hunter22", "old@site", "secret note"] {
+                assert!(!told.contains(kept), "{kept} in {told}");
+            }
+        }
+        assert!(!mail.to_string().contains("typed@site"));
+
+        assert_eq!(take(450.0, 300.0)["name"], "Shady");
+        let inside = take(550.0, 450.0);
+        assert_eq!(
+            (&inside["name"], &inside["selector"]),
+            (&json!("Pay"), &json!("#b"))
+        );
+        assert!(inside["frame"].as_str().unwrap().ends_with("/in"));
+        assert_eq!(take(500.0, 600.0)["kind"], "frame", "another site's");
+
+        point(Pointing::Off, 0.0, 0.0);
+        until("no ring", || is("!document.querySelector('logit-grab')"));
+        assert!(is("heard === 0"), "the page heard the pointer");
+        // Without it, a click works the page as before.
+        click(&chrome, 500.0, 20.0);
+        until("a click", || is("heard > 0"));
+        chrome.leave();
         let _ = std::fs::remove_dir_all(&profile);
     }
 

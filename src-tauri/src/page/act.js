@@ -85,16 +85,6 @@ const inView = (el) => {
     el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' })
 }
 
-const at = (x, y) => {
-  let el = document.elementFromPoint(x, y)
-  while (el?.shadowRoot) {
-    const inner = el.shadowRoot.elementFromPoint(x, y)
-    if (!inner || inner === el) break
-    el = inner
-  }
-  return el
-}
-
 /** Its middle on screen, refused when something lies over it. */
 const middle = (el) => {
   inView(el)

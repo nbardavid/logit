@@ -1,11 +1,14 @@
-// Each chat's unsent prompt and images: switching tabs or workspaces never loses them, and the
-// text survives quitting too (images stay in memory: too big to keep). Other surfaces add to a
-// chat's prompt here (notes on a screen), whether its composer is on screen or not.
+// Each chat's unsent prompt, its images and what was pointed at in the Browser: switching tabs
+// or workspaces never loses them, and the text survives quitting too (images stay in memory: too
+// big to keep; so does what was pointed at: the page has moved on by then). Other surfaces add to
+// a chat's prompt here (notes on a screen, an element), whether its composer is on screen or not.
+import type { Grab } from '../chat/grab'
 import type { Image } from '../chat/model'
 
 export interface Draft {
   text: string
   images: Image[]
+  grabs?: Grab[]
 }
 
 const DRAFTS = 'logit.chat.drafts'
@@ -44,10 +47,13 @@ export function keepDraft(id: string, draft: Draft) {
  */
 export function joinDraft(draft: Draft, add: Draft): Draft {
   const images = [...draft.images, ...add.images]
+  const grabs = [...(draft.grabs ?? []), ...(add.grabs ?? [])]
+  // Nothing in words: what is being written stays as it is.
+  if (add.text === '') return { grabs, images, text: draft.text }
   const was = draft.text.trim()
-  if (was === '') return { images, text: add.text }
+  if (was === '') return { grabs, images, text: add.text }
   const parts = /^[!/]/.test(was) ? [add.text, was] : [draft.text.trimEnd(), add.text]
-  return { images, text: parts.join('\n\n') }
+  return { grabs, images, text: parts.join('\n\n') }
 }
 
 /** The composers on screen, by chat: each takes what is added to its prompt itself. */
@@ -65,3 +71,7 @@ export function addToDraft(id: string, add: Draft) {
   if (take) take(add)
   else keepDraft(id, joinDraft(draftOf(id), add))
 }
+
+/** An element taken in the Browser: a chip over the prompt, whose words stay as they are. */
+export const addGrab = (id: string, grab: Grab) =>
+  addToDraft(id, { grabs: [grab], images: [], text: '' })

@@ -5,8 +5,10 @@ import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@
 import { Textarea } from '@/components/ui/textarea'
 
 import { heldKeys, pageKey } from '../chat/page-keys'
+import { browserId } from './browser-tabs'
 import { spinner } from './git-panel'
 import { type PageInput, useChromePage } from './use-chrome-page'
+import { type Grabbing, useGrab } from './use-grab'
 
 const BUTTONS = ['left', 'middle', 'right', 'back', 'forward']
 
@@ -14,7 +16,15 @@ const BUTTONS = ['left', 'middle', 'right', 'back', 'forward']
  * A page of this Mac as Chrome draws it (src-tauri/src/chrome.rs): its picture, and over it
  * the user's own pointer and keyboard. It takes the keyboard only when clicked.
  */
-export function ChromePage({ shown, url }: { url: string; shown: boolean }) {
+export function ChromePage({
+  grabbing,
+  shown,
+  url,
+}: {
+  url: string
+  shown: boolean
+  grabbing: Grabbing
+}) {
   const [place, setPlace] = useState<HTMLDivElement | null>(null)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const keys = useRef<HTMLTextAreaElement>(null)
@@ -22,9 +32,17 @@ export function ChromePage({ shown, url }: { url: string; shown: boolean }) {
   const page = useChromePage(url, place, canvas, shown)
   const { laid, list, send } = page
 
-  const mouse = (e: MouseEvent | WheelEvent, event: (PageInput & { kind: 'mouse' })['event']) => {
+  /** Where the pointer is, in the page's own pixels. */
+  const spot = (e: { clientX: number; clientY: number }) => {
     const box = canvas?.getBoundingClientRect()
-    if (!box || !laid) return
+    if (!box || !laid) return null
+    return { x: (e.clientX - box.left) / laid.zoom, y: (e.clientY - box.top) / laid.zoom }
+  }
+  const grab = useGrab(browserId(url), spot, send, grabbing)
+
+  const mouse = (e: MouseEvent | WheelEvent, event: (PageInput & { kind: 'mouse' })['event']) => {
+    const at = spot(e)
+    if (!at || !laid) return
     const held = e.buttons % 2 === 1 ? 'left' : 'none'
     const moving = event === 'mouseMoved' || event === 'mouseWheel'
     send({
@@ -34,8 +52,7 @@ export function ChromePage({ shown, url }: { url: string; shown: boolean }) {
       event,
       kind: 'mouse',
       modifiers: heldKeys(e),
-      x: (e.clientX - box.left) / laid.zoom,
-      y: (e.clientY - box.top) / laid.zoom,
+      ...at,
       ...('deltaY' in e && { dx: e.deltaX / laid.zoom, dy: e.deltaY / laid.zoom }),
     })
   }
@@ -75,7 +92,7 @@ export function ChromePage({ shown, url }: { url: string; shown: boolean }) {
         style={
           laid
             ? {
-                cursor: page.cursor,
+                cursor: grab.on || grabbing.armed ? 'crosshair' : page.cursor,
                 height: laid.height,
                 left: laid.x,
                 top: laid.y,
@@ -88,11 +105,13 @@ export function ChromePage({ shown, url }: { url: string; shown: boolean }) {
         }
         onMouseDown={(e) => {
           e.preventDefault()
+          if (grab.press(e)) return
           keys.current?.focus({ preventScroll: true })
           mouse(e, 'mousePressed')
         }}
-        onMouseUp={(e) => mouse(e, 'mouseReleased')}
-        onMouseMove={(e) => mouse(e, 'mouseMoved')}
+        onMouseUp={(e) => void (grab.release(e) || mouse(e, 'mouseReleased'))}
+        onMouseMove={(e) => void (grab.move(e) || mouse(e, 'mouseMoved'))}
+        onMouseLeave={grab.leave}
         onContextMenu={(e) => e.preventDefault()}
       />
       <Textarea

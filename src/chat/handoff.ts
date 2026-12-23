@@ -3,6 +3,8 @@
 
 import type { ChatState, Turn } from './model'
 
+import { grabLabel } from './grab'
+
 /** How much of the conversation the new assistant reads: its end, when it is longer. */
 const HANDOFF_CHARS = 60_000
 /** A tool call's input, at most. */
@@ -34,6 +36,9 @@ function turnLines(turn: Turn): string[] {
       }
       case 'note': {
         return [`(${b.text})`]
+      }
+      case 'grabs': {
+        return b.grabs.map((g) => `[The user pointed at: ${grabLabel(g)}]\n${g.about}`)
       }
       case 'image': {
         return [`${who}: [an image]`]

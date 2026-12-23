@@ -72,6 +72,8 @@
     }
   }
   const realFetch = window.fetch
+  // For our own reads: neither counted nor listed.
+  state.fetch = (url) => realFetch.call(window, url)
   window.fetch = function (...args) {
     const [input, init] = args
     const asked = input instanceof Request ? input : null

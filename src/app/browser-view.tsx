@@ -12,6 +12,7 @@ import {
   MoveHorizontalIcon,
   RotateCwIcon,
   SmartphoneIcon,
+  SquareDashedMousePointerIcon,
   TabletIcon,
   XIcon,
 } from 'lucide-react'
@@ -156,6 +157,7 @@ export function BrowserView({
   artifact,
   chatOf,
   cover,
+  grab,
   list,
   onClose,
   onPick,
@@ -171,6 +173,8 @@ export function BrowserView({
   onPick: (url: string) => void
   onClose: (url: string) => void
   cover: ReactNode
+  /** The next click takes an element for the agent; without it, the page offers none. */
+  grab?: { armed: boolean; onArmed: (armed: boolean) => void }
   placeholder: Ref<HTMLDivElement>
 }) {
   const id = browserId(artifact.url)
@@ -202,6 +206,17 @@ export function BrowserView({
             onGo={(url) => void invoke('browser_navigate', { id, url }).catch(() => {})}
           />
         </div>
+        {grab && (
+          <IconButton
+            aria-pressed={grab.armed}
+            label="Point at an element"
+            tip={grab.armed ? 'Click an element · Esc cancels' : 'Point at an element · ⌘-click'}
+            tipSide="top"
+            onClick={() => grab.onArmed(!grab.armed)}
+          >
+            <SquareDashedMousePointerIcon className="size-4" />
+          </IconButton>
+        )}
         <SizeMenu
           size={size}
           onSize={(to) => void invoke('browser_size', { id, size: to }).catch(() => {})}

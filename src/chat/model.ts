@@ -5,7 +5,9 @@
 import { BROWSER_TOOL, isPointCall, PAGE_STEPS, pageCall } from './agent-browser'
 import { parseCommand } from './commands'
 import { type ContextUsage, parseUsage, USAGE } from './context-usage'
+import { type Grab, splitGrabs } from './grab'
 import { type Image, imagesOf } from './images'
+import { joinPrompt } from './join-prompt'
 import { isQuestionCall } from './questions'
 import { seenIn } from './seen'
 import { addShellTurn, BASH_IN, BASH_OUT, unescapeRow, withShellOutput } from './shell'
@@ -35,6 +37,8 @@ export type Block =
   | { kind: 'thinking'; text: string }
   /** An image the user pasted with a prompt: base64, as sent to Claude. */
   | ({ kind: 'image' } & Image)
+  /** What the user pointed at in the Browser, sent with a prompt. */
+  | { kind: 'grabs'; grabs: Grab[] }
   | {
       kind: 'tool'
       id: string
@@ -616,8 +620,10 @@ function harnessTurn(state: ChatState, text: string, id: string): ChatState {
   if (BASH_OUT.test(text)) return withShellOutput(state, text)
   const name = COMMAND_NAME.exec(text)?.[1]
   if (name !== undefined) {
-    const args = (COMMAND_ARGS.exec(text)?.[1] ?? '').trim()
-    const turn: Turn = { blocks: [{ args, kind: 'command', name }], id, role: 'user' }
+    const { grabs, text: args } = splitGrabs(COMMAND_ARGS.exec(text)?.[1] ?? '')
+    const blocks: Block[] = [{ args: args.trim(), kind: 'command', name }]
+    if (grabs.length > 0) blocks.push({ grabs, kind: 'grabs' })
+    const turn: Turn = { blocks, id, role: 'user' }
     return { ...state, turns: [...state.turns, turn] }
   }
   const out = (STDOUT.exec(text)?.[1] ?? '').replaceAll(ANSI, '').trim()
@@ -713,34 +719,21 @@ export function replayTranscript(lines: readonly string[]): ChatState {
 /** The local echo of what the user sent, shown before Claude answers. */
 export function addUserTurn(
   state: ChatState,
-  text: string,
+  message: string,
   id: string,
   images: readonly Image[] = []
 ): ChatState {
+  const { grabs, text } = splitGrabs(message)
   const command = images.length === 0 ? parseCommand(text) : null
-  const pictures = images.map((image): Block => ({ kind: 'image', ...image }))
-  let blocks: Block[] = pictures
-  if (command) blocks = [{ kind: 'command', ...command }]
-  else if (text !== '') blocks = [...pictures, { kind: 'text', text }]
+  const blocks: Block[] = images.map((image) => ({ kind: 'image', ...image }))
+  if (command) blocks.push({ kind: 'command', ...command })
+  else if (text !== '') blocks.push({ kind: 'text', text })
+  if (grabs.length > 0) blocks.push({ grabs, kind: 'grabs' })
   return {
     ...state,
     status: 'working',
     turns: [...state.turns, { blocks, id, role: 'user' }],
   }
-}
-
-const isText = (t: Turn) => t.blocks.every((b) => b.kind === 'text')
-const textOf = (t: Turn) => t.blocks.map((b) => (b.kind === 'text' ? b.text : '')).join('')
-
-/**
- * Prompts Claude took together read as one: a text prompt joins the prompt just before it
- * when nothing answered that one yet. A command stays on its own, as Claude runs it.
- */
-export function joinPrompt(turns: Turn[], turn: Turn): Turn[] {
-  const last = turns.at(-1)
-  if (last?.role !== 'user' || last.end || !isText(last) || !isText(turn)) return [...turns, turn]
-  const text = `${textOf(last)}\n\n${textOf(turn)}`
-  return [...turns.slice(0, -1), { ...last, blocks: [{ kind: 'text', text }] }]
 }
 
 /** Claude started a queued prompt (`command_lifecycle`, by uuid): it joins the transcript. */

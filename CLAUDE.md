@@ -120,6 +120,15 @@ branding.
   panel's width), never a component taken out of it. The Browser comes forward for the first
   page an agent opens in a workspace and for each `point`, not at every step: nothing follows
   the agent, no code is shown. The addresses of local servers in an answer are links into it.
+- **The user points at the page too.** Over a page of this Mac, holding ⌘ rings the element under
+  the pointer with its plain name ("Pay" button); ⌘-click takes it into the workspace's chat as
+  a chip in the composer, which takes the keyboard. Several can go in one message, × drops one,
+  nothing is sent by itself, and the page never hears the click. The bar's button does the same
+  for one click, without the key. The user only ever reads the name. The agent gets a short
+  block (`chat/grab.ts`): address, target for the `browser` tool, look, trimmed HTML, and in a
+  React dev build the components with their file and line, or none, never a guess. It is bounded
+  and marked as page content, not the user's words; what is typed in a field never goes in it.
+  The transcript shows the chips, after a reload too. Pages Chrome does not draw don't offer it.
 - **Sub-workspaces live in the sidebar.** A workspace a chat starts with logit's MCP
   (`workspace_create`) is a full row right under the workspace that started it, indented
   behind a hairline elbow (no colour bars, no avatars), its own children under it the same
