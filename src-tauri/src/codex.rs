@@ -71,7 +71,10 @@ pub(crate) struct Rpc {
 
 impl Rpc {
     /// Starts Codex and says hello; `on_message` gets every notification and server request.
-    pub(crate) fn start(cwd: &str, on_message: impl Fn(Value) + Send + 'static) -> Result<Arc<Rpc>, String> {
+    pub(crate) fn start(
+        cwd: &str,
+        on_message: impl Fn(Value) + Send + 'static,
+    ) -> Result<Arc<Rpc>, String> {
         let mut child = Command::new("codex")
             .arg("app-server")
             .current_dir(cwd)
@@ -275,6 +278,33 @@ fn tool_uses(item: &Value) -> Vec<Value> {
     }
 }
 
+/// An image, as Claude Code's tool results carry one (`seen.rs` then moves it to a file).
+fn image(mime: &Value, data: &Value) -> Value {
+    json!({ "type": "image", "source": { "type": "base64", "media_type": mime, "data": data } })
+}
+
+/// The picture Codex looked at, read from its path; None once it is gone.
+fn picture(path: &str) -> Option<Value> {
+    use base64::Engine;
+    let path = std::path::Path::new(path);
+    let mime = crate::report::mime(path).filter(|m| m.starts_with("image/"))?;
+    if std::fs::metadata(path).ok()?.len() > 20 * 1024 * 1024 {
+        return None;
+    }
+    let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(path).ok()?);
+    Some(image(&mime.into(), &data.into()))
+}
+
+/// `result` with `images` after its words.
+fn with_images(mut result: Value, images: Vec<Value>) -> Value {
+    if !images.is_empty() {
+        let mut content = vec![json!({ "type": "text", "text": result["content"] })];
+        content.extend(images);
+        result["content"] = content.into();
+    }
+    result
+}
+
 /// What a finished item's tool calls gave back, as `tool_result` blocks.
 fn tool_results(item: &Value) -> Vec<Value> {
     let status = item["status"].as_str().unwrap_or_default();
@@ -318,7 +348,15 @@ fn tool_results(item: &Value) -> Vec<Value> {
                     .collect::<Vec<_>>()
                     .join("\n"),
             };
-            vec![result(id, text, failed || item["error"].is_object())]
+            let images = item["result"]["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|c| c["type"] == "image")
+                .map(|c| image(&c["mimeType"], &c["data"]))
+                .collect();
+            let r = result(id, text, failed || item["error"].is_object());
+            vec![with_images(r, images)]
         }
         "dynamicToolCall" => {
             let text = item["contentItems"]
@@ -330,7 +368,12 @@ fn tool_results(item: &Value) -> Vec<Value> {
                 .join("\n");
             vec![result(id, text, item["success"] == false)]
         }
-        "webSearch" | "imageView" => vec![result(id, String::new(), failed)],
+        "imageView" => {
+            let images = picture(item["path"].as_str().unwrap_or_default());
+            let r = result(id, String::new(), failed);
+            vec![with_images(r, images.into_iter().collect())]
+        }
+        "webSearch" => vec![result(id, String::new(), failed)],
         _ => Vec::new(),
     }
 }
@@ -462,7 +505,10 @@ pub fn history_lines(session_id: &str) -> Result<Vec<String>, String> {
         "thread/read",
         json!({ "threadId": thread, "includeTurns": true }),
     )?;
-    Ok(transcript_of(&read["thread"]))
+    Ok(transcript_of(&read["thread"])
+        .into_iter()
+        .map(crate::seen::offload)
+        .collect())
 }
 
 // ---- The bridge ---------------------------------------------------------------------------
@@ -1106,8 +1152,14 @@ mod tests {
     fn a_rejected_login_reads_as_signed_out() {
         let e = json!({ "message": "unexpected status 401", "codexErrorInfo": { "responseStreamDisconnected": { "httpStatusCode": 401 } } });
         assert_eq!(turn_error(&e), SIGNED_OUT);
-        assert_eq!(turn_error(&json!({ "message": "x", "codexErrorInfo": "unauthorized" })), SIGNED_OUT);
-        assert_eq!(turn_error(&json!({ "message": "Quota exceeded" })), "Quota exceeded");
+        assert_eq!(
+            turn_error(&json!({ "message": "x", "codexErrorInfo": "unauthorized" })),
+            SIGNED_OUT
+        );
+        assert_eq!(
+            turn_error(&json!({ "message": "Quota exceeded" })),
+            "Quota exceeded"
+        );
     }
 
     #[test]
@@ -1191,5 +1243,18 @@ mod tests {
         assert_eq!(lines[1]["message"]["content"][0]["name"], "Bash");
         assert_eq!(lines[2]["message"]["content"][0]["content"], "a\n");
         assert_eq!(lines[3]["message"]["content"][0]["text"], "done");
+    }
+
+    #[test]
+    fn a_tools_images_come_with_its_words() {
+        let item = json!({ "type": "mcpToolCall", "id": "c1", "result": { "content": [
+            { "type": "text", "text": "Took it" },
+            { "type": "image", "mimeType": "image/png", "data": "cG5nIQ==" },
+        ] } });
+        let content = &tool_results(&item)[0]["content"];
+        assert_eq!(content[0]["text"], "Took it");
+        assert_eq!(content[1]["source"]["media_type"], "image/png");
+        let gone = json!({ "type": "imageView", "id": "c2", "path": "/nope.png" });
+        assert_eq!(tool_results(&gone)[0]["content"], "");
     }
 }

@@ -13,17 +13,40 @@ const SIDE_WORD = { after: 'After', before: 'Before' } as const
 type Side = 'before' | 'after'
 
 /** A screen that can't be drawn yet, or at all: the frame's place, so nothing jumps. */
-export function Placeholder({ shot, src }: { shot: Shot; src: string }) {
+export function Placeholder({
+  shot,
+  small = false,
+  src,
+}: {
+  shot: Shot
+  src: string
+  /** A small tile: the mark alone, its words on hover. */
+  small?: boolean
+}) {
   if (shot.state === 'loading')
     return (
       <div
         role="img"
         aria-label="Loading the screen"
-        className="bg-active aspect-[16/10] animate-pulse rounded-lg motion-reduce:animate-none"
+        className={cn(
+          'bg-active aspect-[16/10] animate-pulse motion-reduce:animate-none',
+          small ? 'rounded-md' : 'rounded-lg'
+        )}
       />
     )
   if (shot.state !== 'missing') return null
   const name = src.split('/').at(-1) ?? src
+  if (small)
+    return (
+      <div
+        role="img"
+        aria-label={`Image not shown: ${name}, ${shot.reason}`}
+        title={`${name}: ${shot.reason}`}
+        className="bg-chrome border-border text-faint flex aspect-[16/10] items-center justify-center rounded-md border border-dashed"
+      >
+        <ImageOffIcon className="size-4" />
+      </div>
+    )
   return (
     <div
       role="img"

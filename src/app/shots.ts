@@ -16,6 +16,9 @@ let shots: ReadonlyMap<string, Shot> = new Map()
 const inUse = new Map<string, number>()
 const listeners = new Set<() => void>()
 
+/** A picture given whole, with nothing to read. */
+const inline = (path: string) => path.startsWith('data:')
+
 const keyOf = (cwd: string, path: string) => `${cwd}\n${path}`
 
 function settle(key: string, shot: Shot) {
@@ -32,7 +35,7 @@ function settle(key: string, shot: Shot) {
 function hold(cwd: string, paths: readonly string[]) {
   const keys = paths.map((p) => keyOf(cwd, p))
   for (const k of keys) inUse.set(k, (inUse.get(k) ?? 0) + 1)
-  if (!scheme) for (const p of paths) read(cwd, p)
+  if (!scheme) for (const p of paths) if (!inline(p)) read(cwd, p)
   return () => {
     for (const k of keys) inUse.set(k, (inUse.get(k) ?? 1) - 1)
   }
@@ -71,11 +74,17 @@ export function useShots(cwd: string, paths: readonly string[]) {
   const seen = useSyncExternalStore(subscribe, snapshot)
   const names = paths.join('\n')
   useEffect(() => hold(cwd, names === '' ? [] : names.split('\n')), [cwd, names])
-  const image = (path: string): Shot =>
-    seen.get(keyOf(cwd, path)) ??
-    (scheme ? { state: 'ready', url: shotUrl(cwd, path) } : { state: 'loading' })
+  const image = (path: string): Shot => {
+    if (inline(path)) return { state: 'ready', url: path }
+    return (
+      seen.get(keyOf(cwd, path)) ??
+      (scheme ? { state: 'ready', url: shotUrl(cwd, path) } : { state: 'loading' })
+    )
+  }
   return {
-    failed: (path: string) => read(cwd, path),
+    failed: (path: string) => {
+      if (!inline(path)) read(cwd, path)
+    },
     image,
     /** A screen's URL once it can be drawn. */
     url: (path: string | undefined) => {

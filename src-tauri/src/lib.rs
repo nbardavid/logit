@@ -17,6 +17,7 @@ pub mod pty;
 pub mod quota;
 pub mod remote;
 pub mod report;
+pub mod seen;
 pub mod servers;
 pub mod sessions;
 pub mod store;
