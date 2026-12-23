@@ -51,13 +51,21 @@ export const FOLD =
 
 /**
  * Folds open when it gets something to draw and shut when it loses it, the last thing drawn
- * staying while it folds away. What is there when it mounts shows at once.
+ * staying while it folds away. What is there when it mounts shows at once, unless it `enter`s.
  */
-export function Fold({ children, className }: { children: ReactNode; className?: string }) {
+export function Fold({
+  children,
+  className,
+  enter = false,
+}: {
+  children: ReactNode
+  className?: string
+  enter?: boolean
+}) {
   const shown = drawn(children)
   const [kept, setKept] = useState<ReactNode>(shown ? children : null)
   if (shown && kept !== children) setKept(children)
-  const [open, setOpen] = useState(shown)
+  const [open, setOpen] = useState(shown && !enter)
 
   useEffect(() => {
     if (shown === open) return

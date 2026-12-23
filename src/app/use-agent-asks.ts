@@ -6,6 +6,7 @@ import type { Workspace } from '../model/catalog'
 import type { ChatTab } from './use-chats'
 
 import { PR_PROMPT } from './prompts'
+import { useHostStarted } from './use-host'
 
 interface ChatFlags {
   model: string
@@ -120,7 +121,8 @@ const NOT_READY: Handle = async () => {
  * Runs each ask with the handler last put in the returned ref (set on every render, after
  * the app's early returns) and sends the host its answer, or its error.
  */
-export function useAgentAsks() {
+export function useAgentAsks(follow: Parameters<typeof useHostStarted>[0]) {
+  useHostStarted(follow)
   const latest = useRef<Handle>(NOT_READY)
   useEffect(() => {
     const off = listen<AgentAsk>('host-ask', ({ payload }) => {

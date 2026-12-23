@@ -4,6 +4,7 @@
 import type { HostChat } from '../app/use-host'
 import type { LinkStatus } from './transport'
 
+import { colourWord, workspaceFacts } from '../app/sidebar'
 import { parentsOf, type TreeRow, treeRows } from '../app/sidebar-tree'
 import {
   byProject,
@@ -54,6 +55,11 @@ export function listSections(
   return { groups, needs }
 }
 
+/** What a workspace is called here, as in the sidebar: its name, or its task until it has one. */
+export function shownName(ws: Workspace, chats: Catalog['chats']): string {
+  return ws.name === colourWord(ws.path) ? (workspaceFacts(ws, chats).task ?? ws.name) : ws.name
+}
+
 /** Each workspace's own chats as the host sees them (the list opens no chat). */
 export function hostSignals(
   catalog: Catalog,
@@ -70,6 +76,43 @@ export function hostSignals(
     out[w.id] = strongest(host.filter((h) => own.has(h.id)).map(of))
   }
   return out
+}
+
+/**
+ * What a list draws while rows leave it: `now`, with each row of `before` that is gone kept
+ * after the one it followed, until it has folded away.
+ */
+export function withLeaving(before: readonly string[], now: readonly string[]): string[] {
+  const out = [...now]
+  for (const [i, id] of before.entries()) {
+    if (out.includes(id)) continue
+    const after = before.slice(0, i).findLast((x) => out.includes(x))
+    out.splice(after === undefined ? 0 : out.indexOf(after) + 1, 0, id)
+  }
+  return out
+}
+
+const CATALOG = 'logit.phone.catalog'
+const NOTHING: Catalog = { chats: [], projects: [], workspaces: [] }
+
+/** The list as this phone last saw it: drawn at once at launch, before the Mac answers. */
+export function keptCatalog(): Catalog {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(CATALOG) ?? 'null')
+    return typeof kept === 'object' && kept !== null ? { ...NOTHING, ...kept } : NOTHING
+  } catch {
+    return NOTHING
+  }
+}
+
+/** Kept for the next launch; `null` (this phone was removed) forgets it. */
+export function keepCatalog(catalog: Catalog | null) {
+  try {
+    if (catalog === null) localStorage.removeItem(CATALOG)
+    else localStorage.setItem(CATALOG, JSON.stringify(catalog))
+  } catch {
+    // Refused or full: the next launch waits for the Mac.
+  }
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

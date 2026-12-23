@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 // What the background host runs: chats and terminals that outlive the window.
@@ -44,6 +45,14 @@ export type HostState =
   | { kind: 'blocked'; lose: { chats: number; terms: number } }
 
 export const HOST_BLOCKED = 'The background process needs a restart.'
+
+/** The phone's line to the Mac dropped under a call: the bar says so, never the chat. */
+export const LINK_LOST: ReadonlySet<string> = new Set([
+  'closed',
+  'connection lost',
+  'Mac reconnected',
+  'The Mac is offline',
+])
 
 /** What restarting the host would cut: chats in a turn or asking, terminals still running. */
 export function wouldLose(list: HostList): { chats: number; terms: number } {
@@ -91,4 +100,12 @@ export function useHost() {
   }, [])
 
   return { restart, state }
+}
+
+/** A chat another window (or the phone) woke: this one joins it, so both show the same turn. */
+export function useHostStarted(follow: (host: readonly HostChat[]) => void) {
+  useEffect(() => {
+    const off = listen<HostChat>('host-started', ({ payload }) => follow([payload]))
+    return () => void off.then((stop) => stop())
+  }, [follow])
 }

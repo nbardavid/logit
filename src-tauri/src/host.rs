@@ -20,7 +20,7 @@ use crate::{pty, store};
 
 /// Bumped by hand whenever a message or behaviour changes incompatibly. `hello`, `list` and
 /// `shutdown` keep their shape in every version, so any app can always talk that much.
-pub const HOST_PROTOCOL: u32 = 8;
+pub const HOST_PROTOCOL: u32 = 9;
 
 /// How long an `ask` waits for a window to answer.
 const ASK_WAIT: Duration = Duration::from_secs(60);
@@ -291,6 +291,18 @@ struct ChatProc {
 }
 
 impl ChatProc {
+    fn info(&self, id: &str) -> HostChat {
+        HostChat {
+            id: id.to_string(),
+            alive: !self.ended,
+            working: self.flags.working,
+            waiting: self.flags.waiting,
+            unread: self.flags.unread,
+            history_len: self.history_len,
+            account: self.account.clone(),
+        }
+    }
+
     fn due_for_compact(&self) -> bool {
         !self.ended
             && !self.compacted
@@ -665,19 +677,14 @@ fn answer_with(mut out: &UnixStream, result: Result<Value, String>) -> std::io::
 }
 
 fn peek(state: &Shared) -> Vec<HostChat> {
-    lock(state)
-        .chats
-        .iter()
-        .map(|(id, c)| HostChat {
-            id: id.clone(),
-            alive: !c.ended,
-            working: c.flags.working,
-            waiting: c.flags.waiting,
-            unread: c.flags.unread,
-            history_len: c.history_len,
-            account: c.account.clone(),
-        })
-        .collect()
+    let s = lock(state);
+    s.chats.iter().map(|(id, c)| c.info(id)).collect()
+}
+
+/// A line to every window, on the connection it holds.
+fn tell_windows(s: &mut State, line: &str) {
+    s.window_streams
+        .retain_mut(|w| writeln!(w, "{line}").is_ok());
 }
 
 /// Hands `ask` to the windows and waits for the first answer.
@@ -689,8 +696,7 @@ fn ask_window(state: &Shared, mut ask: Value) -> Result<Value, String> {
         let id = s.serial;
         ask["askId"] = id.into();
         let line = serde_json::json!({ "ask": ask }).to_string();
-        s.window_streams
-            .retain_mut(|w| writeln!(w, "{line}").is_ok());
+        tell_windows(&mut s, &line);
         if s.window_streams.is_empty() {
             return Err("logit's window is closed: ask the user to open logit.".into());
         }
@@ -713,15 +719,7 @@ fn list(state: &Shared) -> HostList {
         .chats
         .iter_mut()
         .map(|(id, c)| {
-            let chat = HostChat {
-                id: id.clone(),
-                alive: !c.ended,
-                working: c.flags.working,
-                waiting: c.flags.waiting,
-                unread: c.flags.unread,
-                history_len: c.history_len,
-                account: c.account.clone(),
-            };
+            let chat = c.info(id);
             c.flags.unread = false;
             chat
         })
@@ -828,6 +826,12 @@ fn chat_open(
                 compacted: true,
             },
         );
+        // A phone's start reaches the window that shows the same chat (its own, it ignores).
+        let started = s.chats.get(&id).map(|c| c.info(&id));
+        tell_windows(
+            &mut s,
+            &serde_json::json!({ "started": started }).to_string(),
+        );
     }
     chat_join(&mut s, &id, stream)
 }
@@ -916,9 +920,11 @@ fn chat_send(state: &Shared, id: &str, line: &str) -> Result<(), String> {
     chat.flags.observe_in(line);
     chat.last_activity = Instant::now();
     chat.compacted &= !chat.flags.working;
-    // Replay only: the window that sent it already shows it.
+    // The phone and the window show the same chat: each sees what the other sends. The one that
+    // sent it knows its own prompt by its uuid.
     let sent = sent_line(line);
     if !sent.is_empty() {
+        broadcast(&mut chat.subs, &sent);
         chat.lines.push(sent);
     }
     Ok(())
@@ -1684,6 +1690,54 @@ mod tests {
     }
 
     #[test]
+    fn what_one_window_sends_reaches_the_others() {
+        let mut child = std::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let chat = ChatProc {
+            serial: 1,
+            stdin: child.stdin.take().unwrap(),
+            child: Some(child),
+            lines: Vec::new(),
+            subs: Vec::new(),
+            flags: ChatFlags::default(),
+            history_len: 0,
+            account: None,
+            ended: false,
+            last_activity: Instant::now(),
+            compacted: true,
+        };
+        let (other, sub) = UnixStream::pair().unwrap();
+        let state: Shared = Arc::new(Mutex::new(State {
+            serial: 1,
+            chats: HashMap::from([("c".to_string(), chat)]),
+            terms: HashMap::new(),
+            unread: HashSet::new(),
+            windows: 1,
+            last_window_left: Instant::now(),
+            window_streams: Vec::new(),
+            asks: HashMap::new(),
+            servers: HashMap::new(),
+        }));
+        chat_join(&mut lock(&state), "c", sub).unwrap();
+        other
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let line = r#"{"type":"user","uuid":"u1","message":{"role":"user","content":"hi"}}"#;
+        chat_send(&state, "c", line).unwrap();
+        let mut heard = BufReader::new(other);
+        assert!(read_until(&mut heard, "logit_live"));
+        assert!(read_until(&mut heard, "\"uuid\":\"u1\""));
+        let _ = lock(&state)
+            .chats
+            .remove("c")
+            .and_then(|c| c.child)
+            .map(|mut c| c.kill());
+    }
+
+    #[test]
     fn an_idle_chat_sleeps_only_once_compacted_and_quiet() {
         let mut child = std::process::Command::new("cat")
             .stdin(std::process::Stdio::piped())
@@ -1899,10 +1953,11 @@ mod tests {
         assert!(read_until(&mut b, "\"exit\":0"));
     }
 
-    /// Hosts before 7 have no relay line: an updated app must offer to restart them.
+    /// Hosts before 9 tell a chat's other windows nothing of what one sent: an updated app must
+    /// offer to restart them.
     #[test]
-    fn the_protocol_knows_the_relay_line() {
-        const { assert!(HOST_PROTOCOL >= 7) };
+    fn the_protocol_keeps_devices_in_step() {
+        const { assert!(HOST_PROTOCOL >= 9) };
     }
 
     #[test]

@@ -13,11 +13,15 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { Fold, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Project, Workspace } from '../model/catalog'
 
+import { draftOf, keepDraft } from '../app/drafts'
+import { Dot } from '../app/status-dot'
 import { useModels } from '../app/use-models'
+import { Sheet } from './panels'
 
 export type PhoneAsk =
   | {
@@ -48,47 +52,16 @@ export async function phoneAsk<T = Record<string, unknown>>(ask: PhoneAsk): Prom
   }
 }
 
-/** A panel from the bottom over a veil, for a short form or a list of actions. */
-export function Sheet({
-  children,
-  label,
-  onClose,
-  open,
-}: {
-  open: boolean
-  label: string
-  onClose: () => void
-  children: ReactNode
-}) {
-  return (
-    <>
-      <div
-        aria-hidden="true"
-        className={cn(
-          'absolute inset-0 z-40 bg-black/25 transition-opacity duration-200 ease-out',
-          open ? 'opacity-100' : 'pointer-events-none opacity-0'
-        )}
-        onClick={onClose}
-      />
-      <section
-        aria-label={label}
-        inert={!open}
-        data-swipe-own
-        className={cn(
-          'bg-background pb-safe absolute inset-x-0 bottom-0 z-50 flex max-h-[88%] flex-col rounded-t-2xl transition-transform duration-260 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none',
-          open ? 'translate-y-0 shadow-[0_-8px_32px_rgb(0_0_0/0.14)]' : 'translate-y-full'
-        )}
-      >
-        <div aria-hidden="true" className="bg-line-strong mx-auto mt-2 h-1 w-9 rounded-full" />
-        {children}
-      </section>
-    </>
-  )
-}
-
 function Failure({ text }: { text: string | null }) {
-  if (text === null) return null
-  return <p className="text-critical-ink px-4 pb-2 text-[14px] leading-5">{text}</p>
+  return (
+    <Fold>
+      {text !== null && (
+        <p className="text-critical-ink px-4 pb-2 text-[14px] leading-5" role="alert">
+          {text}
+        </p>
+      )}
+    </Fold>
+  )
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -115,6 +88,9 @@ function useBranches(path: string | undefined, online: boolean) {
   return state.path === path ? state.value : null
 }
 
+/** The composer's draft, kept like a chat's. */
+const NEW = 'phone:new'
+
 const field =
   'bg-well text-foreground h-11 w-full min-w-0 rounded-xl border px-3 text-[15px] outline-none focus:border-line-strong'
 
@@ -139,7 +115,11 @@ export function NewWorkspaceSheet({
   onCreated: (path: string) => void
 }) {
   const [project, setProject] = useState(projectId)
-  const [prompt, setPrompt] = useState('')
+  const [prompt, setText] = useState(() => draftOf(NEW).text)
+  const setPrompt = (text: string) => {
+    setText(text)
+    keepDraft(NEW, { images: [], text })
+  }
   const [base, setBase] = useState<string | null>(null)
   const [model, setModel] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -252,7 +232,11 @@ export function NewWorkspaceSheet({
           className="bg-foreground text-background flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[16px] font-semibold transition-opacity duration-120 disabled:opacity-35"
           onClick={() => void create()}
         >
-          <ArrowUpIcon className="size-[18px]" strokeWidth={2.25} />
+          {busy ? (
+            <Dot tone="working" />
+          ) : (
+            <ArrowUpIcon className="size-[18px]" strokeWidth={2.25} />
+          )}
           {busy ? 'Starting…' : 'Start'}
         </button>
       </div>
@@ -260,15 +244,23 @@ export function NewWorkspaceSheet({
   )
 }
 
-/** A workspace's menu (its right-click on the Mac): new chat, rename, park, PR, delete. */
+/**
+ * A workspace's menu (its right-click on the Mac): new chat, rename, park, PR, delete. A name
+ * or a park shows at once (`onChange`); what the Mac must answer first waits here.
+ */
 export function WorkspaceSheet({
   hasPr,
+  onChange,
   onClose,
   onDone,
   online,
-  ws,
+  title,
+  ws: target,
 }: {
   ws: Workspace | null
+  /** What the list calls it. */
+  title: string
+  onChange: (id: string, change: { name: string } | { paused: boolean }) => void
   online: boolean
   /** It has a PR already: no "Ask for PR". */
   hasPr: boolean
@@ -279,21 +271,27 @@ export function WorkspaceSheet({
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState('')
   const [armed, setArmed] = useState<'delete' | 'force' | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<PhoneAsk['op'] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const open = ws !== null
+  const open = target !== null
+  // Its last words stay while it slides away.
+  const [ws, setWs] = useState(target)
+  const [heading, setHeading] = useState(title)
+  if (target !== null && ws !== target) setWs(target)
+  if (target !== null && heading !== title) setHeading(title)
   const id = ws?.id
 
   // Each workspace's menu starts afresh.
   useEffect(() => {
+    if (!open) return
     setRenaming(false)
     setArmed(null)
     setFailed(null)
-  }, [id])
+  }, [id, open])
 
   const run = async (ask: PhoneAsk, result: (answer: { chatId?: string }) => void) => {
-    if (busy) return
-    setBusy(true)
+    if (busy !== null) return
+    setBusy(ask.op)
     setFailed(null)
     try {
       result(await phoneAsk<{ chatId?: string }>(ask))
@@ -304,7 +302,7 @@ export function WorkspaceSheet({
         setArmed('force')
       setFailed(text)
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -315,7 +313,7 @@ export function WorkspaceSheet({
         <>
           <div className="flex h-12 flex-none items-center px-4">
             <h2 className="text-foreground min-w-0 flex-1 truncate text-[17px] font-semibold">
-              {ws.name}
+              {heading}
             </h2>
           </div>
           {renaming ? (
@@ -324,10 +322,7 @@ export function WorkspaceSheet({
               onSubmit={(e) => {
                 e.preventDefault()
                 if (name.trim() === '' || name.trim() === ws.name) setRenaming(false)
-                else
-                  void run({ name: name.trim(), op: 'workspace_rename', workspaceId: ws.id }, () =>
-                    onDone({})
-                  )
+                else onChange(ws.id, { name: name.trim() })
               }}
             >
               <input
@@ -340,7 +335,7 @@ export function WorkspaceSheet({
               />
               <button
                 type="submit"
-                disabled={busy}
+                disabled={!online}
                 className="bg-foreground text-background h-11 flex-none rounded-xl px-4 text-[15px] font-semibold disabled:opacity-35"
               >
                 Save
@@ -351,7 +346,8 @@ export function WorkspaceSheet({
               <Action
                 icon={<MessageSquarePlusIcon />}
                 label="New chat"
-                disabled={!online || busy}
+                busy={busy === 'chat_new'}
+                disabled={!online || busy !== null}
                 onClick={() =>
                   void run({ op: 'chat_new', workspaceId: ws.id }, (a) =>
                     onDone({ chatId: a.chatId })
@@ -362,7 +358,8 @@ export function WorkspaceSheet({
                 <Action
                   icon={<GitPullRequestIcon />}
                   label="Ask for PR"
-                  disabled={!online || busy}
+                  busy={busy === 'ask_for_pr'}
+                  disabled={!online || busy !== null}
                   onClick={() =>
                     void run({ op: 'ask_for_pr', workspaceId: ws.id }, (a) =>
                       onDone({ chatId: a.chatId })
@@ -373,7 +370,7 @@ export function WorkspaceSheet({
               <Action
                 icon={<PencilIcon />}
                 label="Rename"
-                disabled={!online || busy}
+                disabled={!online || busy !== null}
                 onClick={() => {
                   setName(ws.name)
                   setRenaming(true)
@@ -382,18 +379,15 @@ export function WorkspaceSheet({
               <Action
                 icon={paused ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
                 label={paused ? 'Unpark' : 'Park'}
-                disabled={!online || busy}
-                onClick={() =>
-                  void run({ op: 'workspace_pause', paused: !paused, workspaceId: ws.id }, () =>
-                    onDone({})
-                  )
-                }
+                disabled={!online || busy !== null}
+                onClick={() => onChange(ws.id, { paused: !paused })}
               />
               <Action
                 icon={<Trash2Icon />}
                 danger
                 label={DELETE_LABEL[armed ?? 'idle']}
-                disabled={!online || busy}
+                busy={busy === 'workspace_remove'}
+                disabled={!online || busy !== null}
                 onClick={() => {
                   if (armed === null) {
                     setArmed('delete')
@@ -421,6 +415,7 @@ const DELETE_LABEL = {
 }
 
 function Action({
+  busy = false,
   danger = false,
   disabled,
   icon,
@@ -430,6 +425,8 @@ function Action({
   icon: ReactNode
   label: string
   danger?: boolean
+  /** The Mac is doing it. */
+  busy?: boolean
   disabled: boolean
   onClick: () => void
 }) {
@@ -443,8 +440,10 @@ function Action({
       )}
       onClick={onClick}
     >
-      {icon}
-      {label}
+      <Swap on={busy} className="grid size-5 flex-none place-items-center">
+        {busy ? <Dot tone="working" /> : icon}
+      </Swap>
+      <Swap on={label}>{label}</Swap>
     </button>
   )
 }

@@ -47,7 +47,7 @@ const NONE: ReadonlySet<string> = new Set()
 let latest: Catalog = EMPTY
 export const currentCatalog = () => latest
 
-const withWorkspace =
+export const withWorkspace =
   (id: string, f: (w: Workspace) => Workspace) =>
   (c: Catalog): Catalog => ({
     ...c,
@@ -67,10 +67,11 @@ const withArtifact = (workspaceId: string, url: string, f: (a: Artifact) => Arti
 
 /**
  * Projects, worktrees and saved chats, as the store keeps them on disk; and what is selected.
- * A `leaving` workspace, being deleted in the background, is never the selection.
+ * A `leaving` workspace, being deleted in the background, is never the selection. `first` is
+ * what shows until the store answers (the phone's last copy).
  */
-export function useCatalog(leaving: ReadonlySet<string> = NONE) {
-  const [catalog, setCatalog] = useState<Catalog>(EMPTY)
+export function useCatalog(leaving: ReadonlySet<string> = NONE, first: Catalog = EMPTY) {
+  const [catalog, setCatalog] = useState<Catalog>(first)
   const [status, setStatus] = useState<CatalogStatus>({ kind: 'loading' })
   const [selection, setSelectionState] = useState<Selection>(readSelection)
 
@@ -355,6 +356,7 @@ export function useCatalog(leaving: ReadonlySet<string> = NONE) {
     closeArtifact,
     createWorkspace,
     forgetChat,
+    optimistic,
     pauseWorkspace,
     project,
     projects,

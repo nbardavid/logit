@@ -43,7 +43,10 @@ export interface Link {
    */
   tell(message: Record<string, unknown>): void
   status(): LinkStatus
-  /** Dials now instead of waiting out the backoff (the page came back, the network did). */
+  /**
+   * The page came back, or the network did: dials now instead of waiting out the backoff, and
+   * replaces a line that has been quiet (a phone asleep loses its socket without a word).
+   */
   wake(): void
   close(): void
 }
@@ -55,12 +58,32 @@ export interface ConnectOptions {
   name?: string
   backoff?: { first: number; max: number }
   /**
+   * How long the Mac may say nothing, in ms: `dead` for a line on screen, `stale` when the page
+   * comes back. It sends its list every two seconds, so a quiet line is a lost one.
+   */
+  silence?: { dead: number; stale: number }
+  /**
    * Re-open the chat streams after a reconnect (true by default). The phone shell turns it off
    * and opens its chats again itself, on a fresh transcript, so the host's replay is not
    * added to what it already shows.
    */
   reopen?: boolean
 }
+
+/** Asked again on the next line when this one drops: asking twice changes nothing. */
+const READS = new Set([
+  'catalog',
+  'chat_history',
+  'claude_models',
+  'git_branches',
+  'host_status',
+  'pr_view',
+  'pr_view_url',
+  'project_candidates',
+  'report_get',
+  'report_list',
+  'shown_image',
+])
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -127,6 +150,8 @@ interface Session {
   opener: Opener | null
   ready: boolean
   gone: boolean
+  /** When it last said anything (its dial, at first). */
+  heard: number
   /** Frames in, strictly one at a time: `Opener.open` is never called concurrently. */
   inbox: Promise<void>
   /** Frames out, in counter order. */
@@ -155,6 +180,7 @@ export function connect(
   const max = opts.backoff?.max ?? 15_000
   const socket = opts.socket ?? ((url: string) => new WebSocket(url) as unknown as SocketLike)
   const reopen = opts.reopen ?? true
+  const silence = opts.silence ?? { dead: 12_000, stale: 5000 }
   const url = relaySocketUrl(identity.relay, identity.room)
   const room = enc.encode(identity.room)
 
@@ -167,7 +193,7 @@ export function connect(
   let nextId = 1
   let nextChan = 1
   /** Sent, awaiting their answer on this session (with long answers' parts). */
-  const pending = new Map<number, Pending & { parts: string[] }>()
+  const pending = new Map<number, Call & { parts: string[] }>()
   /** Not sent yet: they go once the link is online. */
   const queue: Call[] = []
   const chans = new Map<string, ChannelLike>()
@@ -184,6 +210,16 @@ export function connect(
   const failAll = (reason: string, also: Iterable<Pending>) => {
     for (const p of [...pending.values(), ...also]) p.reject(reason)
     pending.clear()
+  }
+
+  /** The line dropped: reads wait for the next one, actions say they were cut. */
+  const cutOff = (reason: string) => {
+    const calls = [...pending.values()]
+    pending.clear()
+    for (const { args, cmd, reject, resolve } of calls) {
+      if (READS.has(cmd)) queue.push({ args, cmd, reject, resolve })
+      else reject(reason)
+    }
   }
 
   const sendSealed = (s: Session, msg: object) => sendText(s, JSON.stringify(msg))
@@ -203,7 +239,7 @@ export function connect(
 
   const send = (s: Session, call: Call) => {
     const id = nextId++
-    pending.set(id, { parts: [], reject: call.reject, resolve: call.resolve })
+    pending.set(id, { ...call, parts: [] })
     // Queued together on the outbox: a long call's parts are never split by another frame.
     for (const text of callFrames({ args: call.args, cmd: call.cmd, id })) sendText(s, text)
   }
@@ -237,6 +273,7 @@ export function connect(
 
   const unpaired = async (s: Session) => {
     closed = true
+    clearInterval(watch)
     s.gone = true
     await store.clear()
     failAll('unpaired', queue.splice(0))
@@ -290,7 +327,7 @@ export function connect(
       s.ready = false
       s.sealer = null
       s.opener = null
-      failAll('The Mac is offline', [])
+      cutOff('The Mac is offline')
       set({ offline: typeof msg.since === 'number' ? msg.since : null })
       return
     }
@@ -300,7 +337,7 @@ export function connect(
       s.ready = false
       s.sealer = null
       s.opener = null
-      failAll('Mac reconnected', [])
+      cutOff('Mac reconnected')
       chanParts.clear()
       if (status !== 'connecting') set('connecting')
       return hello(s)
@@ -329,11 +366,25 @@ export function connect(
     if (typeof v === 'object' && v !== null) await sealed(s, v as Record<string, unknown>)
   }
 
+  /** Leaves a line that no longer answers: its socket's own close may take minutes. */
+  const drop = (s: Session) => {
+    s.ws.close(1000)
+    ended(s)
+  }
+
+  // While the Mac is away its silence is normal; asleep, the page's timers sleep too (`wake`).
+  const watch = setInterval(() => {
+    const s = session
+    if (s === null || (typeof status === 'object' && !s.ready)) return
+    if (Date.now() - s.heard > silence.dead) drop(s)
+  }, silence.dead / 4)
+
   const ended = (s: Session) => {
     s.gone = true
     if (session !== s) return
     session = null
-    failAll(closed ? 'closed' : 'connection lost', [])
+    if (closed) failAll('closed', [])
+    else cutOff('connection lost')
     chanParts.clear()
     if (closed) return
     if (status === 'online') set('connecting')
@@ -348,6 +399,7 @@ export function connect(
     const s: Session = {
       eph: null,
       gone: false,
+      heard: Date.now(),
       inbox: Promise.resolve(),
       opener: null,
       outbox: Promise.resolve(),
@@ -365,7 +417,10 @@ export function connect(
       })
     }
     ws.onopen = () => step(async () => hello(s))
-    ws.onmessage = (ev) => step(async () => frame(s, String(ev.data)))
+    ws.onmessage = (ev) => {
+      s.heard = Date.now()
+      step(async () => frame(s, String(ev.data)))
+    }
     ws.onclose = () => {
       s.inbox = s.inbox.then(() => ended(s))
     }
@@ -377,6 +432,7 @@ export function connect(
   return {
     close() {
       closed = true
+      clearInterval(watch)
       if (timer !== null) clearTimeout(timer)
       timer = null
       failAll('closed', queue.splice(0))
@@ -419,9 +475,13 @@ export function connect(
       if (session?.ready === true) sendSealed(session, message)
     },
     wake() {
-      if (timer === null || closed) return
-      clearTimeout(timer)
+      if (closed) return
       delay = first
+      if (session !== null) {
+        if (Date.now() - session.heard < silence.stale) return
+        drop(session)
+      }
+      if (timer !== null) clearTimeout(timer)
       dial()
     },
   }

@@ -2,7 +2,8 @@
 // desktop preview's fixtures (mock-ipc.ts, with all its flags) stand in for the Mac, and a fake
 // feed for the link. Flags: `?offline` the Mac unreachable since 14:02 today, `?unpaired` the
 // Scan screen (Scan pairs at once), `?pairing` the code opened in Safari on an iPhone (the Home
-// Screen step, nothing paired).
+// Screen step, nothing paired). `phone.drop()` in the console cuts the link for two seconds,
+// `phone.changed()` says the Mac wrote something.
 import { invoke } from '@tauri-apps/api/core'
 
 import type { HostList } from '../app/use-host'
@@ -28,15 +29,35 @@ export async function previewStart(
       for (const handler of lists) handler(s.list)
     })
   }, 2000)
+  const changed = new Set<() => void>()
+  const say = (next: LinkStatus) => {
+    status = next
+    for (const change of changes) change()
+  }
+  const phone = {
+    changed: () => {
+      for (const handler of changed) handler()
+    },
+    drop: (ms = 2000) => {
+      say('connecting')
+      setTimeout(() => say('online'), ms)
+    },
+    offline: () => say({ offline: Date.now() }),
+    online: () => say('online'),
+  }
+  Object.assign(window, { phone })
   const feed: Feed = {
+    onChanged: (handler) => {
+      changed.add(handler)
+      return () => void changed.delete(handler)
+    },
     onHostList: (handler) => {
       lists.add(handler)
       return () => void lists.delete(handler)
     },
     onVapid: () => () => {},
     async pair() {
-      status = 'online'
-      for (const change of changes) change()
+      say('online')
     },
     status: () => status,
     subscribe: (onChange) => {

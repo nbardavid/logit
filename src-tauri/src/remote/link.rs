@@ -10,8 +10,10 @@
 //!   may send anything. Pairing answers `{"paired":{"id"}}`; an unknown phone without a valid
 //!   token gets `{"event":"unpaired"}` and the connection is closed.
 //! - then `{"id","cmd","args"}` from the phone; `{"id","ok"}` / `{"id","err"}`, chat lines
-//!   `{"chan","line"}` and `{"event":"host_list","list"}` every 2 s from the host. What does
-//!   not fit in one relay frame goes in parts: `{"id","part"}`… then `{"id","parts":n}` (the
+//!   `{"chan","line"}` from the host, `{"event":"host_list","list"}` when it changes and at
+//!   least every 2 s (the phone takes a quiet line for a dead one), and `{"event":"changed"}`
+//!   when the catalog or a task page was written: the phone reads them again. What does not
+//!   fit in one relay frame goes in parts: `{"id","part"}`… then `{"id","parts":n}` (the
 //!   answer is the parts joined, parsed as JSON), or `{"chan","part"}`… then the line's last
 //!   piece as `{"chan","line"}`. A phone's call too long for one frame comes the same way:
 //!   `{"id","part"}`… then `{"id","parts":n}`, the parts joined being the call's JSON.
@@ -25,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -45,6 +47,7 @@ use super::phone::{
     device_name, hello, host_key, known, open_json, pair, refuse, Conn, ConnOut, Stage,
 };
 use super::{awake, push};
+use crate::store;
 
 const MIN_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
@@ -57,6 +60,8 @@ const WRITE_WAIT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_millis(40);
 const WATCH_EVERY: Duration = Duration::from_secs(1);
 const LIST_EVERY: Duration = Duration::from_secs(2);
+/// How often what the phones show (what runs, the catalog, the task pages) is looked at.
+const LOOK_EVERY: Duration = Duration::from_millis(500);
 const PING_EVERY: Duration = Duration::from_secs(25);
 /// Nothing from the relay (not even a pong) this long: the line is dead.
 const SILENT_FOR: Duration = Duration::from_secs(75);
@@ -255,6 +260,28 @@ struct Link {
     conns: HashMap<String, Conn>,
     /// When each phone's `last_seen` was last written.
     seen: HashMap<String, Instant>,
+    /// The last list sent, and when.
+    listed: Option<(Instant, Value)>,
+    /// When the catalog and the task pages were last written, as last looked at.
+    saved: Option<Saved>,
+}
+
+/// Write times of the catalog and of each task page's folder.
+type Saved = Vec<(PathBuf, SystemTime)>;
+
+/// Files are replaced by a rename, which dates their folder: a page's folder speaks for it.
+fn saved_at(data: &Path) -> Saved {
+    let pages = std::fs::read_dir(data.join("reports"));
+    let mut saved: Saved = pages
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .chain([data.join("catalog.json")])
+        .filter_map(|p| Some((p.clone(), std::fs::metadata(p).ok()?.modified().ok()?)))
+        .collect();
+    saved.sort();
+    saved
 }
 
 impl Drop for Link {
@@ -277,6 +304,8 @@ impl Link {
             tx,
             conns: HashMap::new(),
             seen: HashMap::new(),
+            listed: None,
+            saved: None,
         };
         Ok((link, rx))
     }
@@ -285,7 +314,7 @@ impl Link {
     fn run(&mut self, ws: &mut Ws, tcp: &TcpStream, rx: &Receiver<String>, m: &Mobile) -> String {
         let _ = tcp.set_read_timeout(Some(TICK));
         let (mut heard, mut pinged) = (Instant::now(), Instant::now());
-        let (mut watched, mut listed) = (Instant::now(), Instant::now());
+        let (mut watched, mut looked) = (Instant::now(), Instant::now());
         loop {
             match ws.read() {
                 Ok(msg) => {
@@ -326,9 +355,9 @@ impl Link {
                     return why;
                 }
             }
-            if listed.elapsed() >= LIST_EVERY {
-                listed = Instant::now();
-                self.send_list();
+            if looked.elapsed() >= LOOK_EVERY {
+                looked = Instant::now();
+                self.look();
             }
         }
     }
@@ -360,8 +389,8 @@ impl Link {
         Ok(())
     }
 
-    /// What runs, to every phone past its handshake.
-    fn send_list(&self) {
+    /// Tells every phone past its handshake what runs and whether the catalog or a page moved.
+    fn look(&mut self) {
         let open: Vec<&Conn> = self
             .conns
             .values()
@@ -370,13 +399,31 @@ impl Link {
         if open.is_empty() {
             return;
         }
-        let Ok(list) = calls::host_list(&self.sock) else {
+        let saved = saved_at(&store::data_dir());
+        // The first look only learns where things stand: a phone reads all on its way in.
+        if self.saved.as_ref().is_some_and(|s| *s != saved) {
+            for conn in &open {
+                conn.out.send(json!({ "event": "changed" }));
+            }
+        }
+        self.saved = Some(saved);
+        let Ok(mut list) = calls::host_list(&self.sock) else {
             return;
         };
+        // The host keeps them in no order: the same list must read the same.
+        list.chats.sort_by(|a, b| a.id.cmp(&b.id));
         let msg = json!({ "event": "host_list", "list": list });
+        let due = self
+            .listed
+            .as_ref()
+            .is_none_or(|(at, last)| at.elapsed() >= LIST_EVERY || *last != msg);
+        if !due {
+            return;
+        }
         for conn in open {
             conn.out.send(msg.clone());
         }
+        self.listed = Some((Instant::now(), msg));
     }
 
     fn relay_message(&mut self, text: &str) {

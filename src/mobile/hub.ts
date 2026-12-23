@@ -12,6 +12,8 @@ export interface Feed {
   subscribe: (onChange: () => void) => () => void
   /** The host's list of chats, as it changes (every 2 s while online). */
   onHostList(handler: (list: HostList) => void): () => void
+  /** The catalog or a task page was written on the Mac: read them again. */
+  onChanged(handler: () => void): () => void
   /** The VAPID key, once asked with `tell({vapid: true})`. */
   onVapid(handler: (key: string) => void): () => void
   tell(message: Record<string, unknown>): void
@@ -51,6 +53,7 @@ export function liveFeed(identity: Identity | null): Feed {
   let status: LinkStatus = identity === null ? 'unpaired' : 'connecting'
   const changes = new Listeners<void>()
   const lists = new Listeners<HostList>()
+  const changed = new Listeners<void>()
   const vapids = new Listeners<string>()
 
   const start = (id: Identity) => {
@@ -66,6 +69,7 @@ export function liveFeed(identity: Identity | null): Feed {
     )
     link.listen((event) => {
       if (event.event === 'host_list') lists.emit(event.list as HostList)
+      else if (event.event === 'changed') changed.emit()
       else if (event.event === 'vapid' && typeof event.key === 'string') vapids.emit(event.key)
     })
   }
@@ -86,6 +90,7 @@ export function liveFeed(identity: Identity | null): Feed {
   if (identity !== null) start(identity)
 
   return {
+    onChanged: (handler) => changed.add(handler),
     onHostList: (handler) => lists.add(handler),
     onVapid: (handler) => vapids.add(handler),
     async pair(url) {

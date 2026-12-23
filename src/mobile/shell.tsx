@@ -3,37 +3,43 @@
 // order with its Parked group folded at its foot); the panel from the right is its Report and
 // PR. A swipe opens either side and closes it again; the system's back closes it too.
 import { invoke } from '@tauri-apps/api/core'
-import { BellIcon, ChevronRightIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { BellIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { Arrive, Fold, Presence, useClosing } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { HostList } from '../app/use-host'
-import type { Catalog, Project, Signal, Workspace } from '../model/catalog'
+import type { Workspace } from '../model/catalog'
 import type { Feed } from './hub'
 import type { LinkStatus } from './transport'
 
-import { rowTone, type Stop, STOP_WORD } from '../app/needs'
-import {
-  ageLabel,
-  colourWord,
-  metaStop,
-  ProjectAvatar,
-  useNow,
-  workspaceFacts,
-} from '../app/sidebar'
-import { Dot, type Tone } from '../app/status-dot'
-import { useCatalog } from '../app/use-catalog'
+import { useNow } from '../app/sidebar'
+import { Dot } from '../app/status-dot'
+import { useCatalog, withWorkspace } from '../app/use-catalog'
 import { needsOf, useNeedsSeen } from '../app/use-needs'
 import { useReports } from '../app/use-reports'
 import { NewWorkspaceSheet, phoneAsk, WorkspaceSheet } from './actions'
+import { type Edge, useDrag } from './drag'
+import { FoldList } from './fold-list'
 import { promptInstall, useInstallOffer } from './install'
-import { hostSignals, isIos, isStandalone, listSections, pushAllowed, showInstall } from './model'
-import { fromB64 } from './pairing'
+import { Offer, Parked, Row, Section } from './list'
+import {
+  hostSignals,
+  isIos,
+  isStandalone,
+  keepCatalog,
+  keptCatalog,
+  listSections,
+  pushAllowed,
+  showInstall,
+  shownName,
+} from './model'
+import { Drawer, IconButton, Quiet } from './panels'
+import { hasPr } from './pr'
+import { notificationState, subscribe } from './push'
 import { MacMark, StatusLine, useNetwork } from './status-bar'
-import { Drawer, IconButton, WorkspaceScreen } from './workspace'
-
-const NO_LIST: HostList = { chats: [], terms: [] }
+import { WorkspaceScreen } from './workspace'
 
 /** `#w=<id>`: the workspace a notification (or the back stack) points at. */
 const hashWorkspace = () => {
@@ -61,15 +67,15 @@ function keepLast(id: string) {
 type Side = 'left' | 'right'
 
 /** Inside something that scrolls sideways: a swipe there is its own, not the panels'. */
-const scrollsSideways = (target: EventTarget | null) =>
-  target instanceof Element &&
-  target.closest('pre, table, .phone-scroll-x, [data-swipe-own]') !== null
-
-/** A sideways swipe: right or left, or null when it was a tap or a scroll. */
-export function swipeOf(dx: number, dy: number): 'right' | 'left' | null {
-  if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return null
-  return dx > 0 ? 'right' : 'left'
+function scrollsSideways(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false
+  if (target.closest('[data-swipe-own]') !== null) return true
+  const wide = target.closest('pre, table, .phone-scroll-x, .overflow-x-auto')
+  return wide !== null && wide.scrollWidth > wide.clientWidth
 }
+
+/** The Mac says the same list every 2 s: only a new one draws. */
+const sameList = (a: HostList | null, b: HostList) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The page is on screen (not in the app switcher, not locked). */
 function useVisible() {
@@ -82,57 +88,23 @@ function useVisible() {
   return visible
 }
 
-/** This phone's push subscription, made with the Mac's key and handed to the Mac. */
-async function subscribe(feed: Feed) {
-  const registration = await navigator.serviceWorker.ready
-  const key = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      off()
-      reject(new Error('the Mac sent no key'))
-    }, 10_000)
-    const off = feed.onVapid((k) => {
-      clearTimeout(timer)
-      off()
-      resolve(k)
-    })
-    feed.tell({ vapid: true })
-  })
-  const wanted = fromB64(key)
-  let sub = await registration.pushManager.getSubscription()
-  const had = sub?.options.applicationServerKey
-  const same =
-    had != null &&
-    new Uint8Array(had).length === wanted.length &&
-    new Uint8Array(had).every((b, i) => b === wanted[i])
-  // Made with another key (the Mac's changed): it would never deliver.
-  if (sub !== null && !same) {
-    await sub.unsubscribe()
-    sub = null
-  }
-  sub ??= await registration.pushManager.subscribe({
-    applicationServerKey: wanted,
-    userVisibleOnly: true,
-  })
-  feed.tell({ push: sub.toJSON() })
-}
-
-type Permission = NotificationPermission | 'unsupported'
-
-const notificationState = (): Permission =>
-  typeof Notification === 'undefined' ||
-  !('serviceWorker' in navigator) ||
-  !('PushManager' in window)
-    ? 'unsupported'
-    : Notification.permission
-
 export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   const online = status === 'online'
   const network = useNetwork()
   const visible = useVisible()
   const now = useNow()
-  const { catalog, reload, status: loaded } = useCatalog()
-  const [hostList, setHostList] = useState<HostList>(NO_LIST)
-  useEffect(() => feed.onHostList(setHostList), [feed])
+  // The list as this phone last saw it shows at once; the Mac's own takes its place.
+  const [kept] = useState(keptCatalog)
+  const { catalog, optimistic, reload, status: loaded } = useCatalog(undefined, kept)
+  useEffect(() => {
+    if (catalog !== kept) keepCatalog(catalog)
+  }, [catalog, kept])
+  const [hostList, setHostList] = useState<HostList | null>(null)
+  const heard = useCallback(
+    (list: HostList) => setHostList((was) => (sameList(was, list) ? was : list)),
+    []
+  )
+  useEffect(() => feed.onHostList(heard), [feed, heard])
 
   // The workspace on screen: a notification's, else the last one, else the first in the menu.
   const [openId, setOpenId] = useState<string | null>(() => {
@@ -149,49 +121,64 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   )
   const current =
     order.find((w) => w.id === openId)?.id ?? (openId === null ? (order[0]?.id ?? null) : null)
-  const shownId = loaded.kind === 'loading' ? openId : current
+  // The first one stays the one: a row added, parked or deleted on the Mac never swaps the screen.
+  if (openId === null && current !== null && loaded.kind !== 'loading') setOpenId(current)
+  const shownId = loaded.kind === 'loading' ? (openId ?? current) : current
   const reports = useReports(shownId ?? undefined)
 
-  // Back from a reconnect: the screens open their chats again on fresh transcripts (the key).
-  const [epoch, setEpoch] = useState(0)
-  const was = useRef<'never' | 'on' | 'away'>('never')
-  const retryList = useRef(reports.list.retry)
-  retryList.current = reports.list.retry
-  useEffect(() => {
-    if (!online) {
-      if (was.current === 'on') was.current = 'away'
-      return
-    }
-    if (was.current === 'away') {
-      setEpoch((n) => n + 1)
-      void reload().catch(() => {})
-      retryList.current()
-    }
-    was.current = 'on'
-    invoke<{ list: HostList }>('host_status').then(
-      (s) => setHostList(s.list),
-      () => {}
-    )
-  }, [online, reload])
+  const refresh = useRef(() => {})
+  refresh.current = () => {
+    void reload().catch(() => {})
+    reports.list.retry()
+  }
 
-  // The host's list moved (a chat started, stopped, asked, finished): names, pages and stops
-  // may have too. And now and then while on screen, for what the list doesn't say.
-  const moves = hostList.chats
+  // Back from a cut: what the Mac has now first, then the chats read again on it (`epoch`).
+  const [epoch, setEpoch] = useState(0)
+  const cut = useRef(false)
+  useEffect(() => {
+    if (!online) return
+    const back = cut.current
+    cut.current = false
+    let live = true
+    refresh.current()
+    invoke<{ list: HostList }>('host_status')
+      .then(
+        (s) => live && heard(s.list),
+        () => {}
+      )
+      .finally(() => {
+        if (live && back) setEpoch((n) => n + 1)
+      })
+    return () => {
+      live = false
+      cut.current = true
+    }
+  }, [online, heard])
+
+  // The Mac says when the catalog or a page was written. An older one doesn't: its chats'
+  // moves tell (a chat started, asked, finished), and now and then while on screen.
+  useEffect(() => feed.onChanged(() => refresh.current()), [feed])
+  const moves = (hostList?.chats ?? [])
     .map((h) => `${h.id}${Number(h.working)}${Number(h.waiting)}${Number(h.unread)}`)
     .join()
   useEffect(() => {
-    if (!online) return
-    void reload().catch(() => {})
-    retryList.current()
-  }, [moves, online, reload])
+    if (moves !== '') refresh.current()
+  }, [moves])
   useEffect(() => {
     if (!online || !visible) return
-    const timer = setInterval(() => {
-      void reload().catch(() => {})
-      retryList.current()
-    }, 30_000)
+    const timer = setInterval(() => refresh.current(), 30_000)
     return () => clearInterval(timer)
-  }, [online, visible, reload])
+  }, [online, visible])
+
+  // The page on screen was written again: read whole (the list has it without its images).
+  const listedAt = reports.list.reports?.find((r) => r.workspaceId === shownId)?.at ?? 0
+  const readAt = reports.entry?.report?.at ?? 0
+  const behind = reports.entry?.loading === false && listedAt > readAt
+  const readPage = useRef(reports.retry)
+  readPage.current = reports.retry
+  useEffect(() => {
+    if (behind) readPage.current()
+  }, [behind, listedAt])
 
   // The page back on screen, or the network back: dial now, not after the backoff.
   useEffect(() => {
@@ -222,19 +209,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
     return () => clearTimeout(timer)
   }, [actionFailed])
 
-  // A side panel open is one step in the history, so the system's back closes it.
-  const pushed = useRef(false)
-  const openSide = (next: Side) => {
-    if (!pushed.current) {
-      history.pushState(null, '', location.pathname + location.search)
-      pushed.current = true
-    }
-    setSide(next)
-  }
-  const closeSide = () => {
-    if (pushed.current) history.back()
-    else setSide(null)
-  }
+  const closeSide = () => setSide(null)
   const open = (id: string) => {
     keepLast(id)
     setStartOn(null)
@@ -244,44 +219,32 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   const openRef = useRef(open)
   openRef.current = open
   useEffect(() => {
-    const onPop = () => {
-      pushed.current = false
-      setSide(null)
-    }
     const onMessage = (e: MessageEvent<{ workspace?: string }>) => {
       if (typeof e.data?.workspace === 'string') openRef.current(e.data.workspace)
     }
-    window.addEventListener('popstate', onPop)
     navigator.serviceWorker?.addEventListener('message', onMessage)
-    return () => {
-      window.removeEventListener('popstate', onPop)
-      navigator.serviceWorker?.removeEventListener('message', onMessage)
-    }
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
   }, [])
 
-  // A swipe right brings the menu (or puts the right panel away), a swipe left the reverse.
-  const touch = useRef<{ x: number; y: number } | null>(null)
-  const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0]
-    touch.current =
-      e.touches.length === 1 && t !== undefined && !sheetOpen && !scrollsSideways(e.target)
-        ? { x: t.clientX, y: t.clientY }
-        : null
-  }
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const from = touch.current
-    const t = e.changedTouches[0]
-    touch.current = null
-    if (from === null || t === undefined) return
-    const swipe = swipeOf(t.clientX - from.x, t.clientY - from.y)
-    if (swipe === 'right') {
-      if (side === 'right') closeSide()
-      else if (side === null) openSide('left')
-    } else if (swipe === 'left') {
-      if (side === 'left') closeSide()
-      else if (side === null && shownWs !== undefined) openSide('right')
-    }
-  }
+  // The side panels follow the finger: right brings the menu (or puts the right panel away),
+  // left the reverse.
+  const leftPanel = useRef<HTMLElement>(null)
+  const rightPanel = useRef<HTMLElement>(null)
+  const drag = useDrag({
+    pick: (dx, dy, target) => {
+      if (sheetOpen || Math.abs(dx) < Math.abs(dy) * 1.2 || scrollsSideways(target)) return null
+      const wants = dx > 0 ? 'left' : 'right'
+      const edge = side ?? wants
+      // An open panel only goes back where it came from.
+      if (side !== null && wants === side) return null
+      const panel = edge === 'left' ? leftPanel.current : rightPanel.current
+      return panel === null ? null : { edge, open: side !== null, panel }
+    },
+    settle: (edge: Edge, on) => {
+      if (!on) closeSide()
+      else if (edge !== 'bottom') setSide(edge)
+    },
+  })
 
   // Notifications: asked once, from the header; on iOS only in the installed app (Safari
   // tabs cannot push), anywhere on Android.
@@ -301,7 +264,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
 
   // Who needs you, as the sidebar decides it, from the host's list (the list opens no chat).
   const [seen, setSeen] = useNeedsSeen()
-  const signals = useMemo(() => hostSignals(catalog, hostList.chats), [catalog, hostList])
+  const signals = useMemo(() => hostSignals(catalog, hostList?.chats ?? []), [catalog, hostList])
   const needs = needsOf({
     catalog,
     chats: [],
@@ -315,14 +278,10 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   })
   const sections = listSections(catalog, needs.unread)
   const projectOf = (ws: Workspace) => catalog.projects.find((p) => p.id === ws.projectId)
-  const line = statusStale(status, network)
+  const away = statusStale(status, network)
 
   const shownWs = catalog.workspaces.find((w) => w.id === shownId)
   const shownProject = shownWs && projectOf(shownWs)
-  const chatIds = catalog.chats
-    .filter((c) => c.workspaceId === shownId)
-    .map((c) => c.id)
-    .join()
 
   // A workspace made from the phone opens once the list has it.
   useEffect(() => {
@@ -349,6 +308,23 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       (error: unknown) => setActionFailed(error instanceof Error ? error.message : String(error))
     )
   }
+  /** A name or a park: shown at once, then done on the Mac; a refusal puts it back. */
+  const change = (id: string, to: { name: string } | { paused: boolean }) => {
+    setMenuFor(null)
+    setActionFailed(null)
+    optimistic(
+      withWorkspace(id, (w) => ({ ...w, ...to })),
+      async () =>
+        phoneAsk(
+          'name' in to
+            ? { name: to.name, op: 'workspace_rename', workspaceId: id }
+            : { op: 'workspace_pause', paused: to.paused, workspaceId: id }
+        )
+    ).then(
+      () => refresh.current(),
+      (error: unknown) => setActionFailed(error instanceof Error ? error.message : String(error))
+    )
+  }
   const menuWs = catalog.workspaces.find((w) => w.id === menuFor) ?? null
 
   const row = (ws: Workspace, depth: number, withProject = false) => (
@@ -362,24 +338,38 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       stop={needs.stops[ws.id] ?? null}
       asks={needs.unread[ws.id] === true}
       now={now}
-      disabled={line}
+      disabled={away}
       onOpen={() => open(ws.id)}
       onMenu={() => setMenuFor(ws.id)}
     />
   )
 
+  // No workspace on screen: its list is on the way, or it was deleted on the Mac meanwhile.
+  let elsewhere = <Dot tone="working" label="Loading" />
+  if (loaded.kind !== 'loading')
+    elsewhere = (
+      <span className="flex flex-col items-center gap-3">
+        {openId === null ? 'No workspace yet.' : 'This workspace is gone.'}
+        <button
+          type="button"
+          className="text-foreground active:bg-active h-11 rounded-xl border px-4 text-[15px] font-medium transition-colors duration-120"
+          onClick={() => (openId === null ? setComposing(true) : setSide('left'))}
+        >
+          {openId === null ? 'New workspace' : 'See the others'}
+        </button>
+      </span>
+    )
+
   const banner = <StatusLine status={status} now={now} network={network} />
   return (
-    <div
-      className="bg-background relative h-full overflow-hidden"
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-    >
+    <div className="bg-background relative h-full touch-pan-y overflow-hidden" {...drag}>
       {/* Under a side panel, the screen is out of reach (taps, focus, the screen reader). */}
-      <div className="h-full" inert={side === 'left'}>
+      <Arrive on={shownId} className="h-full">
         {shownWs !== undefined && shownProject !== undefined ? (
           <WorkspaceScreen
-            key={`${shownWs.id}:${epoch}:${chatIds}`}
+            key={shownWs.id}
+            epoch={epoch}
+            away={away}
             ws={shownWs}
             project={shownProject}
             catalog={catalog}
@@ -387,9 +377,10 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             reports={reports}
             online={online}
             banner={banner}
-            onMenu={() => openSide('left')}
+            onMenu={() => setSide('left')}
             side={side === 'right'}
-            onSide={(on) => (on ? openSide('right') : closeSide())}
+            sidePanel={rightPanel}
+            onSide={(on) => setSide(on ? 'right' : null)}
             startOn={startOn}
             onActions={() => setMenuFor(shownWs.id)}
             onNewChat={() => quickAsk({ op: 'chat_new', workspaceId: shownWs.id })}
@@ -399,20 +390,24 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
           <div className="flex h-full flex-col">
             <header className="pt-safe border-b">
               <div className="flex h-12 items-center gap-1 px-1">
-                <IconButton label="Menu" onClick={() => openSide('left')}>
+                <IconButton label="Menu" onClick={() => setSide('left')}>
                   <MenuIcon className="size-[22px]" strokeWidth={1.75} />
                 </IconButton>
                 <span className="text-foreground flex-1 text-[16px] font-semibold">logit</span>
               </div>
             </header>
             {banner}
-            <div className="text-muted-foreground grid flex-1 place-items-center px-8 pb-24 text-center text-[15px]">
-              {loaded.kind === 'loading' ? <Dot tone="working" /> : 'Pick a workspace in the menu.'}
-            </div>
+            <Quiet>{elsewhere}</Quiet>
           </div>
         )}
-      </div>
-      <Drawer side="left" open={side === 'left'} label="Workspaces" onClose={closeSide}>
+      </Arrive>
+      <Drawer
+        side="left"
+        panel={leftPanel}
+        open={side === 'left'}
+        label="Workspaces"
+        onClose={closeSide}
+      >
         <header className="pt-safe flex-none">
           <div className="flex h-13 items-center gap-3 px-4">
             <h1 className="text-foreground flex-1 text-[22px] leading-7 font-bold tracking-[-0.01em]">
@@ -420,7 +415,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             </h1>
             <MacMark status={status} />
             <span className="-mr-2">
-              <IconButton label="New workspace" onClick={() => setComposing(true)}>
+              <IconButton label="New workspace" disabled={away} onClick={() => setComposing(true)}>
                 <PlusIcon className="size-[22px]" strokeWidth={1.75} />
               </IconButton>
             </span>
@@ -440,7 +435,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
                 <Offer
                   icon={<BellIcon className="size-4" strokeWidth={2} />}
                   label="Turn on notifications"
-                  hint="When an agent needs you"
+                  hint="When needed"
                   onClick={() => void askNotifications()}
                 />
               )}
@@ -450,9 +445,9 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
         <main
           className={cn(
             'phone-scroll pb-safe min-h-0 flex-1 transition-opacity duration-200',
-            line && 'opacity-55'
+            away && 'opacity-55'
           )}
-          aria-disabled={line || undefined}
+          aria-disabled={away || undefined}
         >
           {loaded.kind === 'loading' && catalog.projects.length === 0 ? (
             <div className="grid place-items-center pt-24" aria-label="Loading">
@@ -460,20 +455,30 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             </div>
           ) : (
             <>
-              {sections.needs.length > 0 && (
-                <Section label={`Needs you · ${sections.needs.length}`} warn>
-                  {sections.needs.map((ws) => row(ws, 0, true))}
-                </Section>
-              )}
+              <Fold>
+                {sections.needs.length > 0 && (
+                  <Section label={`Needs you · ${sections.needs.length}`} warn>
+                    <FoldList
+                      rows={sections.needs.map((ws) => ({ id: ws.id, node: row(ws, 0, true) }))}
+                    />
+                  </Section>
+                )}
+              </Fold>
               {sections.groups.map((g) =>
                 g.rows.length + g.parked.length === 0 ? null : (
                   <Section key={g.project.id} label={g.project.name} project={g.project}>
-                    {g.rows.map((r) => row(r.ws, r.depth))}
-                    {g.parked.length > 0 && (
-                      <Parked count={g.parked.length}>
-                        {g.parked.map((r) => row(r.ws, r.depth))}
-                      </Parked>
-                    )}
+                    <FoldList
+                      rows={g.rows.map((r) => ({ id: r.ws.id, node: row(r.ws, r.depth) }))}
+                    />
+                    <Fold>
+                      {g.parked.length > 0 && (
+                        <Parked count={g.parked.length}>
+                          <FoldList
+                            rows={g.parked.map((r) => ({ id: r.ws.id, node: row(r.ws, r.depth) }))}
+                          />
+                        </Parked>
+                      )}
+                    </Fold>
                   </Section>
                 )
               )}
@@ -486,15 +491,11 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
           )}
         </main>
       </Drawer>
-      {actionFailed !== null && (
-        <button
-          type="button"
-          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-left text-[15px] shadow-lg duration-160"
-          onClick={() => setActionFailed(null)}
-        >
-          {actionFailed}
-        </button>
-      )}
+      <Presence>
+        {actionFailed !== null && (
+          <Toast text={actionFailed} onClose={() => setActionFailed(null)} />
+        )}
+      </Presence>
       <NewWorkspaceSheet
         open={composing}
         online={online}
@@ -510,7 +511,9 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       <WorkspaceSheet
         ws={menuWs}
         online={online}
-        hasPr={false}
+        title={menuWs === null ? '' : shownName(menuWs, catalog.chats)}
+        hasPr={menuWs !== null && hasPr(menuWs.path)}
+        onChange={change}
         onClose={() => setMenuFor(null)}
         onDone={(done) => {
           const id = menuFor
@@ -527,268 +530,24 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   )
 }
 
-/** Held for half a second: `run`, and the click that follows is not a tap. */
-function useLongPress(run: () => void) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const fired = useRef(false)
-  const cancel = () => {
-    if (timer.current !== null) clearTimeout(timer.current)
-    timer.current = null
-  }
-  return {
-    cancel,
-    fired: () => {
-      const was = fired.current
-      fired.current = false
-      return was
-    },
-    start: () => {
-      fired.current = false
-      cancel()
-      timer.current = setTimeout(() => {
-        fired.current = true
-        navigator.vibrate?.(10)
-        run()
-      }, 480)
-    },
-  }
+/** A refusal, over the screen for a few seconds or until tapped. */
+function Toast({ onClose, text }: { text: string; onClose: () => void }) {
+  const closing = useClosing()
+  return (
+    <button
+      type="button"
+      role="alert"
+      className={cn(
+        'bg-foreground text-background animate-in fade-in slide-in-from-bottom-1 absolute inset-x-4 bottom-24 z-60 rounded-xl px-4 py-3 text-left text-[15px] shadow-lg transition-opacity duration-160',
+        closing && 'opacity-0'
+      )}
+      onClick={onClose}
+    >
+      {text}
+    </button>
+  )
 }
 
 /** The list is the last one known, read only, while the Mac can't be reached. */
 const statusStale = (status: LinkStatus, network: boolean) =>
   !network || (typeof status === 'object' && 'offline' in status)
-
-function Section({
-  children,
-  label,
-  project,
-  warn = false,
-}: {
-  label: string
-  project?: Project
-  warn?: boolean
-  children: ReactNode
-}) {
-  return (
-    <section className="pb-2">
-      <h2
-        className={cn(
-          'flex h-10 items-end gap-2 px-4 pb-2 text-[13px] font-semibold',
-          warn ? 'text-warn-ink' : 'text-faint'
-        )}
-      >
-        {project !== undefined && <ProjectAvatar name={project.name} size="sm" />}
-        <span className="truncate">{label}</span>
-      </h2>
-      <div className="flex flex-col">{children}</div>
-    </section>
-  )
-}
-
-/** Parked workspaces: folded under their count, opened in place. */
-function Parked({ children, count }: { count: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        className="text-muted-foreground active:bg-active flex h-11 w-full items-center gap-2.5 px-4 text-[15px] transition-colors duration-120"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span className="grid size-3.5 place-items-center">
-          <ChevronRightIcon
-            className={cn('size-4 transition-transform duration-180', open && 'rotate-90')}
-          />
-        </span>
-        Parked
-        <span className="text-label tabular-nums">{count}</span>
-      </button>
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-        )}
-        inert={!open}
-      >
-        <div className="min-h-0 overflow-hidden">{children}</div>
-      </div>
-    </div>
-  )
-}
-
-const TONE_LABEL: Record<Tone, string> = {
-  done: 'Done',
-  failing: 'Blocked',
-  idle: 'Idle',
-  waiting: 'Waiting for you',
-  working: 'Working',
-}
-
-const TINT: Partial<Record<Tone, string>> = {
-  done: '[--tone:var(--good)]',
-  failing: '[--tone:var(--critical)]',
-  waiting: '[--tone:var(--warn)]',
-}
-
-const STOP_INK: Record<Stop, string> = {
-  blocked: 'text-critical-ink',
-  question: 'text-warn-ink',
-  ready: 'text-good-ink',
-  review: 'text-warn-ink',
-}
-
-/** Each level of a sub-workspace steps in this much. */
-const STEP = 16
-
-/**
- * A workspace, 44px: what its agent does (the loader, the waiting dot, the done dot while
- * unread), its task, bold while it asks; at the right its stop word, colour word and age.
- * While it asks something unseen, a wash of its tone from the left edge.
- */
-function Row({
-  asks,
-  catalog,
-  depth,
-  disabled,
-  now,
-  onMenu,
-  onOpen,
-  project,
-  signal,
-  stop: pageStop,
-  ws,
-}: {
-  ws: Workspace
-  depth: number
-  catalog: Catalog
-  /** Shown in "Needs you", where rows of every project meet. */
-  project?: Project
-  signal: Signal | null
-  stop: Stop | null
-  asks: boolean
-  now: number
-  disabled: boolean
-  onOpen: () => void
-  /** A long press: its menu, as the Mac's right-click. */
-  onMenu: () => void
-}) {
-  const press = useLongPress(onMenu)
-  const paused = ws.paused === true
-  const stop = paused ? null : pageStop
-  // Parked, only the working loader shows.
-  const parkedTone = signal === 'working' ? 'working' : null
-  const tone = paused ? parkedTone : rowTone(signal, stop)
-  const facts = workspaceFacts(ws, catalog.chats)
-  const word = colourWord(ws.path)
-  const title = ws.name === word ? (facts.task ?? ws.name) : ws.name
-  const shownStop = metaStop(stop, asks)
-  const bold = !paused && (asks || signal === 'done')
-  const tint = asks && tone !== null ? TINT[tone] : undefined
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      data-workspace={ws.id}
-      className="active:bg-active relative isolate flex h-11 w-full items-center gap-2.5 pr-4 text-left transition-colors duration-120"
-      style={{ paddingLeft: 16 + depth * STEP }}
-      onClick={() => {
-        if (!press.fired()) onOpen()
-      }}
-      onContextMenu={(e) => e.preventDefault()}
-      onTouchStart={press.start}
-      onTouchMove={press.cancel}
-      onTouchEnd={press.cancel}
-    >
-      {tint !== undefined && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--tone)_24%,transparent),transparent_72%)]',
-            tint
-          )}
-        />
-      )}
-      {depth > 0 && (
-        // The hairline elbow from the workspace that started it.
-        <span
-          aria-hidden="true"
-          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-[4px] border-b border-l"
-          style={{ left: 16 + (depth - 1) * STEP + 6 }}
-        />
-      )}
-      <span className="grid size-3.5 flex-none place-items-center">
-        {tone !== null && <Dot tone={tone} label={TONE_LABEL[tone]} />}
-      </span>
-      {project !== undefined && <ProjectAvatar name={project.name} size="sm" />}
-      <span
-        className={cn(
-          'min-w-0 flex-1 truncate text-[16px] leading-5',
-          bold ? 'text-foreground font-semibold' : 'text-ink-soft',
-          paused && 'opacity-60'
-        )}
-      >
-        {title}
-      </span>
-      <span
-        className={cn(
-          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-[13px] tabular-nums',
-          paused && 'opacity-60'
-        )}
-      >
-        {shownStop !== null && (
-          <>
-            <span
-              className={cn(
-                'truncate',
-                asks ? cn(STOP_INK[shownStop], 'font-medium') : 'text-muted-foreground'
-              )}
-            >
-              {STOP_WORD[shownStop]}
-            </span>
-            <span aria-hidden="true">·</span>
-          </>
-        )}
-        {title !== word && word !== '' && (
-          <>
-            <span className={cn('truncate', shownStop !== null && 'hidden min-[400px]:inline')}>
-              {word}
-            </span>
-            <span
-              aria-hidden="true"
-              className={cn(shownStop !== null && 'hidden min-[400px]:inline')}
-            >
-              ·
-            </span>
-          </>
-        )}
-        <span className="flex-none">{ageLabel(facts.activeAt, now)}</span>
-      </span>
-    </button>
-  )
-}
-
-/** One thing the phone can still do for the user (install, notifications): a quiet row. */
-function Offer({
-  hint,
-  icon,
-  label,
-  onClick,
-}: {
-  icon: ReactNode
-  label: string
-  hint: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      className="bg-active text-foreground animate-in fade-in flex h-11 w-full items-center gap-3 rounded-[10px] px-3.5 text-left text-[15px] font-medium duration-200 active:opacity-70"
-      onClick={onClick}
-    >
-      <span className="text-muted-foreground grid size-4 flex-none place-items-center">{icon}</span>
-      <span className="flex-1 truncate">{label}</span>
-      <span className="text-label flex-none truncate text-[13px] font-normal">{hint}</span>
-    </button>
-  )
-}
