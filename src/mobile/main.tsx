@@ -4,6 +4,8 @@
 import { LucideProvider } from 'lucide-react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+
+import { freeAnimations } from '../lib/free-animations'
 import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
 import '@fontsource/geist-mono/600.css'
@@ -75,6 +77,7 @@ async function start() {
     : await liveStart()
   const root = document.querySelector('#root')
   if (!root) return
+  freeAnimations(Element.prototype)
   createRoot(root).render(
     <StrictMode>
       <LucideProvider strokeWidth={1.75}>

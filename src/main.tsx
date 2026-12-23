@@ -6,6 +6,7 @@ import { App } from './app'
 import { migrateLegacyStorage } from './app/legacy-storage'
 import { reveal } from './app/reveal'
 import { AppWallpaper } from './app/wallpaper'
+import { freeAnimations } from './lib/free-animations'
 import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
 import '@fontsource/geist-mono/600.css'
@@ -21,6 +22,7 @@ const gallery = preview && params.has('gallery')
 const blocks = preview && params.has('blocks')
 
 async function start() {
+  freeAnimations(Element.prototype)
   migrateLegacyStorage()
   if (preview) await import('./dev/mock-ipc')
   let Root = App

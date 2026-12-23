@@ -114,11 +114,7 @@ const explode = async (shot: ReturnType<typeof captureRow>) =>
     const row = pinned(clone, rect)
     row.dataset.effect = ''
     document.body.append(row)
-    const shake = row.animate(trembling(), {
-      duration: SHAKE_MS,
-      easing: 'linear',
-      fill: 'forwards',
-    })
+    const shake = row.animate(trembling(), { duration: SHAKE_MS, easing: 'linear' })
     shake.onfinish = () => {
       burst(clone, rect, ink)
       row.remove()
@@ -140,6 +136,8 @@ const burst = (clone: HTMLElement, rect: DOMRect, ink: DOMRect[]) => {
         contain: 'strict',
         height: `${PIECE}px`,
         left: `${rect.left + left}px`,
+        // Where its flight ends: gone.
+        opacity: '0',
         overflow: 'hidden',
         pointerEvents: 'none',
         position: 'fixed',
@@ -169,10 +167,7 @@ const burst = (clone: HTMLElement, rect: DOMRect, ink: DOMRect[]) => {
           transform: `translate(${x}px, ${y}px) rotate(${spin * t}deg) scale(${1 - p * 0.4})`,
         }
       })
-      piece.animate(frames, {
-        duration: BURST_MS * (0.75 + Math.random() * 0.25),
-        fill: 'forwards',
-      })
+      piece.animate(frames, { duration: BURST_MS * (0.75 + Math.random() * 0.25) })
     }
   for (const piece of pieces) piece.dataset.effect = ''
   document.body.append(...pieces)
