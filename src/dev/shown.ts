@@ -5,6 +5,7 @@
 // report is the agent's blocks, as the host stores them (screens inlined).
 import type { Report } from '../model/report'
 
+import bell from '../assets/sounds/bell.wav'
 import { CLIP } from './clip'
 import {
   assistant,
@@ -18,6 +19,7 @@ import {
 } from './fixtures'
 import { PR_STATES } from './pull-requests'
 import { MENU_STEP } from './reports'
+import { voice } from './sound'
 
 const SHOW = 'mcp__logit__show'
 const ok = (n: number) => `Shown in the conversation (${n} block${n === 1 ? '' : 's'}).`
@@ -124,6 +126,19 @@ const BROKEN = [
   },
 ]
 
+const SOUNDS = [
+  {
+    items: [
+      { caption: 'The welcome message, calm voice', file: 'sounds/welcome.mp3' },
+      { file: 'sounds/bell.wav' },
+      { caption: 'The same, in a format no Mac plays', file: 'sounds/broken.ogg' },
+      { caption: 'An earlier take', file: 'sounds/gone.mp3' },
+    ],
+    kind: 'audio',
+    title: 'Sounds',
+  },
+]
+
 /** The chat's lines, as the host replays them: its last call still waits on its answer. */
 export const SHOWN_LINES = [
   initAnswer('chat-shown'),
@@ -151,6 +166,9 @@ export const SHOWN_LINES = [
   ),
   call('show-broken', BROKEN),
   toolResult('show-broken', ok(BROKEN.length)),
+  say('m-shown-sounds', 'And the sounds the menus could make:'),
+  call('show-sounds', SOUNDS),
+  toolResult('show-sounds', ok(SOUNDS.length)),
   say('m-shown-4', 'One more, the context menu on a file:'),
   call('show-live', [
     {
@@ -194,6 +212,9 @@ export async function shownImage(cwd: string, path: string): Promise<string> {
   if (path === 'shots/menu-before.png') return MENU_STEP.before
   if (path === 'shots/menu-after.png') return MENU_STEP.after
   if (path === 'shots/submenu.mp4') return CLIP
+  if (path === 'sounds/welcome.mp3') return voice()
+  if (path === 'sounds/bell.wav') return bell
+  if (path === 'sounds/broken.ogg') return 'data:audio/ogg;base64,AAAA'
   if (path === 'shots/slow.png') {
     await new Promise((resolve) => setTimeout(resolve, 8000))
     return MENU_STEP.after

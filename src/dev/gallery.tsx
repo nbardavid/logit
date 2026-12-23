@@ -62,7 +62,7 @@ import { NoMatch, SearchRow } from '@/components/ui/search-row'
 import { SectionLabel } from '@/components/ui/section-label'
 import { Segmented } from '@/components/ui/segmented'
 import { SelectMenu } from '@/components/ui/select-menu'
-import { Slider } from '@/components/ui/slider'
+import { SeekBar, Slider } from '@/components/ui/slider'
 import { Stepper } from '@/components/ui/stepper'
 import { Switch } from '@/components/ui/switch'
 import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
@@ -152,6 +152,7 @@ function Row({ children, label }: { children: ReactNode; label: string }) {
 function Controls() {
   const [on, setOn] = useState(true)
   const [blur, setBlur] = useState(40)
+  const [at, setAt] = useState(12)
   const [size, setSize] = useState(13)
   const [scale, setScale] = useState('M')
   const [sound, setSound] = useState('Glass')
@@ -177,6 +178,20 @@ function Controls() {
             value={blur}
             onCommit={setBlur}
           />
+        </div>
+        <div className={rowClass}>
+          Seek bar
+          <div className="w-40">
+            <SeekBar
+              format={(v) => `${Math.round(v)} s`}
+              label="Seek bar"
+              max={30}
+              value={at}
+              onSeek={setAt}
+            >
+              <div className="bg-active absolute inset-0 rounded-sm" />
+            </SeekBar>
+          </div>
         </div>
         <div className={rowClass}>
           Stepper
@@ -384,8 +399,8 @@ export function Gallery() {
               XS
             </Button>
           </Row>
-          <Row label="Icon button: 28 · 24 · 20 · round 20, and copy">
-            {(['icon', 'icon-sm', 'icon-xs', 'icon-dot'] as const).map((size) => (
+          <Row label="Icon button: 32 · 28 · 24 · 20 · round 20, and copy">
+            {(['icon-lg', 'icon', 'icon-sm', 'icon-xs', 'icon-dot'] as const).map((size) => (
               <IconButton key={size} label="Add" size={size}>
                 <PlusIcon />
               </IconButton>

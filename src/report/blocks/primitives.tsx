@@ -22,9 +22,9 @@ export interface BlockActions {
   onZoom?: (zoom: Zoom, from: HTMLButtonElement) => void
   /** The workspace's folder, where gh reads and merges the report's PRs; absent, home. */
   cwd?: string
-  /** Reads a screen the blocks name by path (a chat's `show`); absent, they are URLs. */
+  /** Reads a screen or a sound the blocks name by path (a chat's `show`); absent, they are URLs. */
   image?: (src: string) => Shot
-  /** A screen `image` gave as ready could not be drawn. */
+  /** A screen (or sound) `image` gave as ready could not be drawn (or played). */
   imageFailed?: (src: string) => void
 }
 

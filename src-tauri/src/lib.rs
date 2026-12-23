@@ -139,13 +139,17 @@ pub fn run() {
         })
         .register_asynchronous_uri_scheme_protocol("shot", |_ctx, request, responder| {
             let uri = request.uri().to_string();
-            let range = request
-                .headers()
-                .get("range")
-                .and_then(|r| r.to_str().ok())
-                .map(String::from);
+            let header = |name: &str| {
+                let value = request.headers().get(name)?;
+                value.to_str().ok().map(String::from)
+            };
+            let (range, origin) = (header("range"), header("origin"));
             std::thread::spawn(move || {
-                responder.respond(blocks::shot_response(&uri, range.as_deref()));
+                responder.respond(blocks::shot_response(
+                    &uri,
+                    range.as_deref(),
+                    origin.as_deref(),
+                ));
             });
         })
         .plugin(tauri_plugin_notification::init())

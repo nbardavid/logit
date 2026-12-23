@@ -109,12 +109,13 @@ const KINDS: [&str; 7] = [
 
 const SHOW: &str = "Draws blocks in this conversation, where you call it: screenshots, a \
 table, steps, decisions, a callout, a short list. For what reads better seen than told: \
-screens to look at (before/after, a flow, a short clip of something that moves), a comparison or key/value facts, what you ran and \
+screens to look at (before/after, a flow, a short clip of something that moves), sounds to \
+listen to (any audio file you made or found), a comparison or key/value facts, what you ran and \
 how it went. Plain prose stays prose in your message; show is not the task's page (that is \
 report) and not a question (use AskUserQuestion). Nothing is stored: the blocks are this call's \
 arguments. Images are paths inside this worktree (png, jpg, jpeg, webp, 4 MB each; clips mp4, \
-mov, webm, 8 MB), read by the window when it draws them, so keep the files. Same blocks and \
-limits as a report section's.";
+mov, webm, 8 MB), read by the window when it draws them, so keep the files; sounds too (audio, \
+20 MB). Same blocks and limits as a report section's, plus audio.";
 
 /// A section made of blocks: the same kinds and shapes as `sections.result`, stated once there.
 fn section(description: &str) -> Value {
@@ -129,7 +130,7 @@ fn section(description: &str) -> Value {
 /// The `report` tool's input: the head, `reset`, the sections.
 fn report_schema() -> Value {
     // [] clears a section.
-    let mut result = crate::blocks::schema("What came out: the real screens (screens), what you ran and how it went (steps), the PR's link (it becomes its card). Inline in text: **bold**, `code`, [label](https://…).");
+    let mut result = crate::blocks::schema("What came out: the real screens (screens), what you ran and how it went (steps), the PR's link (it becomes its card). Inline in text: **bold**, `code`, [label](https://…).", crate::blocks::Tool::Report);
     if let Some(o) = result.as_object_mut() {
         o.remove("minItems");
     }
@@ -304,7 +305,7 @@ fn tools() -> Value {
             "description": SHOW,
             "inputSchema": {
                 "type": "object",
-                "properties": { "blocks": crate::blocks::schema("The blocks, drawn in order.") },
+                "properties": { "blocks": crate::blocks::schema("The blocks, drawn in order.", crate::blocks::Tool::Show) },
                 "required": ["blocks"],
             },
         },

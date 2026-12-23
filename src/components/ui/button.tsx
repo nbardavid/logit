@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils'
  *
  * Two heights: 28px (`default`, `icon`, and `sm`, small text for a bar's quiet facts), and
  * 24px (`xs`, `icon-sm`) inside a row, a bar's edge or a card's foot. `icon-xs` is the 20px
- * mark inside a tab, a pill (`icon-dot`, round) or a picture's corner. `inline` has no box.
+ * mark inside a tab, a pill (`icon-dot`, round) or a picture's corner. `icon-lg` is
+ * the 32px one beside a bar as tall (a sound's Play). `inline` has no box.
  * A button never sets its own height, corner or text size. An icon alone is an `IconButton`.
  */
 const buttonVariants = cva(
@@ -30,6 +31,8 @@ const buttonVariants = cva(
         'default': "h-7 px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         'icon': 'size-7',
         'icon-dot': "size-5 rounded-full [&_svg:not([class*='size-'])]:size-3",
+        // Beside a 32px bar: a sound's Play.
+        'icon-lg': "size-8 [&_svg:not([class*='size-'])]:size-3.5",
         // The phone's: a round 44px target in a bar, and Send in the message field.
         'icon-send': "size-8.5 rounded-full [&_svg:not([class*='size-'])]:size-4.5",
         'icon-sm': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3.5",
