@@ -1,4 +1,4 @@
-// The images pasted in a message.
+// The images in a message, or in what a tool gave back.
 
 /** As Claude takes it: `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
 export interface Image {
@@ -10,7 +10,7 @@ type Json = Record<string, unknown>
 const obj = (v: unknown): Json => (typeof v === 'object' && v !== null ? (v as Json) : {})
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
-/** The images of a user message's content (not those inside a tool's result). */
+/** The images directly in a message's content, or in a tool result's. */
 export function imagesOf(content: unknown): Image[] {
   if (!Array.isArray(content)) return []
   return content.flatMap((raw) => {
