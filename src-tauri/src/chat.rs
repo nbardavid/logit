@@ -211,7 +211,7 @@ struct Kept {
     head: String,
 }
 
-const KEPT_DAYS: u64 = 30;
+pub const KEPT_DAYS: u64 = 30;
 
 /// A transcript's shown lines, slimmed (`shown`, `slim`). Claude Code only appends to it, so
 /// they are kept in the data folder (`history/`) and a reopen slims only what was added since:
@@ -327,7 +327,7 @@ fn kept_paths(file: &std::path::Path) -> Option<(std::path::PathBuf, std::path::
     ))
 }
 
-fn prune(dir: &std::path::Path) {
+pub fn prune(dir: &std::path::Path) {
     let month = std::time::Duration::from_secs(KEPT_DAYS * 24 * 3600);
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let old = e
@@ -373,6 +373,8 @@ fn slim(line: &str) -> String {
     };
     m.remove("toolUseResult");
     m.remove("wireToolInputs");
+    // Its images become files it names (`logitSeen`); the flattening below keeps the words.
+    crate::seen::offload_line(&mut m);
     if let Some(parts) = m
         .get_mut("message")
         .and_then(|message| message.get_mut("content"))

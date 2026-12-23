@@ -180,7 +180,7 @@ export const sent = (uuid: string, text: string, images: string[] = []) =>
     type: 'logit_sent',
   })
 /** A pasted screenshot: a context menu, its second row hovered. */
-const MENU_SHOT =
+export const MENU_SHOT =
   'iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAAB7ElEQVR42u3dMQ5AQBRFUZsR1mADtmxLKGlosATJRGL+Py+30cqJZIqJ5jwPKUyNVyCgJaAloCWgBbQEtAS0BLQEtICWgJaAloCWgBbQEtAS0BLQ0u9Ar8uswGUEfVnQAW1AA21AA21AA21AAw000AY00AY00AY00AY00EADbUDHBt13bbCABhpooIEGGmiggQbaodCANqCBNqCBNqCBNqCBNqANaKANaKANaKANaKCBTg563zdVHdBAAw20gAZaQAMtoIEGGmiggU4HOt4VrJKABhpooIEGGmiggQbaodChEGgBDbSABlpAAw000AIaaAHtCpa5ggW0AQ000EAb0EAb0EAb0EAb0EADDbQBDbQBDbQB7ceb2X+tCTTQQAMNNNBAAw20Q6EBDbQBDTTQQBvQQBvQQBvQQBvQQAMNtAENtAENtAFdCPp5VNUB7QvtCw20AQ20AQ20AQ20AW1AA21AA21AA21AAw000AY00AZ0laCncdDLgAYaaKCBBhpooIEG2hwKgTaggTaggTaggQYaaAMaaAMaaAMaaAMaaKCBNqCBNqCBNqCBNqANaKANaKANaKANaKCBBtqABtqABtqA/ga0ApcOtAS0BLSAloCWgJaAloAW0BLQEtAS0BLQAloCWgJaAloCWkG7AXeSjelxh8INAAAAAElFTkSuQmCC'
 export const assistant = (id: string, content: unknown[], model = 'claude-opus-5-5') =>
   line({ message: { content, id, model, role: 'assistant' }, type: 'assistant' })

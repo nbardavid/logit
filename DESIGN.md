@@ -545,6 +545,13 @@ in a chat. One set of components serves the Report tab and the chat.
   rhythm and rise with it. While the call runs, it is the usual tool row ("Showing…"). A
   refused call is the usual tool error row. A PR the blocks link gets its card under them,
   once per chat, by the chat's own rule; its link leaves the links line.
+- **Images Claude looks at** (a screenshot a tool took, a picture it read) show by themselves
+  under the run of work that gave them (`app/seen-images.tsx`), the run folded or not: one line
+  of small tiles, never two, 96px wide, 16/10 from the top in the usual frame, 6px apart, each
+  once per run. What the line can't hold is a last tile, `+4`, which opens the first one hidden.
+  A click enlarges, with ← → through the whole run, and notes. One gone is a dashed tile with
+  its mark alone, the reason on hover. They stay small: what Claude means the user to see is a
+  `show` block, large. A sub-agent's stay in its own chat.
 - **Screens in a chat** are files in the worktree, read on demand. While one loads, its frame
   holds the place as a `bg-active` pulse with the screen's aspect, so nothing jumps; the image
   fades in over it in 160ms. When a file can't be read, a dashed `chrome` box in the same frame

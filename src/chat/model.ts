@@ -5,6 +5,7 @@
 import { parseCommand } from './commands'
 import { type ContextUsage, parseUsage, USAGE } from './context-usage'
 import { isQuestionCall } from './questions'
+import { imagesOf, seenIn } from './seen'
 import { addShellTurn, BASH_IN, BASH_OUT, unescapeRow, withShellOutput } from './shell'
 import { isShown, SHOW_TOOL } from './shown'
 import { type Task, withTaskEvent } from './tasks'
@@ -37,7 +38,8 @@ export type Block =
       name: string
       input: Record<string, unknown>
       json: string
-      result?: { text: string; isError: boolean }
+      /** `images`: what it gave Claude to look at (`seen.ts`). */
+      result?: { text: string; isError: boolean; images?: string[] }
       /** The turn ended (stopped, failed, or the session closed) before its result came. */
       stopped?: boolean
     }
@@ -371,6 +373,7 @@ function onUser(state: ChatState, message: Json): ChatState {
     const result = {
       isError: part.is_error === true,
       text: resultText(part.content, num(part.logitMore)),
+      ...seenIn(part.logitSeen, imagesOf(part.content)),
     }
     next = editTool(next, str(part.tool_use_id), (b) => ({ ...b, result }))
   }
@@ -624,17 +627,6 @@ function harnessTurn(state: ChatState, text: string, id: string): ChatState {
   if (out === '') return state
   const turn: Turn = { blocks: [{ kind: 'output', text: out }], id, role: 'assistant' }
   return { ...state, model: modelSet(out) ?? state.model, turns: [...state.turns, turn] }
-}
-
-/** The images of a user message's content (not those inside a tool's result). */
-function imagesOf(content: unknown): Image[] {
-  if (!Array.isArray(content)) return []
-  return content.flatMap((raw) => {
-    const part = obj(raw)
-    const source = obj(part.source)
-    if (part.type !== 'image' || source.type !== 'base64') return []
-    return [{ data: str(source.data), mediaType: str(source.media_type) }]
-  })
 }
 
 function promptText(content: unknown): string {

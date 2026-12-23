@@ -879,7 +879,13 @@ pub fn load_inline(root: &Path, workspace_id: &str) -> Option<Report> {
 }
 
 pub(crate) fn data_url(path: &Path) -> Option<String> {
-    let mime = mime(path)?;
+    // A gif is never a report's screen, but a tool may give one to Claude (`seen.rs`).
+    let gif = || {
+        path.extension()
+            .filter(|e| *e == "gif")
+            .map(|_| "image/gif")
+    };
+    let mime = mime(path).or_else(gif)?;
     let bytes = std::fs::read(path).ok()?;
     Some(format!(
         "data:{mime};base64,{}",

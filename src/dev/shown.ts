@@ -11,6 +11,7 @@ import {
   assistant,
   initAnswer,
   LIVE,
+  MENU_SHOT,
   PATHS,
   result,
   sent,
@@ -26,6 +27,42 @@ const ok = (n: number) => `Shown in the conversation (${n} block${n === 1 ? '' :
 
 const call = (id: string, blocks: unknown[]) =>
   assistant(`m-${id}`, [{ id, input: { blocks }, name: SHOW, type: 'tool_use' }])
+/** A tool's answer carrying images: as the host names them, or (`inline`) an older one's base64. */
+const saw = (id: string, seen: string[], inline?: string) =>
+  JSON.stringify({
+    message: {
+      content: [
+        {
+          content:
+            inline === undefined
+              ? []
+              : [
+                  {
+                    source: { data: inline.split(',')[1], media_type: 'image/png', type: 'base64' },
+                    type: 'image',
+                  },
+                ],
+          logitSeen: seen,
+          tool_use_id: id,
+          type: 'tool_result',
+        },
+      ],
+      role: 'user',
+    },
+    type: 'user',
+  })
+const read = (id: string, file: string) => ({
+  id,
+  input: { file_path: `${PATHS.amber}/${file}` },
+  name: 'Read',
+  type: 'tool_use',
+})
+const snap = (id: string) => ({
+  id,
+  input: { format: 'png' },
+  name: 'mcp__chrome-devtools__take_screenshot',
+  type: 'tool_use',
+})
 const say = (id: string, text: string) => assistant(id, [{ text, type: 'text' }])
 
 const MENU = [
@@ -139,6 +176,12 @@ const SOUNDS = [
   },
 ]
 
+/** A long run of screenshots: more than one line holds. */
+const MANY = Array.from({ length: 11 }, (_, i) => `saw-many-${i}`)
+
+/** A picture in base64, as a host older than the window sends it. */
+const CODE_SHOT = `data:image/png;base64,${MENU_SHOT}`
+
 /** The chat's lines, as the host replays them: its last call still waits on its answer. */
 export const SHOWN_LINES = [
   initAnswer('chat-shown'),
@@ -169,6 +212,23 @@ export const SHOWN_LINES = [
   say('m-shown-sounds', 'And the sounds the menus could make:'),
   call('show-sounds', SOUNDS),
   toolResult('show-sounds', ok(SOUNDS.length)),
+  // What Claude looked at by itself: one image, several (one gone since), then more than a line.
+  assistant('m-saw-1', [read('saw-one', 'shots/menu-after.png')]),
+  saw('saw-one', ['seen:a1.png']),
+  say('m-shown-saw', 'The submenu is in place. Now each state of it:'),
+  assistant('m-saw-2', [
+    snap('saw-a'),
+    snap('saw-b'),
+    read('saw-c', 'shots/old.png'),
+    snap('saw-d'),
+  ]),
+  saw('saw-a', ['seen:a1.png']),
+  saw('saw-b', ['seen:b2.png']),
+  saw('saw-c', ['seen:c3.png']),
+  saw('saw-d', [], CODE_SHOT),
+  say('m-shown-many', 'Every menu, one after the other:'),
+  assistant('m-saw-3', MANY.map(snap)),
+  ...MANY.map((id, i) => saw(id, [`seen:${i % 2 === 0 ? 'a' : 'b'}${i + 3}.png`])),
   say('m-shown-4', 'One more, the context menu on a file:'),
   call('show-live', [
     {
@@ -211,6 +271,10 @@ export async function shownImage(cwd: string, path: string): Promise<string> {
   if (cwd !== PATHS.amber) throw new Error(`${cwd} is not a workspace`)
   if (path === 'shots/menu-before.png') return MENU_STEP.before
   if (path === 'shots/menu-after.png') return MENU_STEP.after
+  if (path.startsWith('seen:b')) return MENU_STEP.before
+  if (path.startsWith('seen:a')) return MENU_STEP.after
+  if (path.startsWith('seen:'))
+    throw new Error('no file for this image any more: they are kept 30 days')
   if (path === 'shots/submenu.mp4') return CLIP
   if (path === 'sounds/welcome.mp3') return voice()
   if (path === 'sounds/bell.wav') return bell
