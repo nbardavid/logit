@@ -685,7 +685,7 @@ fn sound_in(worktree: &Path, path: &str, what: &str) -> Result<PathBuf, String> 
 }
 
 /// `p` resolved, refused outside the worktree and the Boat copies.
-fn inside(worktree: &Path, p: &Path, what: &str) -> Result<PathBuf, String> {
+pub fn inside(worktree: &Path, p: &Path, what: &str) -> Result<PathBuf, String> {
     let root = worktree
         .canonicalize()
         .map_err(|e| format!("{}: {e}", worktree.display()))?;

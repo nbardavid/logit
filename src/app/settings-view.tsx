@@ -46,6 +46,7 @@ import { previewCleanup } from './cleanup-effect'
 import { ContextMenu, type MenuState } from './context-menu'
 import { GROUND_SETTING } from './ground'
 import { GroundSwatch, ToneField } from './ground-picker'
+import { Mark } from './mark'
 import { isImageIcon, readPicture, SquareCrop } from './project-image'
 import {
   currentProjects,
@@ -430,21 +431,24 @@ function AboutPane({ path, update }: { update: Update; path: string }) {
       <h2 className={groupTitle}>logit</h2>
       <div className={cardClass}>
         <div className={rowClass}>
-          <Label
-            label={version === null ? 'Version' : `Version ${version}`}
-            help={
-              // The line cross-fades as the state moves on.
-              <span
-                key={status.text}
-                className={cn(
-                  status.failed && 'text-critical-ink',
-                  'animate-in fade-in duration-160 ease-out'
-                )}
-              >
-                {status.text}
-              </span>
-            }
-          />
+          <div className="flex min-w-0 items-center gap-3">
+            <Mark className="size-10 rounded-lg" />
+            <Label
+              label={version === null ? 'Version' : `Version ${version}`}
+              help={
+                // The line cross-fades as the state moves on.
+                <span
+                  key={status.text}
+                  className={cn(
+                    status.failed && 'text-critical-ink',
+                    'animate-in fade-in duration-160 ease-out'
+                  )}
+                >
+                  {status.text}
+                </span>
+              }
+            />
+          </div>
           <Button
             type="button"
             variant={update.version === null ? 'outline' : 'default'}

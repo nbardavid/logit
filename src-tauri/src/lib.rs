@@ -1,10 +1,13 @@
 pub mod accounts;
+pub mod agent_browser;
 pub mod backgrounds;
 pub mod blocks;
 pub mod boat;
 pub mod browser;
 pub mod chat;
+mod chrome;
 pub mod codex;
+pub mod drive;
 pub mod git;
 pub mod git_write;
 pub mod ground;
@@ -135,6 +138,7 @@ pub fn run() {
                     let _ = window.show();
                 }
             });
+            app.manage(chrome::Chrome::new(app.handle().clone()));
             chat::warm_histories();
             Ok(())
         })
@@ -251,11 +255,23 @@ pub fn run() {
             browser::browser_forward,
             browser::browser_navigate,
             browser::browser_reload,
+            browser::browser_size,
+            drive::browser_drive,
+            chrome::page_ready,
+            chrome::page_show,
+            chrome::page_space,
+            chrome::page_hide,
+            chrome::page_input,
             browser::browser_close,
             browser::browser_close_many,
             update::update_check,
             update::update_install,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                chrome::of(app).leave();
+            }
+        });
 }

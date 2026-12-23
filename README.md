@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/128x128@2x.png" width="128" alt="" />
+
 # logit
 
 A macOS app for working with Claude on several things at once. Each piece of work gets its

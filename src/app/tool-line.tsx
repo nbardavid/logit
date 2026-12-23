@@ -1,4 +1,5 @@
 import {
+  AppWindowIcon,
   BotIcon,
   FileIcon,
   GlobeIcon,
@@ -11,6 +12,8 @@ import {
 } from 'lucide-react'
 import { createElement } from 'react'
 
+import { BROWSER_TOOL, POINT_TOOL } from '../chat/agent-browser'
+
 /** A work line's 14px icon, in its 16px column. */
 export const LINE_ICON = 'size-3.5 flex-none text-faint'
 
@@ -20,6 +23,7 @@ function toolIcon(name: string): LucideIcon {
   if (name === 'Read' || name === 'NotebookRead') return FileIcon
   if (name === 'Grep' || name === 'Glob' || name === 'ToolSearch') return SearchIcon
   if (name === 'WebFetch' || name === 'WebSearch') return GlobeIcon
+  if (name === BROWSER_TOOL || name === POINT_TOOL) return AppWindowIcon
   if (name === 'TodoWrite') return ListTodoIcon
   if (name === 'Task' || name === 'Agent') return BotIcon
   if (/Edit|Write/.test(name)) return PencilIcon
@@ -36,5 +40,7 @@ export function toolVerb(name: string): string {
   if (name === 'Grep' || name === 'Glob') return 'Searched'
   if (name === 'WebFetch') return 'Fetched'
   if (name === 'WebSearch') return 'Searched the web'
+  if (name === BROWSER_TOOL) return 'Browser'
+  if (name === POINT_TOOL) return 'Pointed at'
   return name
 }

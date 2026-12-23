@@ -431,6 +431,7 @@ async function glint(c: Capture) {
       easing: 'cubic-bezier(.4,0,.2,1)',
     }
   ).finished
+  ghost.style.opacity = '0'
   await ghost.animate(
     [
       { opacity: 1, transform: 'none' },
@@ -440,7 +441,7 @@ async function glint(c: Capture) {
       delay: 140,
       duration: 220,
       easing: 'ease-in',
-      fill: 'forwards',
+      fill: 'backwards',
     }
   ).finished
   ghost.remove()
@@ -469,8 +470,8 @@ async function play(effect: CleanupEffect, c: Capture) {
     c.restoreScroll()
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    await c.ghost?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' })
-      .finished
+    if (c.ghost) c.ghost.style.opacity = '0'
+    await c.ghost?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished
     c.ghost?.remove()
     return
   }

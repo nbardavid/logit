@@ -4,8 +4,6 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { PencilIcon, XIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
 import { Arrive, Presences } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -16,11 +14,12 @@ import { ChatView, LiveChatView } from './app/chat-view'
 import { cleanupOf, useCardCleanup } from './app/cleanup-effect'
 import { ContextMenu, type MenuState, useNoBrowserMenu } from './app/context-menu'
 import { Dock } from './app/dock'
-import { DraftIntro, EMPTY_TITLE, NoWorkspace, QUIET } from './app/empty-states'
+import { DraftIntro, NoProject, NoWorkspace, QUIET, SPLASH } from './app/empty-states'
 import { leaveInPieces, useLeaving, withoutLeaving } from './app/explode'
 import { GitMode } from './app/git-mode'
 import { HostBar } from './app/host-bar'
 import { McpPanel } from './app/mcp-panel'
+import { OpenPlace, type Place } from './app/mentions'
 import { afterClose, paletteTarget, stepThrough } from './app/navigation'
 import { NewWorkspace } from './app/new-workspace'
 import { overlayShown } from './app/overlay'
@@ -46,6 +45,7 @@ import { TopBar } from './app/top-bar'
 import { UpdateButton, useUpdate } from './app/update-button'
 import { accountFor } from './app/use-accounts'
 import { type AgentAsk, followUp, isPhoneAsk, phoneAsk, useAgentAsks } from './app/use-agent-asks'
+import { useAgentBrowser } from './app/use-agent-browser'
 import { useArtifacts } from './app/use-artifacts'
 import { useCatalog } from './app/use-catalog'
 import { chatSignal, type ChatTab, turnsEnded, useChats } from './app/use-chats'
@@ -78,8 +78,6 @@ import { nameCandidates } from './model/names'
 /** The chat an empty workspace offers: nothing runs until its first Enter. */
 const DRAFT: ChatState = { ...initialChat, status: 'idle' }
 
-// The shell's repeated pieces: the splash, the quiet empty states, the toasts.
-const SPLASH = 'text-muted-foreground grid h-full place-items-center p-6 text-center'
 // White sheets on the ground (DESIGN.md › Surfaces): the chat, and git mode's page.
 const SHEET =
   'bg-background shadow-sheet my-gap mr-gap ml-[calc(var(--gap)-1px)] flex-col overflow-hidden rounded-xl'
@@ -291,6 +289,13 @@ export function App() {
     workspaceId: ws?.id,
   })
   publish.current = artifacts.published
+  const agentBrowser = useAgentBrowser({
+    addArtifact: store.addArtifact,
+    catalog,
+    onError: fail('Could not open the page'),
+    showPage: artifacts.showPage,
+    workspaceId: ws?.id,
+  })
   reports.watch(artifacts.view === 'report' && layout.gitOpen && mode === 'normal')
   const changes = ws === undefined ? undefined : git.changes[ws.path]
   const diffs = useMemo(
@@ -362,20 +367,7 @@ export function App() {
     return <main className={SPLASH}>{status.kind === 'error' ? status.message : 'Opening…'}</main>
   }
 
-  if (projects.length === 0) {
-    return (
-      <main className={SPLASH}>
-        <div className={QUIET}>
-          <span className={EMPTY_TITLE}>Open a repository to start</span>
-          <span>Each piece of work then gets its own worktree, with its chats and terminals.</span>
-          <Button onClick={() => void newProject()}>
-            Open a folder
-            <Kbd onInk>⌘O</Kbd>
-          </Button>
-        </div>
-      </main>
-    )
-  }
+  if (projects.length === 0) return <NoProject onOpen={() => void newProject()} />
 
   const setSelection = (next: ChatSettings) => {
     setSelectionState(next)
@@ -435,6 +427,7 @@ export function App() {
     if (host.state.kind !== 'ready') throw new Error(HOST_BLOCKED)
     const flags = chatFlags(selection)
     if (isPhoneAsk(ask)) return phoneAsk(ask, { chats, flags, store, ws: catalog.workspaces })
+    if (ask.op === 'browser' || ask.op === 'point') return agentBrowser.answer(ask)
     if (ask.op !== 'workspace_create')
       return followUp(ask, chats, catalog.workspaces, async (w, force) =>
         leaveInPieces(w.id, async () => deleteWorkspace(w, force), markRemoving)
@@ -757,6 +750,7 @@ export function App() {
     setMode('git')
   }
   /** A turn footer's file chip: git mode on that file, or on the whole diff (`null`). */
+  const openPlace = (place: Place) => chat && agentBrowser.open(chat.record, place)
   const openChangedFile = (path: string | null) => {
     const file = changes?.find((c) => c.path === path)
     if (file) setGitFile(file)
@@ -919,30 +913,32 @@ export function App() {
                   <Arrive on={active?.id ?? ws?.id} className="flex min-h-0 flex-1 flex-col">
                     {launch}
                     {launch === null && chat && (
-                      <LiveChatView
-                        chats={chats}
-                        above={toastsOverChat}
-                        id={chat.record.id}
-                        cwd={chat.cwd}
-                        agent={agentOf(chat)}
-                        models={models}
-                        onAgent={(next, typed) => setAgent(chat, next, typed)}
-                        account={{ chosen: chat.record.account, project: project?.accounts }}
-                        onAccount={(a, note) => chats.setAccount(chat.record.id, a, note)}
-                        blocked={host.state.kind === 'blocked'}
-                        commands={availableCommands(chat.state.commands, appWideCommands)}
-                        onSend={(text, images) => void chats.send(chat.record.id, text, images)}
-                        onCommand={(name, args) => runCommand(chat, name, args)}
-                        onAnswer={(...answer) => void chats.answer(chat.record.id, ...answer)}
-                        onInterrupt={() => chats.interrupt(chat.record.id)}
-                        onUnqueue={(ids) => chats.unqueue(chat.record.id, ids)}
-                        onShell={(command) => chats.shell(chat.record.id, command)}
-                        onAskUsage={() => chats.askUsage(chat.record.id)}
-                        onStopTask={(task) => chats.stopTask(chat.record.id, task)}
-                        onOpenFile={openChangedFile}
-                        onSignIn={async () => chats.signIn(chat.record.id)}
-                        place={ws?.name}
-                      />
+                      <OpenPlace value={openPlace}>
+                        <LiveChatView
+                          chats={chats}
+                          above={toastsOverChat}
+                          id={chat.record.id}
+                          cwd={chat.cwd}
+                          agent={agentOf(chat)}
+                          models={models}
+                          onAgent={(next, typed) => setAgent(chat, next, typed)}
+                          account={{ chosen: chat.record.account, project: project?.accounts }}
+                          onAccount={(a, note) => chats.setAccount(chat.record.id, a, note)}
+                          blocked={host.state.kind === 'blocked'}
+                          commands={availableCommands(chat.state.commands, appWideCommands)}
+                          onSend={(text, images) => void chats.send(chat.record.id, text, images)}
+                          onCommand={(name, args) => runCommand(chat, name, args)}
+                          onAnswer={(...answer) => void chats.answer(chat.record.id, ...answer)}
+                          onInterrupt={() => chats.interrupt(chat.record.id)}
+                          onUnqueue={(ids) => chats.unqueue(chat.record.id, ids)}
+                          onShell={(command) => chats.shell(chat.record.id, command)}
+                          onAskUsage={() => chats.askUsage(chat.record.id)}
+                          onStopTask={(task) => chats.stopTask(chat.record.id, task)}
+                          onOpenFile={openChangedFile}
+                          onSignIn={async () => chats.signIn(chat.record.id)}
+                          place={ws?.name}
+                        />
+                      </OpenPlace>
                     )}
                     {launch === null && term && (
                       <TerminalView tabId={term.id} attach={terminals.attach} />

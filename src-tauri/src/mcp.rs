@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::agent_browser;
 use crate::host::HostChat;
 use crate::store::{self, Catalog, ChatRecord, Workspace};
 
@@ -80,6 +81,10 @@ the plan before coding, progress at each step, the result at the end, and the st
 changes (before asking a question too), so the user sees where it stands without reading the \
 chat. To put screenshots, a table or a list of steps in front of the user in this conversation, \
 call show; plain prose stays in your message. \
+Work in the pages of this workspace's app (open, test, read, picture them) with browser: logit's \
+own Browser, on the right of this chat, where the user can look on; other sites stay with your \
+other browser tools. Show the user something when seeing it helps them decide or understand, \
+and point at the precise place you talk about on a page. \
 When the user has to choose between things they can see, ask with AskUserQuestion and set each \
 option's `preview` to the path of its picture in this worktree (a screenshot, or a short clip): \
 the options show side by side. The user can comment on a screen you showed: its picture comes \
@@ -309,12 +314,26 @@ fn tools() -> Value {
                 "required": ["blocks"],
             },
         },
+        {
+            "name": "point",
+            "description": agent_browser::POINT,
+            "inputSchema": agent_browser::point_schema(),
+        },
+        {
+            "name": "browser",
+            "description": agent_browser::BROWSER,
+            "inputSchema": agent_browser::browser_schema(),
+        },
     ])
 }
 
 fn call(chat: &str, params: &Value) -> Value {
     let args = &params["arguments"];
     let result = match params["name"].as_str().unwrap_or_default() {
+        "browser" => match browser(chat, args) {
+            Ok(told) => return told,
+            Err(e) => Err(e),
+        },
         "where_am_i" => where_am_i(),
         "list_workspaces" => list_workspaces(chat),
         "workspace_create" => workspace_create(chat, args),
@@ -330,6 +349,7 @@ fn call(chat: &str, params: &Value) -> Value {
         "servers_stop" => servers_stop(args),
         "report" => report(chat, args),
         "show" => show(args),
+        "point" => point(chat, args),
         other => Err(format!("no tool {other}")),
     };
     match result {
@@ -703,6 +723,41 @@ fn chat_send(chat: &str, args: &Value) -> Result<String, String> {
     ))
 }
 
+fn browser(chat: &str, args: &Value) -> Result<Value, String> {
+    let h = here()?;
+    let steps = agent_browser::steps(&h.workspace, args)?;
+    let answer = ask_host(&json!({ "op": "ask", "ask": {
+        "op": "browser",
+        "chatId": chat,
+        "workspaceId": h.workspace.id,
+        "url": args["url"],
+        "steps": steps,
+    }}))?;
+    Ok(agent_browser::told(&steps, &answer))
+}
+
+fn point(chat: &str, args: &Value) -> Result<String, String> {
+    let h = here()?;
+    let target = args["target"].as_str().unwrap_or_default().trim();
+    if target.is_empty() {
+        return Err("`target` is required: what to point at".into());
+    }
+    let note = args["note"].as_str().unwrap_or_default();
+    let answer = ask_host(&json!({ "op": "ask", "ask": {
+        "op": "point",
+        "chatId": chat,
+        "workspaceId": h.workspace.id,
+        "url": args["url"],
+        "target": target,
+        "note": note.chars().take(200).collect::<String>(),
+    }}))?;
+    Ok(if answer["elsewhere"] == true {
+        "The user is on another workspace: it waits for them here.".into()
+    } else {
+        "The user sees it now.".into()
+    })
+}
+
 fn workspace_stop(chat: &str, args: &Value) -> Result<String, String> {
     let h = here()?;
     let w = h.find(args["workspace"].as_str().unwrap_or_default())?;
@@ -938,7 +993,9 @@ mod tests {
                 "servers_stop",
                 "chat_send",
                 "report",
-                "show"
+                "show",
+                "point",
+                "browser"
             ]
         );
     }

@@ -2,16 +2,19 @@
 // draw text as it is written; the full messages that follow only fill in what streaming
 // cannot give (a tool's parsed input, or a turn that was never streamed).
 
+import { BROWSER_TOOL, isPointCall, PAGE_STEPS, pageCall } from './agent-browser'
 import { parseCommand } from './commands'
 import { type ContextUsage, parseUsage, USAGE } from './context-usage'
+import { type Image, imagesOf } from './images'
 import { isQuestionCall } from './questions'
-import { imagesOf, seenIn } from './seen'
+import { seenIn } from './seen'
 import { addShellTurn, BASH_IN, BASH_OUT, unescapeRow, withShellOutput } from './shell'
 import { isShown, SHOW_TOOL } from './shown'
 import { type Task, withTaskEvent } from './tasks'
 
 export { artifactUrl, newPublishes, type Published, publishedArtifacts } from './artifacts'
 export { type ContextUsage, contextUsageLine, USAGE } from './context-usage'
+export type { Image } from './images'
 export { addShellTurn, appNote, contextLine, shellContext, shellLine, shellsDone } from './shell'
 export { STOP_TASK, stopTaskLine, type Task } from './tasks'
 export { exitCode, numberedLines } from './tool-text'
@@ -43,12 +46,6 @@ export type Block =
       /** The turn ended (stopped, failed, or the session closed) before its result came. */
       stopped?: boolean
     }
-
-/** A pasted image, as Claude takes it: `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
-export interface Image {
-  mediaType: string
-  data: string
-}
 
 /** How an exchange ended: its price and length, or `stopped` when Esc ended it. */
 export interface TurnEnd {
@@ -892,7 +889,8 @@ export function toolSummary(name: string, input: Record<string, unknown>, cwd: s
     WebSearch: str(input.query),
     Write: rel(str(input.file_path), cwd),
   }[name]
-  if (pick !== undefined) return pick
+  const summary = pick ?? pageCall(name, input)
+  if (summary !== undefined) return summary
   if (name === SHOW_TOOL && Array.isArray(input.blocks)) return plural(input.blocks.length, 'block')
   const first = Object.values(input).find((v) => typeof v === 'string')
   return typeof first === 'string' ? first : ''
@@ -944,7 +942,8 @@ export const isFileEdit = (b: Block): b is Block & { kind: 'tool' } =>
  * Agent calls, file writes, questions (a card, then its answer) and shown blocks stand apart
  * from the work.
  */
-const standsApart = (b: Block) => isAgentCall(b) || isFileEdit(b) || isQuestionCall(b) || isShown(b)
+const standsApart = (b: Block) =>
+  isAgentCall(b) || isFileEdit(b) || isQuestionCall(b) || isShown(b) || isPointCall(b)
 
 /** A sub-agent, as its card and its own chat show it. */
 export interface AgentRun {
@@ -1136,6 +1135,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const CLAUSES: Record<string, (calls: Block[]) => string> = {
   agent: (c) => `ran ${plural(c.length, 'agent')}`,
   bash: (c) => `ran ${plural(c.length, 'command')}`,
+  browser: () => 'worked in the browser',
   edit: (c) => `edited ${plural(distinctPaths(c), 'file')}`,
   other: (c) => `used ${plural(c.length, 'other tool')}`,
   read: (c) => `read ${plural(distinctPaths(c), 'file')}`,
@@ -1151,6 +1151,7 @@ const distinctPaths = (calls: Block[]) => new Set(calls.map(pathOf)).size
 function clauseOf(b: Block): string {
   if (b.kind !== 'tool') return ''
   if (b.name === 'Glob' || b.name === 'Grep' || b.name === 'LS') return 'search'
+  if (b.name === BROWSER_TOOL) return 'browser'
   return toolKind(b) ?? 'other'
 }
 
@@ -1177,6 +1178,7 @@ export function groupSummary(blocks: readonly Block[]) {
 
 /** What a running tool is doing, for the live line: a verb, and what it acts on. */
 const STEP: Record<string, string> = {
+  ...PAGE_STEPS,
   Agent: 'Running an agent',
   Bash: 'Running',
   Edit: 'Editing',
