@@ -13,6 +13,13 @@ interface ChatFlags {
   effort: string
 }
 
+/** An agent works in a page of the Browser, or points at something there. No `url`, the page
+ * it is on. */
+export type BrowserAsk = { chatId: string; workspaceId: string; url?: string | null } & (
+  | { op: 'browser'; steps: object[] }
+  | { op: 'point'; target: string; note: string }
+)
+
 /**
  * What a chat's agent asks of the window through logit's MCP server (relayed by the host):
  * a new workspace, as the composer makes one, a prompt for a chat it started, or the removal
@@ -35,6 +42,7 @@ export type AgentAsk = { askId: number } & (
   | { op: 'chat_send'; chatId: string; text: string }
   | { op: 'chat_stop'; chatId: string }
   | { op: 'workspace_remove'; workspaceId: string; force: boolean }
+  | BrowserAsk
   // The phone's own (never an agent's): the sidebar's and the composer's actions.
   | { op: 'chat_new'; workspaceId: string; prompt?: string }
   | { op: 'workspace_rename'; workspaceId: string; name: string }

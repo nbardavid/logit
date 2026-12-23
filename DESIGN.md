@@ -26,6 +26,21 @@ isn't. Reference for layout, density and feel: Conductor.build. For craft: Linea
 - **Keyboard first.** Every action reachable from the keyboard; the focused item is always
   visible and in view.
 
+## Identity
+
+A logit is the raw score a model gives each possible word before it picks one. The icon is
+that moment: a field of black lacquered keys, and the one that stands out, lit red.
+
+- **The mark** is a real 3D render (`docs/design/identity/studio.py`, Blender), never redrawn by
+  hand or flattened. `icons.sh` beside it makes every file from it: the Mac's icon, the phone's,
+  and the one inside the window. 16 and 32px have their own render, with fewer, bigger keys.
+- **Its colours**: ground `#0b0b0d`, keys `#26262c`, red `#ff2a1a`. They belong to the mark. In the
+  app red still only means failing, and the ink stays the one accent.
+- **Where it shows**: the Dock, the phone's Home Screen and first screens, the first launch (no project yet), and
+  Settings › About (`app/mark.tsx`). Never in a bar, a row or a chat: it signs the app, it does
+  not decorate it.
+- **The name** is written `logit`, lower case, in the system font at 600.
+
 ## Motion
 
 Motion explains change: where something came from, what replaced what. Never ornamental,
@@ -96,6 +111,8 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 - On the phone, every panel can be dragged shut (`mobile/drag.ts`) and the system's back closes
   the top one first (`mobile/back.ts`). A short disconnect says nothing: what was on screen
   stays, and "Connecting…" shows only after 1.2s.
+- A script's animation never uses `fill: 'forwards'`: its end is the element's own style. Over, it
+  is let go of (`lib/free-animations.ts`); WebKit would keep it and its element for good.
 - Use tw-animate (`animate-in`, `fade-in`, `slide-in-from-*-[Npx]`, `zoom-in-[0.98]`) and
   Tailwind transitions; tw-animate only accepts whole steps or bracketed values.
 
@@ -346,8 +363,20 @@ Built from the bases below (Components):
   Each workspace keeps its tabs (localStorage); one with a page starts on its Report.
 - The Browser's bar (`browser-view.tsx`): Back, Forward, Reload, the address (quiet, no
   scheme; focused, the whole address selected: an address, a local server or a search, Enter
-  goes, Esc puts it back), Pages (the searchable list), Open in browser, Close. With no page,
-  the address alone over a quiet hint; what is typed there becomes a page of the workspace.
+  goes, Esc puts it back), the screen the page is on (its icon and width; a menu: Desktop
+  1240 × 1000, Wide desktop 1440, Large desktop, Tablet, Phone, Panel width), whole and zoomed down in the middle of the
+  panel, tablet and phone with 16px around, Pages (the
+  searchable list), Open in browser, Close. With no page, the address alone over a quiet hint;
+  what is typed there becomes a page of the workspace.
+- A page of this Mac (`chrome-page.tsx`) is Chrome's picture on a canvas: a loader until the
+  first one, a new size applied with its first picture (nothing stretches), its native lists
+  as our `Menu` over the field, "The page did not open." with Try again when it fails. It
+  takes the keyboard only when clicked, and leaves the app's shortcuts to the app.
+- The agent pointing (`page/point.js`, `mentions.tsx`): the page dims, an ink ring holds the
+  one element, a dark label under it says one sentence, at the same size however far the page
+  is zoomed down; a click or Esc clears it. In the chat it is one line, a crosshair, the
+  sentence and the address, that points again when clicked. A local address in an answer is
+  underlined and opens in the Browser.
 - The Pull request surface (`git-panel.tsx`): the PR as one line, a 6px dot, `#N`, `·` and its
   headline ("Checks failing", in `critical-ink` only when the merge is truly blocked; a
   loader while GitHub decides), then its title in `text-title`, a meta line (+/−, files,

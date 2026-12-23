@@ -1,4 +1,3 @@
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { FileImageIcon, LightbulbIcon, PencilIcon, XIcon } from 'lucide-react'
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
@@ -17,6 +16,7 @@ import { cn } from '@/lib/utils'
 import type { PrRef } from '../git/pr-link'
 
 import { PrCards } from '../cards/pr-card'
+import { isPointCall } from '../chat/agent-browser'
 import { keepExchanges } from '../chat/keep-exchanges'
 import {
   agentRunIn,
@@ -50,6 +50,7 @@ import { FileChip } from './file-chip'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
 import { useLoaderChoice } from './loader-choice'
+import { MentionCode, MentionLink, PointLine } from './mentions'
 import { AskedRecord, askedText, QuestionBar, useInView } from './question-line'
 import { LatestButton, useLeftSpot, useScrollMemory } from './scroll-memory'
 import { ShownBlocks } from './shown-blocks'
@@ -87,17 +88,8 @@ function CodeBlock({ children }: { children: ReactNode }) {
 
 // Links open in the browser, never in this window; images are not fetched.
 const MD: Components = {
-  a: ({ children, href }) => (
-    <a
-      href={href}
-      onClick={(e) => {
-        e.preventDefault()
-        if (href !== undefined && /^https?:/.test(href)) void openUrl(href)
-      }}
-    >
-      {children}
-    </a>
-  ),
+  a: ({ children, href }) => <MentionLink href={href}>{children}</MentionLink>,
+  code: ({ children, className }) => <MentionCode className={className}>{children}</MentionCode>,
   img: ({ alt }) => <span className="text-faint">[{alt ?? 'image'}]</span>,
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 }
@@ -690,6 +682,12 @@ const ExchangeView = memo(function ExchangeView({
             cwd={cwd}
             cards={cards.get(cardSpot(exchange.key, it.key)) ?? []}
           />
+        </In>
+      )
+    if (it.kind === 'block' && isPointCall(it.block))
+      return (
+        <In key={it.key} enter={ENTER}>
+          <PointLine block={it.block} />
         </In>
       )
     if (it.kind === 'block' && isFileEdit(it.block))

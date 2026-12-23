@@ -97,7 +97,25 @@ branding.
   (the PR, its checks, Push / Merge / Ask for PR), Report and Browser, each with its letter.
   Nothing open shows "Open a surface", the same list "+" gives. No terminal on the right.
   The Browser is a real one (address bar, back/forward, any web page or local server, a
-  search), Tauri's native webview laid over the panel (no Electron).
+  search). Pages of this Mac's servers run in real Chromium: the user's installed Chrome (or
+  Chromium, Brave, Edge), started without a window and with a profile of logit's (`chrome.rs`),
+  over a pipe, never a debugging port; the panel draws its picture and sends the pointer and
+  the keys. One profile for every workspace, kept on disk: sign in once, signed in everywhere,
+  after a restart too. A page off screen is frozen after 30 s and closed after 10 min (never one
+  on screen, one an agent works in, or, for closing, one the user typed in), its address kept:
+  it opens again there. The user's own Chrome profile and cookies are never touched. The rest of
+  the web (artifacts on claude.ai) stays in Tauri's native webview laid over the panel, which
+  is also the fallback on a Mac without Chrome. No Electron, no bundled browser.
+- **The agent works in the right panel's Browser**, not in a Chrome of its own: logit's
+  `browser` tool drives the page the user sees (read, click, type, select, scroll, press,
+  upload, screenshot, console, sizes…), several steps per call, and `point` rings one element
+  and says one sentence beside it. Only pages served by this Mac are driven; any page can be
+  pointed at. A page is the project's real app, whole, on a real screen shown in the middle of
+  the panel, zoomed down to it: a 1240 × 1000 desktop by default (a laptop's, less a browser's
+  sidebar), or the one picked in the bar's menu (1440, large desktop, tablet, phone, the
+  panel's width), never a component taken out of it. The Browser comes forward for the first
+  page an agent opens in a workspace and for each `point`, not at every step: nothing follows
+  the agent, no code is shown. The addresses of local servers in an answer are links into it.
 - **Sub-workspaces live in the sidebar.** A workspace a chat starts with logit's MCP
   (`workspace_create`) is a full row right under the workspace that started it, indented
   behind a hairline elbow (no colour bars, no avatars), its own children under it the same

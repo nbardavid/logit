@@ -4,12 +4,22 @@ import { useState } from 'react'
 
 import type { useArtifacts } from './use-artifacts'
 
+import { isLocal } from '../chat/agent-browser'
 import { isNew } from '../model/catalog'
 import { browserId, isBrowser, pageCap, withPageTitles } from './browser-tabs'
-import { BrowserView, nativePages, PageStandIn, PausedPage } from './browser-view'
+import { BrowserView, PageFrame, PageStandIn, PausedPage } from './browser-view'
+import { ChromePage } from './chrome-page'
 import { GitPanel, type GitPanelProps, spinner } from './git-panel'
 import { Slide, Splitter } from './splitter'
-import { browserShown, useBrowser, useCovered, usePageTitles, usePageUrls } from './use-browser'
+import {
+  browserShown,
+  nativePages,
+  useBrowser,
+  useCovered,
+  usePageTitles,
+  usePageUrls,
+} from './use-browser'
+import { useChromeReady } from './use-chrome-page'
 import {
   GIT_WIDTH,
   gitWidthNow,
@@ -83,9 +93,17 @@ export function RightPanel({
   const covered = useCovered(placeholder)
   const settled = !sliding && !dragging
   const shown = browserShown({ covered, mode: 'normal', panelOpen: open, sliding: !settled, view })
-  const loaded = useBrowser(page?.url, placeholder, shown && page !== undefined)
+  // This Mac's pages run in Chrome, drawn in the panel; the rest of the web in a native webview
+  // laid over it.
+  const ready = useChromeReady()
+  const local = page !== undefined && isLocal(page.url)
+  const inChrome = local && ready === true
+  const native = local && ready !== false ? undefined : page?.url
+  const loaded = useBrowser(native, placeholder, shown && native !== undefined)
   let cover = null
-  if (!nativePages && page) cover = <PageStandIn artifact={page} />
+  if (inChrome) cover = <ChromePage key={page.url} url={page.url} shown={open} />
+  else if (!nativePages && page)
+    cover = isLocal(page.url) ? <PageFrame url={page.url} /> : <PageStandIn artifact={page} />
   else if (!loaded) cover = <div className="grid h-full place-items-center">{spinner}</div>
   else if (page) cover = <PausedPage artifact={page} />
   return (

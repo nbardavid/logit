@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { BROWSER_TOOL } from './agent-browser'
 import { keepExchanges } from './keep-exchanges'
 import {
   addNote,
@@ -220,6 +221,7 @@ test('group labels say what was done, in the order it was first done', () => {
   expect(groupSummary(work).label).toBe('Ran 1 command, read 1 file, searched the code')
   expect(groupSummary([text('a'), text('b')]).label).toBe('2 messages')
   expect(groupSummary([thinking('x')])).toEqual({ failed: 0, label: 'Thought' })
+  expect(groupSummary([tool(BROWSER_TOOL), tool(BROWSER_TOOL)]).label).toBe('Worked in the browser')
   const mixed = [
     tool('Bash', {}, true),
     tool('Edit', { file_path: '/a' }),

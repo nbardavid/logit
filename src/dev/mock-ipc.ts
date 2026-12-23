@@ -54,6 +54,10 @@
 //   work" drawing every kind with the `show` tool (a PR link that becomes its card, a screen
 //   read slowly and one missing, a refused call as a tool error row, a last call in flight that
 //   goes through 15 s after the app opens) and gives teal a report made of the agent's blocks;
+//   `?browser` adds amber a chat "Check the pay button" whose agent works by itself in the
+//   Browser (src/dev/agent-browser.ts): it opens a page, reads, clicks and points;
+//   `&chrome` draws that page as Chrome sends it, `&chrome=fail` when it does not open
+//   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there);
 //   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
 //   (pairing shows a code, a phone scans it 8 s later), a relay and two phones (src/dev/mobile.ts);
 // - `?gallery` shows the UI primitives and `?blocks` every report block (src/dev/blocks.tsx)
@@ -63,6 +67,7 @@
 // deleting a workspace with changes (stat tiles' Clean up, teal's menu) is refused, so
 // "Delete anyway" shows. basil has no PR and two commits to push.
 
+import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 
 import type { FileChange } from '../app/use-git'
@@ -75,6 +80,15 @@ import koiScene from '../../src-tauri/backgrounds/koi.js?raw'
 import { KIDS_FOLDED_KEY } from '../app/sidebar'
 import { claudeSnapshot } from '../model/quota'
 import {
+  AGENT_CHAT,
+  AGENT_HOSTED,
+  AGENT_LINES,
+  AGENT_RECORD,
+  agentAnswered,
+  driveFrame,
+  playAgent,
+} from './agent-browser'
+import {
   ATLAS_ASKED,
   ATLAS_HOST_CHATS,
   ATLAS_LINES,
@@ -83,6 +97,7 @@ import {
   atlasReports,
   withAtlas,
 } from './atlas'
+import { chromePage } from './chrome-page'
 import { CODEX_MODELS } from './codex'
 import { usageAnswer } from './context-usage'
 import { fakeDesktop } from './desktop'
@@ -168,6 +183,10 @@ if (flags.has('show')) {
   store.chats.push(SHOWN_CHAT(Date.now()))
   HOSTED_LINES['chat-shown'] = SHOWN_LINES
 }
+if (flags.has('browser')) {
+  store.chats.push(AGENT_RECORD(Date.now()))
+  HOSTED_LINES[AGENT_CHAT] = AGENT_LINES
+}
 // violet waits on a client: parked, in pragma-once's folded Parked group (`?no-parked`: not).
 if (!flags.has('no-parked'))
   for (const w of store.workspaces) if (w.id === 'ws-violet') w.paused = true
@@ -195,6 +214,7 @@ let scanTimer: ReturnType<typeof setTimeout> | null = null
 const hostList = structuredClone(HOST_STATUS.list)
 hostList.chats.unshift(...KID_HOST_CHATS)
 if (flags.has('show')) hostList.chats.push(structuredClone(SHOWN_HOSTED))
+if (flags.has('browser')) hostList.chats.push(structuredClone(AGENT_HOSTED))
 if (!flags.has('no-atlas') && !flags.has('empty')) {
   hostList.chats.push(...ATLAS_HOST_CHATS)
   Object.assign(HOSTED_LINES, ATLAS_LINES)
@@ -343,6 +363,7 @@ function stop(chatId: string) {
 /** Chats in a turn (a reply being written, or a question waiting). */
 const working = new Set<string>(flags.has('empty-inbox') ? [] : ['chat-menus'])
 if (flags.has('show')) working.add('chat-shown')
+if (flags.has('browser')) working.add(AGENT_CHAT)
 
 /** `?show`: the last `show` call goes through 15 s after the chat first opens. */
 let showing = false
@@ -749,6 +770,15 @@ function handle(cmd: string, args: Args): unknown {
       startModels.set(str(args.id), start?.model ?? '')
       if (args.start === null) later(channel, replayOf(str(args.id)))
       if (args.start === null && args.id === 'chat-shown' && working.has('chat-shown')) showLater()
+      if (args.start === null && args.id === AGENT_CHAT)
+        void playAgent(
+          (l) => chats.get(AGENT_CHAT)?.onmessage(l),
+          () => {
+            working.delete(AGENT_CHAT)
+            const hosted = hostList.chats.find((c) => c.id === AGENT_CHAT)
+            if (hosted) hosted.working = false
+          }
+        )
       if (flags.has('attention') && args.id === 'chat-notes')
         setTimeout(() => channel.onmessage(NOTES_ASK), 1500)
       return null
@@ -1071,6 +1101,22 @@ function handle(cmd: string, args: Args): unknown {
       else settings[id] = value
       return null
     }
+    case 'browser_drive':
+      return driveFrame(str(args.id), args.steps as Parameters<typeof driveFrame>[1])
+    case 'browser_size':
+      void emit('browser-size', { id: args.id, size: args.size })
+      return flags.has('chrome') ? chromePage(cmd, args, false) : null
+    case 'page_ready':
+      return flags.has('chrome')
+    case 'page_show':
+    case 'page_space':
+    case 'page_input':
+      return chromePage(cmd, args, flags.get('chrome') === 'fail')
+    case 'page_hide':
+      return null
+    case 'host_answer':
+      agentAnswered(args.askId as number, args.result as object)
+      return null
     case 'write_quota_cache':
     case 'host_restart':
     // Native pages: the preview draws a stand-in instead.

@@ -6,22 +6,78 @@ import {
   ArrowUpRightIcon,
   ChevronDownIcon,
   GlobeIcon,
+  LaptopIcon,
+  type LucideIcon,
+  MonitorIcon,
+  MoveHorizontalIcon,
   RotateCwIcon,
+  SmartphoneIcon,
+  TabletIcon,
   XIcon,
 } from 'lucide-react'
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
+import {
+  createElement,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
+import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@/components/ui/menu'
 import { cn } from '@/lib/utils'
 
 import type { Artifact } from '../model/catalog'
 
 import { ArtifactList } from './artifact-list'
 import { addressFor, browserId } from './browser-tabs'
+import { type PageSize, usePageSize } from './use-browser'
 
-/** Outside Tauri (the browser preview) there is no native page: the placeholder says what it would show. */
-export const nativePages = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+/** The screens a page can be on (browser.rs `Size`), in the menu's order. */
+const SIZES: { icon: LucideIcon; label: string; size: PageSize; screen?: [number, number] }[] = [
+  { icon: LaptopIcon, label: 'Desktop', screen: [1240, 1000], size: 'desktop' },
+  { icon: LaptopIcon, label: 'Wide desktop', screen: [1440, 900], size: 'wide' },
+  { icon: MonitorIcon, label: 'Large desktop', screen: [1920, 1080], size: 'large' },
+  { icon: TabletIcon, label: 'Tablet', screen: [820, 1180], size: 'tablet' },
+  { icon: SmartphoneIcon, label: 'Phone', screen: [390, 844], size: 'phone' },
+  { icon: MoveHorizontalIcon, label: 'Panel width', size: 'fit' },
+]
+
+/** The page's screen: the bar says which, the menu gives the others. */
+function SizeMenu({ onSize, size }: { size: PageSize; onSize: (size: PageSize) => void }) {
+  const now = SIZES.find((s) => s.size === size) ?? SIZES[0]
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button variant="ghost" size="sm" aria-label={`Screen: ${now?.label}`} className="px-2">
+            {now && createElement(now.icon, { className: 'size-4' })}
+            <span className="tabular-nums">{now?.screen?.[0] ?? 'Fit'}</span>
+          </Button>
+        }
+      />
+      <MenuContent align="end">
+        <MenuRadioGroup value={size} onValueChange={(v) => onSize(v as PageSize)}>
+          {SIZES.map(({ icon, label, screen, size: value }) => (
+            <MenuRadioItem key={value} value={value} closeOnClick>
+              {createElement(icon)}
+              {label}
+              {screen && (
+                <span className="text-label ml-auto pl-6 text-xs tabular-nums">
+                  {screen[0]} × {screen[1]}
+                </span>
+              )}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
+  )
+}
 
 /**
  * A page of the right panel: its address bar, then the placeholder the native webview is laid
@@ -55,7 +111,7 @@ export function AddressField({
       autoCorrect="off"
       aria-label="Address"
       placeholder="Type an address or search"
-      className="hover:bg-foreground/6 focus:bg-background focus:ring-border h-7 rounded-lg px-2.5 transition-colors duration-120 focus:ring-1"
+      className="w-full hover:bg-foreground/6 focus:bg-background focus:ring-border h-7 rounded-lg px-2.5 transition-colors duration-120 focus:ring-1"
       value={text ?? shortAddress(address)}
       onFocus={(e) => {
         setText(address)
@@ -121,6 +177,7 @@ export function BrowserView({
   // Choosing another artifact: the list takes the page's place (the page hides as its
   // placeholder goes), then the chosen page comes back.
   const [picking, setPicking] = useState(false)
+  const size = usePageSize(artifact.url)
   useEffect(() => setPicking(false), [artifact.url])
   const tool = (label: string, icon: ReactNode, run: () => void) => (
     <IconButton label={label} tipSide="top" onClick={run}>
@@ -145,6 +202,10 @@ export function BrowserView({
             onGo={(url) => void invoke('browser_navigate', { id, url }).catch(() => {})}
           />
         </div>
+        <SizeMenu
+          size={size}
+          onSize={(to) => void invoke('browser_size', { id, size: to }).catch(() => {})}
+        />
         <IconButton
           aria-expanded={picking}
           label={`${artifact.title || 'Artifact'}: choose another page`}
@@ -199,6 +260,42 @@ export function PausedPage({ artifact }: { artifact: Artifact }) {
       </span>
     </div>
   )
+}
+
+/** The browser preview's page of a local server: a frame, so an agent's work in it shows. */
+export function PageFrame({ url }: { url: string }) {
+  const size = usePageSize(url)
+  return (
+    <div className="absolute inset-0 overflow-hidden" style={{ containerType: 'size' }}>
+      <iframe
+        title={url}
+        src={url}
+        data-page={browserId(url)}
+        className="bg-background absolute top-0 left-0 origin-top-left"
+        style={frameStyle(size)}
+      />
+    </div>
+  )
+}
+
+/** A length over another, as the plain number `scale` takes. */
+const over = (a: string, b: string) => `tan(atan2(${a}, ${b}))`
+
+/** What browser.rs `Size::laid` does to a page, in CSS. */
+function frameStyle(size: PageSize): CSSProperties {
+  const screen = SIZES.find((s) => s.size === size)?.screen
+  if (!screen) return { height: '100%', width: '100%' }
+  const [width, height] = screen
+  const around = size === 'tablet' || size === 'phone' ? 16 : 0
+  const room = (side: string) => `${side} - ${around * 2}px`
+  const zoom = `min(1, ${over(room('100cqw'), `${width}px`)}, ${over(room('100cqh'), `${height}px`)})`
+  return {
+    height,
+    left: `calc((100cqw - ${width}px * ${zoom}) / 2)`,
+    scale: zoom,
+    top: `calc((100cqh - ${height}px * ${zoom}) / 2)`,
+    width,
+  }
 }
 
 /** The browser preview's stand-in for a page: its title and address. */

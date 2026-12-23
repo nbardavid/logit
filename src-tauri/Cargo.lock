@@ -2380,10 +2380,12 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
+ "block2",
  "getrandom 0.4.3",
  "glob",
  "hkdf",
  "hmac",
+ "libc",
  "objc2",
  "p256",
  "portable-pty",

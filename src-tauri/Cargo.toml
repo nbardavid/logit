@@ -20,6 +20,8 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
+# The pipe to Chrome (chrome.rs); portable-pty already builds it.
+libc = "0.2"
 portable-pty = "0.9.0"
 glob = "0.3.4"
 tauri-plugin-updater = "2"
@@ -37,5 +39,7 @@ hmac = "0.13.0"
 ureq = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# WebKit's cursor fix for pages laid over the app (browser.rs); Tauri already builds it.
+# WebKit's cursor fix for pages laid over the app (browser.rs) and their pictures (drive.rs);
+# Tauri already builds both.
 objc2 = "0.6"
+block2 = "0.6"

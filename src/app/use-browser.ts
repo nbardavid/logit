@@ -4,8 +4,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef, useState } from 'react'
 
+import { isLocal } from '../chat/agent-browser'
 import { browserId, isBrowser, type PanelView } from './browser-tabs'
-import { nativePages } from './browser-view'
+
+/** Outside Tauri (the browser preview) there is no native page: the placeholder says what it would show. */
+export const nativePages = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
 interface Box {
   top: number
@@ -195,4 +198,18 @@ export function usePageUrls(onUrl: (id: string, url: string) => void) {
     )
     return () => void unlisten.then((f) => f())
   }, [])
+}
+
+/** How a page is drawn in the panel (browser.rs `Size`): the bar's menu or an agent sets it. */
+export type PageSize = 'desktop' | 'wide' | 'large' | 'tablet' | 'phone' | 'fit'
+
+export function usePageSize(url: string): PageSize {
+  const [sizes, setSizes] = useState<Record<string, PageSize>>({})
+  useEffect(() => {
+    const unlisten = listen<{ id: string; size: PageSize }>('browser-size', ({ payload }) =>
+      setSizes((s) => ({ ...s, [payload.id]: payload.size }))
+    )
+    return () => void unlisten.then((f) => f())
+  }, [])
+  return sizes[browserId(url)] ?? (isLocal(url) ? 'desktop' : 'fit')
 }

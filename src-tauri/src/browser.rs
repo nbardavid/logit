@@ -2,10 +2,12 @@
 //! laid over a placeholder the webview positions. Pages are the open web: no capability
 //! names them, so Tauri refuses any command from them.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, State, Url, WebviewBuilder,
@@ -111,6 +113,94 @@ pub struct Bounds {
     pub height: f64,
 }
 
+/// How a page is drawn in the panel.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Size {
+    /// A laptop's screen beside a browser's sidebar, whole, scaled down to the panel.
+    Desktop,
+    /// The laptop's whole screen.
+    Wide,
+    /// A large monitor's.
+    Large,
+    Tablet,
+    Phone,
+    /// As wide as the panel, at its real size.
+    Fit,
+}
+
+/// Room kept around a tablet or a phone.
+const AROUND: f64 = 16.0;
+
+impl Size {
+    pub fn named(name: &str) -> Option<Size> {
+        match name {
+            "desktop" => Some(Size::Desktop),
+            "wide" => Some(Size::Wide),
+            "large" => Some(Size::Large),
+            "tablet" => Some(Size::Tablet),
+            "phone" => Some(Size::Phone),
+            "fit" => Some(Size::Fit),
+            _ => None,
+        }
+    }
+
+    /// A page of this Mac's servers is work in progress, seen whole; the web reads at its size.
+    fn first(url: &Url) -> Size {
+        match crate::drive::is_local(url) {
+            true => Size::Desktop,
+            false => Size::Fit,
+        }
+    }
+
+    /// The screen the page believes it is on; None: the panel itself.
+    pub fn screen(self) -> Option<(f64, f64)> {
+        match self {
+            Size::Desktop => Some((1240.0, 1000.0)),
+            Size::Wide => Some((1440.0, 900.0)),
+            Size::Large => Some((1920.0, 1080.0)),
+            Size::Tablet => Some((820.0, 1180.0)),
+            Size::Phone => Some((390.0, 844.0)),
+            Size::Fit => None,
+        }
+    }
+
+    pub fn is_mobile(self) -> bool {
+        matches!(self, Size::Tablet | Size::Phone)
+    }
+
+    /// Where the page goes in the panel's `space`, and its zoom: whole, never enlarged, in
+    /// the middle.
+    pub fn laid(self, space: Bounds) -> (Bounds, f64) {
+        let Some(screen) = self.screen() else {
+            return (space, 1.0);
+        };
+        let around = if self.is_mobile() { AROUND } else { 0.0 };
+        let room = (space.width - around * 2.0, space.height - around * 2.0);
+        let zoom = (room.0 / screen.0).min(room.1 / screen.1).clamp(0.1, 1.0);
+        let (width, height) = ((screen.0 * zoom).round(), (screen.1 * zoom).round());
+        let at = Bounds {
+            x: space.x + ((space.width - width) / 2.0).round(),
+            y: space.y + ((space.height - height) / 2.0).round(),
+            width,
+            height,
+        };
+        (at, zoom)
+    }
+
+    /// Out of sight, for a page an agent works in while it is not on screen: beside the window,
+    /// not hidden, or WebKit would stop drawing it.
+    pub fn aside(self) -> Bounds {
+        let (width, height) = self.screen().unwrap_or((1240.0, 1000.0));
+        Bounds {
+            x: -20_000.0,
+            y: 0.0,
+            width,
+            height,
+        }
+    }
+}
+
 impl Bounds {
     fn rect(self) -> Rect {
         Rect {
@@ -128,6 +218,193 @@ pub struct Browsers {
     order: Mutex<()>,
     /// The page on screen, if any: the pointer watch looks at that one.
     shown: Mutex<Option<String>>,
+    /// How each page is drawn, by label.
+    views: Mutex<HashMap<String, View>>,
+}
+
+struct View {
+    size: Size,
+    /// The panel's space, once the page was on screen.
+    space: Option<Bounds>,
+    zoom: f64,
+    /// Agents at work in it now.
+    working: u32,
+}
+
+/// The zoom page `label` is drawn at.
+pub fn zoom_of(app: &AppHandle, label: &str) -> f64 {
+    let browsers = app.state::<Browsers>();
+    let views = views(&browsers);
+    views.get(label).map_or(1.0, |v| v.zoom)
+}
+
+fn views(browsers: &Browsers) -> std::sync::MutexGuard<'_, HashMap<String, View>> {
+    browsers.views.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn on_screen(browsers: &Browsers, label: &str) -> bool {
+    let shown = browsers.shown.lock().unwrap_or_else(|e| e.into_inner());
+    shown.as_deref() == Some(label)
+}
+
+/// Lays `webview` where its view says: in the panel's space while on screen, else aside.
+fn lay(browsers: &Browsers, webview: &tauri::Webview) -> Result<(), String> {
+    let label = webview.label();
+    let shown = on_screen(browsers, label);
+    let (bounds, zoom) = {
+        let mut views = views(browsers);
+        let Some(view) = views.get_mut(label) else {
+            return Ok(());
+        };
+        let (bounds, zoom) = match view.space.filter(|_| shown) {
+            Some(space) => view.size.laid(space),
+            None => (view.size.aside(), 1.0),
+        };
+        view.zoom = zoom;
+        (bounds, zoom)
+    };
+    webview
+        .set_bounds(bounds.rect())
+        .map_err(|e| e.to_string())?;
+    webview.set_zoom(zoom).map_err(|e| e.to_string())
+}
+
+#[derive(Clone, Serialize)]
+struct Sized {
+    id: String,
+    size: Size,
+}
+
+/// Draws page `label` at `size`, and tells the window (its bar shows it).
+pub fn resize(app: &AppHandle, label: &str, size: Size) {
+    let browsers = app.state::<Browsers>();
+    if let Some(view) = views(&browsers).get_mut(label) {
+        view.size = size;
+    }
+    if let Some(webview) = app.get_webview(label) {
+        let _ = lay(&browsers, &webview);
+    }
+    let id = id_of(label);
+    let _ = app.emit_to("main", "browser-size", Sized { id, size });
+}
+
+#[tauri::command(async)]
+pub fn browser_size(app: AppHandle, id: String, size: Size) -> Result<(), String> {
+    let label = label_for(&id).ok_or("bad page id")?;
+    let chrome = crate::chrome::of(&app);
+    match chrome.has(&label) {
+        true => chrome.resize(&label, size),
+        false => resize(&app, &label, size),
+    }
+    Ok(())
+}
+
+/// An agent at work in a page: made if needed, and drawn even while it is not on screen. Once
+/// the last one is done, a page not on screen hides again.
+pub struct Work {
+    pub app: AppHandle,
+    pub webview: tauri::Webview,
+    /// The page was made for it.
+    pub fresh: bool,
+}
+
+impl Work {
+    pub fn begin(app: &AppHandle, label: &str, url: &str) -> Result<Work, String> {
+        let parsed = page_url(url)?;
+        let browsers = app.state::<Browsers>();
+        let _order = browsers.order.lock().unwrap_or_else(|e| e.into_inner());
+        let fresh = app.get_webview(label).is_none();
+        if fresh {
+            let size = Size::first(&parsed);
+            create(app, label, parsed, size.aside())?;
+        }
+        let webview = app.get_webview(label).ok_or("the page did not open")?;
+        if let Some(view) = views(&browsers).get_mut(label) {
+            view.working += 1;
+        }
+        if !on_screen(&browsers, label) {
+            lay(&browsers, &webview)?;
+            webview.show().map_err(|e| e.to_string())?;
+        }
+        keep(app, &browsers, label, url);
+        Ok(Work {
+            app: app.clone(),
+            webview,
+            fresh,
+        })
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        let browsers = self.app.state::<Browsers>();
+        let _order = browsers.order.lock().unwrap_or_else(|e| e.into_inner());
+        let label = self.webview.label();
+        let still = views(&browsers).get_mut(label).is_some_and(|v| {
+            v.working = v.working.saturating_sub(1);
+            v.working > 0
+        });
+        if !still && !on_screen(&browsers, label) {
+            let _ = hide_page(&self.webview);
+        }
+    }
+}
+
+/// Off the screen: hidden, or aside while an agent works in it.
+fn put_away(browsers: &Browsers, webview: &tauri::Webview) -> Result<(), String> {
+    let working = views(browsers)
+        .get(webview.label())
+        .is_some_and(|v| v.working > 0);
+    if !working {
+        return hide_page(webview);
+    }
+    resign(webview)?;
+    lay(browsers, webview)
+}
+
+/// Page `label` is the last used; the ones used longest ago go past `MAX_LIVE`, never one an
+/// agent works in.
+fn keep(app: &AppHandle, browsers: &Browsers, label: &str, url: &str) {
+    let busy: Vec<String> = views(browsers)
+        .iter()
+        .filter(|(_, v)| v.working > 0)
+        .map(|(l, _)| l.clone())
+        .collect();
+    let evicted = {
+        let mut list = live(browsers);
+        list.retain(|(l, _)| l != label);
+        list.push((label.to_string(), url.to_string()));
+        evict(&mut list, &busy)
+    };
+    for label in evicted {
+        views(browsers).remove(&label);
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.close();
+        }
+    }
+}
+
+/// Takes the pages to close out of `list` (least recent first).
+fn evict(list: &mut Vec<(String, String)>, busy: &[String]) -> Vec<String> {
+    let mut out = vec![];
+    let mut at = 0;
+    while list.len() > MAX_LIVE && at + 1 < list.len() {
+        if busy.contains(&list[at].0) {
+            at += 1;
+        } else {
+            out.push(list.remove(at).0);
+        }
+    }
+    out
+}
+
+/// A web page's address, never the app itself.
+fn page_url(url: &str) -> Result<Url, String> {
+    let parsed: Url = url.parse().map_err(|_| "bad url")?;
+    if !matches!(parsed.scheme(), "http" | "https") || !allowed(&parsed) {
+        return Err("only web pages open here".into());
+    }
+    Ok(parsed)
 }
 
 fn set_shown(browsers: &Browsers, label: Option<String>) {
@@ -222,7 +499,7 @@ struct At {
     url: String,
 }
 
-fn id_of(label: &str) -> String {
+pub fn id_of(label: &str) -> String {
     label.strip_prefix("browser-").unwrap_or(label).to_string()
 }
 
@@ -274,11 +551,21 @@ fn new_window(
 
 fn create(app: &AppHandle, label: &str, url: Url, bounds: Bounds) -> Result<(), String> {
     let window = app.get_window("main").ok_or("no main window")?;
+    let view = View {
+        size: Size::first(&url),
+        space: None,
+        zoom: 1.0,
+        working: 0,
+    };
+    views(&app.state::<Browsers>()).insert(label.to_string(), view);
     let titles = app.clone();
     let loads = app.clone();
     let popups = app.clone();
     let builder = WebviewBuilder::new(label, WebviewUrl::External(url))
         .user_agent(&user_agent())
+        // A page out of sight keeps its timers: an agent may be at work in it.
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .initialization_script(include_str!("page/watch.js"))
         .on_navigation(allowed)
         .on_document_title_changed(move |webview, title| {
             let id = id_of(webview.label());
@@ -326,58 +613,67 @@ pub fn browser_show(
     bounds: Bounds,
 ) -> Result<(), String> {
     let label = label_for(&id).ok_or("bad page id")?;
-    let parsed: Url = url.parse().map_err(|_| "bad url")?;
-    if !matches!(parsed.scheme(), "http" | "https") || !allowed(&parsed) {
-        return Err("only web pages open here".into());
-    }
+    let parsed = page_url(&url)?;
     let _order = browsers.order.lock().unwrap_or_else(|e| e.into_inner());
     let opened_on = live(&browsers)
         .iter()
         .find(|(l, _)| *l == label)
         .map(|(_, u)| u.clone());
-    match (app.get_webview(&label), opened_on) {
-        (Some(webview), Some(on)) => {
-            webview
-                .set_bounds(bounds.rect())
-                .map_err(|e| e.to_string())?;
+    let webview = match app.get_webview(&label).zip(opened_on) {
+        Some((webview, on)) => {
             if on != url {
                 webview.navigate(parsed).map_err(|e| e.to_string())?;
             }
-            webview.show().map_err(|e| e.to_string())?;
+            webview
         }
-        _ => create(&app, &label, parsed, bounds)?,
-    }
+        None => {
+            create(&app, &label, parsed, bounds)?;
+            app.get_webview(&label).ok_or("the page did not open")?
+        }
+    };
     set_shown(&browsers, Some(label.clone()));
+    let size = views(&browsers).get_mut(&label).map(|view| {
+        view.space = Some(bounds);
+        view.size
+    });
+    lay(&browsers, &webview)?;
+    webview.show().map_err(|e| e.to_string())?;
+    if let Some(size) = size {
+        let _ = app.emit_to("main", "browser-size", Sized { id, size });
+    }
     let watcher = app.clone();
     WATCH.call_once(move || {
         std::thread::spawn(move || watch_pointer(watcher));
     });
-    let evicted: Vec<String> = {
-        let mut list = live(&browsers);
-        list.retain(|(l, _)| *l != label);
-        list.push((label, url));
-        let over = list.len().saturating_sub(MAX_LIVE);
-        list.drain(..over).map(|(l, _)| l).collect()
-    };
-    for label in evicted {
-        if let Some(webview) = app.get_webview(&label) {
-            let _ = webview.close();
-        }
-    }
+    keep(&app, &browsers, &label, &url);
     Ok(())
 }
 
 #[tauri::command(async)]
-pub fn browser_bounds(app: AppHandle, id: String, bounds: Bounds) -> Result<(), String> {
-    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
-        Some(webview) => webview.set_bounds(bounds.rect()).map_err(|e| e.to_string()),
-        None => Ok(()),
+pub fn browser_bounds(
+    app: AppHandle,
+    browsers: State<'_, Browsers>,
+    id: String,
+    bounds: Bounds,
+) -> Result<(), String> {
+    let label = label_for(&id).ok_or("bad page id")?;
+    if let Some(view) = views(&browsers).get_mut(&label) {
+        view.space = Some(bounds);
+    }
+    match app.get_webview(&label) {
+        Some(webview) if on_screen(&browsers, &label) => lay(&browsers, &webview),
+        _ => Ok(()),
     }
 }
 
 /// Let WebKit resign first responder before hiding a page. This balances its own
 /// Secure Input request without interfering with password fields in other views.
 fn hide_page(webview: &tauri::Webview) -> Result<(), String> {
+    resign(webview)?;
+    webview.hide().map_err(|e| e.to_string())
+}
+
+fn resign(webview: &tauri::Webview) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     webview
         .with_webview(|platform| {
@@ -407,7 +703,9 @@ fn hide_page(webview: &tauri::Webview) -> Result<(), String> {
             }
         })
         .map_err(|e| e.to_string())?;
-    webview.hide().map_err(|e| e.to_string())
+    #[cfg(not(target_os = "macos"))]
+    let _ = webview;
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -423,7 +721,7 @@ pub fn browser_hide(
     }
     drop(shown);
     match app.get_webview(&label) {
-        Some(webview) => hide_page(&webview),
+        Some(webview) => put_away(&browsers, &webview),
         None => Ok(()),
     }
 }
@@ -435,7 +733,7 @@ pub fn browser_hide_all(app: AppHandle, browsers: State<'_, Browsers>) -> Result
     set_shown(&browsers, None);
     for (label, webview) in app.webviews() {
         if is_page(&label) {
-            hide_page(&webview)?;
+            put_away(&browsers, &webview)?;
         }
     }
     Ok(())
@@ -443,7 +741,13 @@ pub fn browser_hide_all(app: AppHandle, browsers: State<'_, Browsers>) -> Result
 
 #[tauri::command(async)]
 pub fn browser_back(app: AppHandle, id: String) -> Result<(), String> {
-    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
+    let label = label_for(&id).ok_or("bad page id")?;
+    let chrome = crate::chrome::of(&app);
+    if chrome.has(&label) {
+        chrome.step(&label, -1);
+        return Ok(());
+    }
+    match app.get_webview(&label) {
         Some(webview) => webview.eval("history.back()").map_err(|e| e.to_string()),
         None => Ok(()),
     }
@@ -451,7 +755,13 @@ pub fn browser_back(app: AppHandle, id: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn browser_forward(app: AppHandle, id: String) -> Result<(), String> {
-    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
+    let label = label_for(&id).ok_or("bad page id")?;
+    let chrome = crate::chrome::of(&app);
+    if chrome.has(&label) {
+        chrome.step(&label, 1);
+        return Ok(());
+    }
+    match app.get_webview(&label) {
         Some(webview) => webview.eval("history.forward()").map_err(|e| e.to_string()),
         None => Ok(()),
     }
@@ -460,11 +770,13 @@ pub fn browser_forward(app: AppHandle, id: String) -> Result<(), String> {
 /// Takes page `id` to `url`, typed in its address bar: a web page only, never the app itself.
 #[tauri::command(async)]
 pub fn browser_navigate(app: AppHandle, id: String, url: String) -> Result<(), String> {
-    let parsed: Url = url.parse().map_err(|_| "bad url")?;
-    if !matches!(parsed.scheme(), "http" | "https") || !allowed(&parsed) {
-        return Err("only web pages open here".into());
+    let parsed = page_url(&url)?;
+    let label = label_for(&id).ok_or("bad page id")?;
+    let chrome = crate::chrome::of(&app);
+    if chrome.has(&label) {
+        return chrome.navigate(&label, &parsed);
     }
-    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
+    match app.get_webview(&label) {
         Some(webview) => webview.navigate(parsed).map_err(|e| e.to_string()),
         None => Ok(()),
     }
@@ -472,7 +784,13 @@ pub fn browser_navigate(app: AppHandle, id: String, url: String) -> Result<(), S
 
 #[tauri::command(async)]
 pub fn browser_reload(app: AppHandle, id: String) -> Result<(), String> {
-    match app.get_webview(&label_for(&id).ok_or("bad page id")?) {
+    let label = label_for(&id).ok_or("bad page id")?;
+    let chrome = crate::chrome::of(&app);
+    if chrome.has(&label) {
+        chrome.reload(&label);
+        return Ok(());
+    }
+    match app.get_webview(&label) {
         Some(webview) => webview.reload().map_err(|e| e.to_string()),
         None => Ok(()),
     }
@@ -496,12 +814,15 @@ pub fn browser_close_many(
 ) -> Result<(), String> {
     let labels: Vec<String> = ids.iter().filter_map(|id| label_for(id)).collect();
     live(&browsers).retain(|(l, _)| !labels.contains(l));
+    views(&browsers).retain(|l, _| !labels.contains(l));
     let mut shown = browsers.shown.lock().unwrap_or_else(|e| e.into_inner());
     if shown.as_ref().is_some_and(|l| labels.contains(l)) {
         *shown = None;
     }
     drop(shown);
+    let chrome = crate::chrome::of(&app);
     for label in labels {
+        chrome.close(&label);
         if let Some(webview) = app.get_webview(&label) {
             let _ = webview.close();
         }
@@ -579,6 +900,59 @@ mod tests {
         assert!(!at(100.0 + 2.0 * 900.0, 50.0 + 2.0 * 100.0));
         // The page's right and bottom edges are outside it.
         assert!(!at(100.0 + 2.0 * 1400.0, 50.0 + 2.0 * 500.0));
+    }
+
+    const SPACE: Bounds = Bounds {
+        x: 700.0,
+        y: 100.0,
+        width: 640.0,
+        height: 876.0,
+    };
+
+    #[test]
+    fn a_page_shows_its_whole_screen_in_a_narrow_panel() {
+        let (at, zoom) = Size::Desktop.laid(SPACE);
+        assert_eq!(
+            (at.x, at.y, at.width, at.height),
+            (700.0, 280.0, 640.0, 516.0)
+        );
+        assert!((zoom - 640.0 / 1240.0).abs() < 1e-9);
+        let wide = Bounds {
+            width: 1640.0,
+            height: 1000.0,
+            ..SPACE
+        };
+        // Never enlarged, and in the middle.
+        let (at, zoom) = Size::Desktop.laid(wide);
+        assert_eq!((at.x, at.y, at.width, zoom), (900.0, 100.0, 1240.0, 1.0));
+        assert_eq!(Size::Fit.laid(SPACE).1, 1.0);
+    }
+
+    #[test]
+    fn a_phone_sits_in_the_middle_scaled_only_when_it_must() {
+        let (at, zoom) = Size::Phone.laid(SPACE);
+        assert_eq!((at.x, at.y), (825.0, 116.0));
+        assert_eq!((at.width, at.height, zoom), (390.0, 844.0, 1.0));
+        let low = Bounds {
+            height: 454.0,
+            ..SPACE
+        };
+        let (at, zoom) = Size::Phone.laid(low);
+        assert_eq!((at.width, at.height, zoom), (195.0, 422.0, 0.5));
+    }
+
+    #[test]
+    fn local_pages_open_whole_the_web_at_its_size() {
+        let first = |u: &str| Size::first(&u.parse().unwrap());
+        assert_eq!(first("http://localhost:3000/"), Size::Desktop);
+        assert_eq!(first("https://claude.ai/artifact/x"), Size::Fit);
+    }
+
+    #[test]
+    fn a_page_an_agent_works_in_is_never_closed_for_room() {
+        let mut list: Vec<_> = (0..8).map(|n| (format!("p{n}"), String::new())).collect();
+        assert_eq!(evict(&mut list, &["p0".into()]), ["p1", "p2"]);
+        assert_eq!((list.len(), list[0].0.as_str()), (MAX_LIVE, "p0"));
     }
 
     #[test]

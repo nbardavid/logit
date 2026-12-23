@@ -164,6 +164,16 @@ export function useArtifacts(o: Options) {
   const latest = useRef(o)
   latest.current = o
 
+  /** Brings a page forward in the Browser of a workspace, on screen or not. */
+  const showPage = useCallback((wsId: string, url: string) => {
+    const here = latest.current.workspaceId === wsId
+    if (here) latest.current.openPanel()
+    setLasts((s) => ({ ...s, [wsId]: url }))
+    // Not on screen, whether it has a report is not known: its tab only draws if it does.
+    const first = firstSurfaces(!here || latest.current.reports.has)
+    setAll((a) => ({ ...a, [wsId]: openSurface(a[wsId] ?? first, 'browser') }))
+  }, [])
+
   /** A chat published `artifact`: listed; a live one on the workspace on screen comes forward. */
   const published = useCallback(
     (wsId: string, chatId: string, artifact: Published, live: boolean) => {
@@ -173,16 +183,11 @@ export function useArtifacts(o: Options) {
       if (live && republished(known, artifact.url)) reloadPage(artifact.url)
       void addArtifact(wsId, artifact.url, artifact.title, chatId, live)
         .then(() => {
-          if (!live || latest.current.workspaceId !== wsId) return
-          latest.current.openPanel()
-          setLasts((s) => ({ ...s, [wsId]: artifact.url }))
-          // Only the workspace on screen gets here: its report is the one in `latest`.
-          const first = firstSurfaces(latest.current.reports.has)
-          setAll((a) => ({ ...a, [wsId]: openSurface(a[wsId] ?? first, 'browser') }))
+          if (live && latest.current.workspaceId === wsId) showPage(wsId, artifact.url)
         })
         .catch(() => {})
     },
-    []
+    [showPage]
   )
 
   const close = (url: string) => {
@@ -197,18 +202,26 @@ export function useArtifacts(o: Options) {
   /** An address typed in the Browser with no page: a page of its own, on screen. */
   const visit = (url: string) => {
     if (id === undefined) return
-    const wsId = id
     void o
-      .addArtifact(wsId, url, '', '', true)
-      .then(() => {
-        setLasts((s) => ({ ...s, [wsId]: url }))
-        edit(wsId, (s) => openSurface(s, 'browser'))
-      })
+      .addArtifact(id, url, '', '', true)
+      .then(() => showPage(id, url))
       .catch(() => {})
   }
 
   /** The chat an artifact came from, by its title ('' when unknown). */
   const chatOf = (a: Artifact) => o.catalog.chats.find((c) => c.id === a.chatId)?.title ?? ''
 
-  return { chatOf, close, closeTab, open, published, setView, surfaces, tabs, view, visit }
+  return {
+    chatOf,
+    close,
+    closeTab,
+    open,
+    published,
+    setView,
+    showPage,
+    surfaces,
+    tabs,
+    view,
+    visit,
+  }
 }
