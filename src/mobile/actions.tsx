@@ -13,6 +13,12 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Pressable } from '@/components/ui/pressable'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import type { Project, Workspace } from '../model/catalog'
@@ -86,11 +92,6 @@ export function Sheet({
   )
 }
 
-function Failure({ text }: { text: string | null }) {
-  if (text === null) return null
-  return <p className="text-critical-ink px-4 pb-2 text-touch">{text}</p>
-}
-
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 interface Branches {
@@ -114,9 +115,6 @@ function useBranches(path: string | undefined, online: boolean) {
   }, [path, online])
   return state.path === path ? state.value : null
 }
-
-const field =
-  'bg-well text-foreground h-11 w-full min-w-0 rounded-xl border px-3 text-touch outline-none focus:border-line-strong'
 
 /**
  * The composer (⌘N): project, prompt, base branch, model. Create starts it on the Mac, named
@@ -189,48 +187,45 @@ export function NewWorkspaceSheet({
       <div className="phone-scroll flex min-h-0 flex-col gap-3 px-4 pb-3">
         <div className="phone-scroll-x -mx-4 flex gap-2 overflow-x-auto px-4">
           {projects.map((p) => (
-            <button
+            <Button
               key={p.id}
               type="button"
-              className={cn(
-                'h-9 flex-none rounded-full border px-3.5 text-touch transition-colors duration-120',
-                p.id === chosen?.id
-                  ? 'bg-foreground text-background border-transparent'
-                  : 'text-ink-soft active:bg-active'
-              )}
+              variant={p.id === chosen?.id ? 'default' : 'outline'}
+              size="touch"
+              aria-pressed={p.id === chosen?.id}
               onClick={() => {
                 setProject(p.id)
                 setBase(null)
               }}
             >
               {p.name}
-            </button>
+            </Button>
           ))}
         </div>
-        <textarea
+        <Textarea
+          look="touch"
           aria-label="What to do"
           placeholder="What should Claude do?"
           rows={4}
           value={prompt}
-          className="bg-well text-foreground focus:border-line-strong w-full resize-none rounded-xl border px-3 py-2.5 text-touch-lg leading-6 outline-none"
+          className="flex-none text-touch-lg leading-6"
           onChange={(e) => setPrompt(e.target.value)}
         />
         <div className="grid grid-cols-2 gap-2">
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-label text-touch-xs">From</span>
-            <select className={field} value={shownBase} onChange={(e) => setBase(e.target.value)}>
+            <NativeSelect value={shownBase} onChange={(e) => setBase(e.target.value)}>
               {branches === null && <option value="">Default branch</option>}
               {branches?.branches.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-label text-touch-xs">Model</span>
-            <select
-              className={field}
+            <NativeSelect
               value={model ?? ''}
               onChange={(e) => setModel(e.target.value === '' ? null : e.target.value)}
             >
@@ -240,21 +235,26 @@ export function NewWorkspaceSheet({
                   {m.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         </div>
       </div>
-      <Failure text={failed} />
+      {failed !== null && (
+        <ErrorLine touch className="px-4 pb-2">
+          {failed}
+        </ErrorLine>
+      )}
       <div className="flex-none px-4 pt-1 pb-3">
-        <button
+        <Button
           type="button"
+          size="touch-lg"
           disabled={!online || busy || prompt.trim() === '' || chosen === undefined}
-          className="bg-foreground text-background flex h-12 w-full items-center justify-center gap-2 rounded-xl text-touch-lg font-semibold transition-opacity duration-120 disabled:opacity-35"
+          className="w-full"
           onClick={() => void create()}
         >
           <ArrowUpIcon className="size-4.5" />
           {busy ? 'Starting…' : 'Start'}
-        </button>
+        </Button>
       </div>
     </Sheet>
   )
@@ -330,21 +330,17 @@ export function WorkspaceSheet({
                   )
               }}
             >
-              <input
+              <Input
+                look="touch"
                 aria-label="Name"
                 // oxlint-disable-next-line jsx-a11y/no-autofocus -- typed right after the tap
                 autoFocus
                 value={name}
-                className={field}
                 onChange={(e) => setName(e.target.value)}
               />
-              <button
-                type="submit"
-                disabled={busy}
-                className="bg-foreground text-background h-11 flex-none rounded-xl px-4 text-touch font-semibold disabled:opacity-35"
-              >
+              <Button type="submit" size="touch-field" disabled={busy}>
                 Save
-              </button>
+              </Button>
             </form>
           ) : (
             <div className="flex flex-col pb-2" aria-disabled={!online || undefined}>
@@ -407,7 +403,11 @@ export function WorkspaceSheet({
               />
             </div>
           )}
-          <Failure text={failed} />
+          {failed !== null && (
+            <ErrorLine touch className="px-4 pb-2">
+              {failed}
+            </ErrorLine>
+          )}
         </>
       )}
     </Sheet>
@@ -434,17 +434,17 @@ function Action({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Pressable
+      look="touch-row"
       disabled={disabled}
       className={cn(
-        'active:bg-active flex h-13 items-center gap-3.5 px-4 text-left text-touch-lg transition-colors duration-120 disabled:opacity-40 [&_svg]:size-5',
+        'h-13 gap-3.5 text-touch-lg [&_svg]:size-5',
         danger ? 'text-critical-ink' : 'text-foreground'
       )}
       onClick={onClick}
     >
       {icon}
       {label}
-    </button>
+    </Pressable>
   )
 }

@@ -440,6 +440,12 @@
   transition-delay: 0.45s;
 }
 
+/* What it opened says more than its name does. */
+[data-tip][data-popup-open]::after {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
 /* tw-animate's entrances take their length from `duration-N`, which also sets the
    transition's; with no `transition-*` of their own they would then ease every property that
    changes (`transition-property` starts as `all`). An element that enters transitions nothing

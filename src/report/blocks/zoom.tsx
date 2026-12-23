@@ -7,6 +7,8 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
+import { Pressable } from '@/components/ui/pressable'
+import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/utils'
 
 import type { ScreenStep } from './types'
@@ -185,32 +187,18 @@ export function ZoomedShot({
             {hint}
           </span>
           {sides.length > 1 && (
-            <span className="bg-muted flex flex-none rounded-lg p-0.5" role="group">
-              {sides.map((s) => (
-                <button
-                  type="button"
-                  key={s}
-                  aria-pressed={zoom.side === s}
-                  className={cn(
-                    'h-6 rounded-md px-2.5 text-xs font-medium transition-[color,background-color,box-shadow] duration-120 ease-out',
-                    zoom.side === s
-                      ? 'bg-background text-foreground shadow-composer'
-                      : 'text-faint hover:text-muted-foreground'
-                  )}
-                  onClick={() => go({ ...zoom, side: s })}
-                >
-                  {s === 'before' ? 'Before' : 'After'}
-                </button>
-              ))}
-            </span>
+            <Segmented
+              label="Before or after"
+              options={[
+                { label: 'Before', value: 'before' },
+                { label: 'After', value: 'after' },
+              ]}
+              value={zoom.side}
+              onChange={(side) => go({ ...zoom, side })}
+            />
           )}
           {canNote && (
-            <Button
-              variant="ghost"
-              aria-pressed={noting}
-              className={cn(noting && 'bg-active text-foreground')}
-              onClick={toggle}
-            >
+            <Button variant="ghost" aria-pressed={noting} onClick={toggle}>
               <MessageSquarePlusIcon />
               Comment
               <Kbd>C</Kbd>
@@ -254,14 +242,9 @@ export function ZoomedShot({
           )}
           {src !== undefined && !clip && (
             <div className={cn('relative', actual ? 'w-max min-w-full' : 'h-full w-full')}>
-              <button
-                type="button"
-                className={cn(
-                  'block',
-                  actual
-                    ? 'min-w-full cursor-zoom-out'
-                    : 'grid h-full w-full cursor-zoom-in place-items-center'
-                )}
+              <Pressable
+                look="picture"
+                className={cn(!actual && 'grid h-full place-items-center')}
                 aria-label={actual ? 'Fit to the window' : 'Show at actual size'}
                 aria-pressed={actual}
                 onClick={() => setActual(!actual)}
@@ -277,7 +260,7 @@ export function ZoomedShot({
                     actual ? 'max-w-none' : 'max-h-full max-w-full'
                   )}
                 />
-              </button>
+              </Pressable>
               {noting && canNote && (
                 <Pins
                   key={spot}

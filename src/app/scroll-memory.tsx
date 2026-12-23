@@ -3,6 +3,7 @@
 import { ChevronDownIcon } from 'lucide-react'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import type { Turn } from '../chat/model'
@@ -138,14 +139,16 @@ export function LatestButton(p: {
         )}
       />
       <div className="pointer-events-none absolute inset-x-0 bottom-2 mx-auto flex w-full max-w-[768px] justify-center px-6 @min-[840px]:justify-start">
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size={p.fresh > 0 ? 'sm' : 'icon'}
           aria-label={p.fresh > 0 ? `${newLabel(p.fresh)}, jump to latest` : 'Jump to latest'}
           aria-hidden={p.hidden}
           tabIndex={p.hidden ? -1 : 0}
           className={cn(
-            'bg-background text-faint hover:bg-hover hover:text-foreground inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-md border transition-[color,background-color] duration-120 @min-[840px]:-ml-11',
-            p.fresh > 0 && 'text-foreground shadow-composer pr-1.5 pl-2.5 text-xs font-medium',
+            'text-faint hover:text-foreground @min-[840px]:-ml-11',
+            p.fresh > 0 && 'text-foreground shadow-composer pr-1.5',
             p.hidden
               ? 'opacity-0 transition-opacity duration-110 ease-in'
               : 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
@@ -158,7 +161,7 @@ export function LatestButton(p: {
             </span>
           )}
           <ChevronDownIcon className="size-3.5" />
-        </button>
+        </Button>
       </div>
     </>
   )

@@ -4,7 +4,10 @@
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import { type Context, type ContextUsage, contextUsed, contextWindow } from '../chat/model'
@@ -116,36 +119,27 @@ function McpTools({ tools }: { tools: ContextUsage['mcpTools'] }) {
   const total = tools.reduce((sum, t) => sum + t.tokens, 0)
   return (
     <div className="flex flex-col">
-      <button
-        type="button"
-        className="hover:text-foreground text-muted-foreground -mx-1 flex h-6 items-center gap-1.5 rounded-md px-1 transition-colors duration-120"
+      <Pressable
+        className="hover:text-foreground text-muted-foreground -mx-1 flex h-6 items-center gap-1 rounded-md px-1"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <svg
-          viewBox="0 0 8 8"
-          className={cn('size-2 transition-transform duration-120', open && 'rotate-90')}
-          aria-hidden
-        >
-          <path d="M2.5 1.5 5.5 4l-3 2.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-        </svg>
-        <span className="flex-1 text-left">MCP tools</span>
+        <Chevron open={open} className="-ml-1" />
+        <span className="flex-1">MCP tools</span>
         <span className="text-faint w-14 text-right tabular-nums">{fine(total)}</span>
         <span className="w-12 text-right tabular-nums">{tools.length}</span>
-      </button>
-      {open && (
-        <div className="flex max-h-40 flex-col overflow-y-auto pl-3.5">
-          {tools.map((t) => (
-            <div key={t.name} className="flex h-5 items-center gap-2" title={t.name}>
-              <span className={cn('flex-1 truncate', t.loaded ? '' : 'text-faint')}>
-                {t.name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '')}
-              </span>
-              <span className="text-faint truncate">{t.server}</span>
-              <span className="text-faint w-12 text-right tabular-nums">{fine(t.tokens)}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      </Pressable>
+      <Collapse open={open} inner="flex max-h-40 flex-col overflow-y-auto pl-3.5">
+        {tools.map((t) => (
+          <div key={t.name} className="flex h-5 items-center gap-2" title={t.name}>
+            <span className={cn('flex-1 truncate', t.loaded ? '' : 'text-faint')}>
+              {t.name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '')}
+            </span>
+            <span className="text-faint truncate">{t.server}</span>
+            <span className="text-faint w-12 text-right tabular-nums">{fine(t.tokens)}</span>
+          </div>
+        ))}
+      </Collapse>
     </div>
   )
 }
@@ -192,11 +186,14 @@ export function ContextMeter({
       }}
     >
       <PopoverTrigger
-        className={cn(
-          'hover:bg-hover data-popup-open:bg-hover flex h-7 items-center gap-1.5 rounded-md px-2 text-xs tabular-nums transition-colors duration-120',
-          TEXT[tone]
-        )}
-        aria-label={`Context ${percent}% full`}
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn('tabular-nums', TEXT[tone])}
+            aria-label={`Context ${percent}% full`}
+          />
+        }
       >
         <Ring share={share} tone={tone} />
         {percent}%

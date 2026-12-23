@@ -2,6 +2,7 @@ import { XIcon } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 
@@ -49,15 +50,9 @@ export function Toast({ children, className, onClose, role, timeout }: Props) {
       onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onClose()}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">{children(close)}</div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="-mt-1 flex-none"
-        aria-label="Dismiss"
-        onClick={close}
-      >
+      <IconButton className="-mt-1 flex-none" label="Dismiss" onClick={close} tip={false}>
         <XIcon />
-      </Button>
+      </IconButton>
     </div>
   )
 }

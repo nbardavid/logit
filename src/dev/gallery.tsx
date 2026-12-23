@@ -1,13 +1,14 @@
 // The whole design system on one page, tokens then controls: `bun run web:dev`, then
 // http://localhost:1420/?gallery. Dev only; nothing ships it.
 
-import { CopyIcon, FolderIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { CopyIcon, FolderIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
 import { cardClass, groupFoot, groupTitle, rowClass, rowHelp } from '@/app/settings-card'
-import { Segmented, SelectMenu, Slider, Stepper, Switch } from '@/app/settings-controls'
 import { Dot } from '@/app/status-dot'
 import { Button } from '@/components/ui/button'
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
 import {
   Combobox,
   ComboboxContent,
@@ -21,14 +22,7 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from '@/components/ui/combobox'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+import { CopyButton } from '@/components/ui/copy-button'
 import {
   Dialog,
   DialogContent,
@@ -38,6 +32,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { ErrorLine } from '@/components/ui/error-line'
+import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import {
@@ -51,6 +47,7 @@ import {
   MenuShortcut,
   MenuTrigger,
 } from '@/components/ui/menu'
+import { NativeSelect } from '@/components/ui/native-select'
 import {
   Popover,
   PopoverContent,
@@ -59,7 +56,17 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { Separator } from '@/components/ui/separator'
+import { Pressable } from '@/components/ui/pressable'
+import { Radio, RadioGroup } from '@/components/ui/radio-group'
+import { NoMatch, SearchRow } from '@/components/ui/search-row'
+import { SectionLabel } from '@/components/ui/section-label'
+import { Segmented } from '@/components/ui/segmented'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { Slider } from '@/components/ui/slider'
+import { Stepper } from '@/components/ui/stepper'
+import { Switch } from '@/components/ui/switch'
+import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
+import { TextLink } from '@/components/ui/text-link'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
@@ -194,6 +201,111 @@ function Controls() {
   )
 }
 
+/** What a list, a line of text and a panel are made of. */
+function Lists() {
+  const [open, setOpen] = useState(true)
+  const [side, setSide] = useState<'after' | 'before'>('after')
+  const [tab, setTab] = useState('Chat')
+  const [query, setQuery] = useState('zzz')
+  const [pick, setPick] = useState('haiku')
+  return (
+    <>
+      <Row label="Tab · Segmented · Radio group">
+        <div role="tablist" className="flex gap-1">
+          {['Chat', 'Terminal'].map((name) => (
+            <div key={name} className={tabFrame(tab === name)}>
+              <Tab active={tab === name} onClick={() => setTab(name)}>
+                {name}
+              </Tab>
+              <TabClose label={name} onClose={() => {}} />
+            </div>
+          ))}
+        </div>
+        <Segmented
+          label="Side"
+          options={[
+            { label: 'Before', value: 'before' },
+            { label: 'After', value: 'after' },
+          ]}
+          value={side}
+          onChange={setSide}
+        />
+        <RadioGroup label="Model" className="flex gap-1">
+          {['haiku', 'opus'].map((name) => (
+            <Radio
+              key={name}
+              checked={pick === name}
+              className="aria-checked:bg-active rounded-md px-2 py-1 text-sm"
+              onClick={() => setPick(name)}
+            >
+              {name}
+            </Radio>
+          ))}
+        </RadioGroup>
+      </Row>
+      <Row label="Pressable: row · option · line · chip · touch-row">
+        <div className="flex w-72 flex-col rounded-lg border p-1">
+          <SectionLabel
+            count={2}
+            action={
+              <Button variant="quiet" size="inline">
+                Stage all
+              </Button>
+            }
+          >
+            Changes
+          </SectionLabel>
+          <Pressable look="row">
+            <FolderIcon className="text-faint size-3.5" />A row
+          </Pressable>
+          <Pressable look="option" data-hot>
+            An option, the arrows on it
+          </Pressable>
+          <Pressable look="touch-row">A phone’s row</Pressable>
+        </div>
+        <Pressable look="chip" className="text-sm">
+          <FolderIcon className="text-faint size-3.5" />
+          sidebar.tsx
+        </Pressable>
+        <span className="text-sm">
+          Opened by <TextLink>a link</TextLink>, or <TextLink quiet>a quiet one</TextLink>.
+        </span>
+      </Row>
+      <Row label="Collapse · Chevron">
+        <div className="w-72">
+          <Pressable look="line" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Chevron open={open} />
+            Parked
+          </Pressable>
+          <Collapse open={open} inner="text-muted-foreground pl-6 text-sm">
+            What folds under it.
+          </Collapse>
+        </div>
+      </Row>
+      <Row label="Search row · No match · Error line">
+        <div className="w-72 rounded-lg border">
+          <SearchRow>
+            <Input
+              look="bare"
+              aria-label="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </SearchRow>
+          <NoMatch query={query} />
+        </div>
+        <ErrorLine>Couldn’t reach GitHub.</ErrorLine>
+      </Row>
+      <Row label="The phone’s fields">
+        <Input look="touch" className="w-56" defaultValue="logit" aria-label="Name" />
+        <NativeSelect className="w-56" aria-label="From">
+          <option>main</option>
+        </NativeSelect>
+      </Row>
+    </>
+  )
+}
+
 export function Gallery() {
   const [wrap, setWrap] = useState(true)
   return (
@@ -257,7 +369,7 @@ export function Gallery() {
             <Button variant="outline">Later</Button>
             <Button variant="ghost">Ghost</Button>
             <Button variant="destructive">Delete</Button>
-            <Button variant="link">Link</Button>
+            <Button variant="quiet">Quiet</Button>
             <Button disabled>Disabled</Button>
             <Button>
               Create
@@ -271,19 +383,29 @@ export function Gallery() {
             <Button size="xs" variant="secondary">
               XS
             </Button>
-            <Button aria-label="Add" size="icon" variant="ghost">
-              <PlusIcon />
-            </Button>
-            <Button aria-label="Add" size="icon-sm" variant="ghost">
-              <PlusIcon />
-            </Button>
+          </Row>
+          <Row label="Icon button: 28 · 24 · 20 · round 20, and copy">
+            {(['icon', 'icon-sm', 'icon-xs', 'icon-dot'] as const).map((size) => (
+              <IconButton key={size} label="Add" size={size}>
+                <PlusIcon />
+              </IconButton>
+            ))}
+            <CopyButton label="Copy" text={() => 'logit'} />
           </Row>
           <Row label="Phone buttons">
             <Button size="touch" variant="secondary">
               touch
             </Button>
+            <Button size="touch-field">touch-field</Button>
             <Button size="touch-lg">touch-lg</Button>
+            <IconButton label="Menu" size="icon-touch" variant="touch" tip={false}>
+              <PlusIcon />
+            </IconButton>
+            <IconButton label="Send" size="icon-send" variant="default" tip={false}>
+              <PlusIcon />
+            </IconButton>
           </Row>
+          <Lists />
           <Row label="Input · Textarea · Kbd">
             <Input className="w-56" placeholder="Search branches" />
             <Input className="w-56" defaultValue="logit/amber" />
@@ -292,8 +414,7 @@ export function Gallery() {
           </Row>
           <Textarea className="w-[460px]" placeholder="What do you want to work on?" />
           <Controls />
-          <Separator />
-          <Row label="Tooltip · Menu · Context menu · Popover · Combobox · Dialog">
+          <Row label="Tooltip · Menu · Popover · Combobox · Dialog">
             <Tooltip>
               <TooltipTrigger render={<Button variant="outline" />}>Hover me</TooltipTrigger>
               <TooltipContent>Review the diff · ⌘G</TooltipContent>
@@ -324,23 +445,6 @@ export function Gallery() {
                 </MenuItem>
               </MenuContent>
             </Menu>
-            <ContextMenu>
-              <ContextMenuTrigger className="border-line-strong text-faint flex h-7 items-center rounded-lg border border-dashed px-2.5">
-                Right-click here
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuItem>
-                  <PencilIcon />
-                  Rename
-                </ContextMenuItem>
-                <ContextMenuItem>
-                  Close
-                  <ContextMenuShortcut>⌘W</ContextMenuShortcut>
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem variant="destructive">Close project…</ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
             <Popover>
               <PopoverTrigger render={<Button variant="outline" />}>Popover</PopoverTrigger>
               <PopoverContent>

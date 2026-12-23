@@ -1,253 +1,20 @@
-// The controls Settings is made of: one look for each kind of value, all ending on the card's
-// right edge, all driven by the keyboard.
+// The controls only Settings has: a text written when it is left, the loaders and the chat
+// backgrounds to pick from. Every other kind of value has its control in components/ui.
 
-import { Slider as SliderPrimitive } from '@base-ui/react/slider'
-import { ChevronsUpDownIcon, MinusIcon, PlusIcon, SparklesIcon } from 'lucide-react'
-import { type KeyboardEvent, type MouseEvent, useEffect, useState } from 'react'
+import { ChevronsUpDownIcon, SparklesIcon } from 'lucide-react'
+import { type MouseEvent, useEffect, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@/components/ui/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Pressable } from '@/components/ui/pressable'
+import { Radio, RadioGroup } from '@/components/ui/radio-group'
+import { selectTrigger } from '@/components/ui/select-menu'
 import { cn } from '@/lib/utils'
 
 import { BrailleDots, BrailleSpinner } from './braille-spinner'
 import { isLoader, type Loader, LOADER_LABELS } from './loaders'
 import { SceneCanvas } from './wallpaper'
 import { NO_WALLPAPER, type SceneFile } from './wallpapers'
-
-/** The outline trigger a menu or picker opens from. */
-const triggerClass =
-  'border-border bg-background hover:border-line-strong data-popup-open:border-line-strong inline-flex h-7 min-w-[132px] items-center gap-2 rounded-lg border pr-1.5 pl-2.5 text-sm transition-[border-color,background-color] duration-120 ease-out outline-none'
-
-export function Switch({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean
-  label: string
-  onChange: (v: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      className="bg-line-strong aria-checked:bg-foreground relative h-4.5 w-8 flex-none rounded-full transition-[background-color] duration-160 ease-out after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-knob after:transition-transform after:duration-300 after:ease-out aria-checked:after:translate-x-3.5"
-      onClick={() => onChange(!checked)}
-    />
-  )
-}
-
-/**
- * A value by feel: the track follows the pointer at once, the setting is written when it is
- * let go (`onCommit`), so a drag writes once.
- */
-export function Slider({
-  className,
-  disabled,
-  format,
-  label,
-  max,
-  min,
-  onCommit,
-  onLive,
-  step,
-  value,
-}: {
-  value: number
-  min: number
-  max: number
-  step: number
-  label: string
-  disabled?: boolean
-  format: (v: number) => string
-  onCommit: (v: number) => void
-  /** Each step of a drag, for a live preview. */
-  onLive?: (v: number) => void
-  /** The track's width: `w-40` by default. */
-  className?: string
-}) {
-  const [live, setLive] = useState(value)
-  useEffect(() => setLive(value), [value])
-  return (
-    <div className={cn('flex items-center gap-3', disabled === true && 'opacity-45')}>
-      <SliderPrimitive.Root
-        className={className ?? 'w-40'}
-        value={live}
-        min={min}
-        max={max}
-        step={step}
-        largeStep={step * 5}
-        disabled={disabled}
-        onValueChange={(v) => {
-          setLive(v)
-          onLive?.(v)
-        }}
-        onValueCommitted={(v) => onCommit(v)}
-      >
-        <SliderPrimitive.Control className="flex h-5 w-full cursor-pointer touch-none items-center select-none data-disabled:cursor-default">
-          <SliderPrimitive.Track className="bg-line-strong relative h-1 w-full rounded-full">
-            <SliderPrimitive.Indicator className="bg-foreground rounded-full" />
-            <SliderPrimitive.Thumb
-              aria-label={label}
-              className="size-3.5 rounded-full bg-white shadow-knob outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
-            />
-          </SliderPrimitive.Track>
-        </SliderPrimitive.Control>
-      </SliderPrimitive.Root>
-      <span className="text-muted-foreground w-10 text-right text-xs tabular-nums">
-        {format(live)}
-      </span>
-    </div>
-  )
-}
-
-/** An exact value: − 12.5 +, and ↑/↓ while focused. */
-export function Stepper({
-  label,
-  max,
-  min,
-  onChange,
-  step,
-  value,
-}: {
-  value: number
-  min: number
-  max: number
-  step: number
-  label: string
-  onChange: (v: number) => void
-}) {
-  const by = (n: number) =>
-    onChange(Math.min(max, Math.max(min, Math.round((value + n) * 100) / 100)))
-  return (
-    <div
-      className="border-border bg-background flex h-7 items-center rounded-lg border"
-      role="spinbutton"
-      tabIndex={0}
-      aria-label={label}
-      aria-valuenow={value}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowUp') by(step)
-        else if (e.key === 'ArrowDown') by(-step)
-        else return
-        e.preventDefault()
-      }}
-    >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        tabIndex={-1}
-        aria-label={`Smaller ${label}`}
-        disabled={value <= min}
-        onClick={() => by(-step)}
-      >
-        <MinusIcon />
-      </Button>
-      <span className="w-10 text-center text-sm tabular-nums">{value}</span>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        tabIndex={-1}
-        aria-label={`Larger ${label}`}
-        disabled={value >= max}
-        onClick={() => by(step)}
-      >
-        <PlusIcon />
-      </Button>
-    </div>
-  )
-}
-
-/** A few short values on one scale. */
-export function Segmented({
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  options: string[]
-  value: string
-  label: string
-  onChange: (v: string) => void
-}) {
-  return (
-    <div
-      className="bg-hover inline-flex gap-0.5 rounded-lg p-0.5"
-      role="radiogroup"
-      aria-label={label}
-      onKeyDown={(e) => arrowPick(e, options, value, onChange)}
-    >
-      {options.map((option) => (
-        <button
-          type="button"
-          key={option}
-          role="radio"
-          aria-checked={value === option}
-          tabIndex={value === option ? 0 : -1}
-          className="text-muted-foreground hover:text-foreground aria-checked:bg-background aria-checked:text-foreground h-6 min-w-11 rounded-md px-2.5 text-center text-xs font-medium tabular-nums transition-[color,background-color,box-shadow] duration-120 ease-out aria-checked:shadow-pill"
-          onClick={() => onChange(option)}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** ←/→ (and ↑/↓) move a radio group's choice and its focus. */
-function arrowPick(
-  e: KeyboardEvent<HTMLElement>,
-  options: string[],
-  value: string,
-  onChange: (v: string) => void
-) {
-  const by = { ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1 }[e.key]
-  if (by === undefined) return
-  e.preventDefault()
-  const i = Math.max(0, options.indexOf(value))
-  const next = options[(i + by + options.length) % options.length]
-  if (next === undefined) return
-  onChange(next)
-  const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')
-  radios[options.indexOf(next)]?.focus()
-}
-
-/** A list of values, as a menu under an outline trigger. */
-export function SelectMenu({
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  options: string[]
-  value: string
-  label: string
-  onChange: (v: string) => void
-}) {
-  return (
-    <Menu>
-      <MenuTrigger className={triggerClass} aria-label={label}>
-        <span className="flex-1 text-left">{value}</span>
-        <ChevronsUpDownIcon className="text-faint size-3" />
-      </MenuTrigger>
-      <MenuContent align="end" className="min-w-[160px]">
-        <MenuRadioGroup value={value} onValueChange={(v: string) => onChange(v)}>
-          {options.map((option) => (
-            <MenuRadioItem key={option} value={option}>
-              {option}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuContent>
-    </Menu>
-  )
-}
 
 /** A loader, picked from a grid of them all playing; the trigger plays the current one. */
 export function LoaderPicker({
@@ -274,33 +41,19 @@ export function LoaderPicker({
     )
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={triggerClass} aria-label={label}>
+      <PopoverTrigger className={selectTrigger} aria-label={label}>
         <span className="grid min-w-4 place-items-center">{isLoader(value) && draw(value)}</span>
         <span className="flex-1 text-left">{isLoader(value) ? LOADER_LABELS[value] : value}</span>
         <ChevronsUpDownIcon className="text-faint size-3" />
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={label} className="w-[384px] p-1.5">
-        <div
-          className="grid grid-cols-6 gap-1"
-          role="radiogroup"
-          aria-label={label}
-          onKeyDown={(e) => {
-            const by = { ArrowDown: 6, ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6 }[e.key]
-            if (by === undefined) return
-            e.preventDefault()
-            const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')]
-            const i = radios.indexOf(document.activeElement as HTMLElement)
-            radios[Math.min(radios.length - 1, Math.max(0, i + by))]?.focus()
-          }}
-        >
+        <RadioGroup label={label} columns={6} follow={false} className="grid grid-cols-6 gap-1">
           {loaders.map((loader) => (
-            <button
-              type="button"
+            <Radio
               key={loader}
-              role="radio"
-              aria-checked={value === loader}
+              checked={value === loader}
               autoFocus={value === loader}
-              className="text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:bg-hover aria-checked:bg-active aria-checked:text-foreground flex h-14 flex-col items-center justify-center gap-1.5 rounded-md transition-[color,background-color] duration-120 ease-out outline-none"
+              className="text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:bg-hover aria-checked:bg-active aria-checked:text-foreground flex h-14 flex-col items-center justify-center gap-1.5 rounded-md outline-none"
               onClick={() => {
                 onChange(loader)
                 setOpen(false)
@@ -312,9 +65,9 @@ export function LoaderPicker({
                 <BrailleSpinner loader={loader} className="text-md" />
               )}
               <span className="text-2xs">{LOADER_LABELS[loader]}</span>
-            </button>
+            </Radio>
           ))}
-        </div>
+        </RadioGroup>
       </PopoverContent>
     </Popover>
   )
@@ -378,42 +131,33 @@ export function BackgroundTiles({
   /** Undefined while the backgrounds folder is unknown: Claude would not know where to write. */
   onAsk?: () => void
 }) {
-  const ids = [NO_WALLPAPER, ...scenes.map((s) => s.id)]
   return (
-    <div
-      className="grid grid-cols-4 gap-3"
-      role="radiogroup"
-      aria-label="Background"
-      onKeyDown={(e) => arrowPick(e, ids, value, onChange)}
-    >
-      {[undefined, ...scenes].map((scene) => {
-        const id = scene?.id ?? NO_WALLPAPER
-        const checked = value === id
-        return (
-          <button
-            type="button"
-            key={id}
-            role="radio"
-            aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
-            className={tileClass}
-            onClick={() => onChange(id)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              if (scene) onMenu(scene, e)
-            }}
-          >
-            <span className={tileFrame}>
-              {scene && (
-                <SceneCanvas key={scene.code} code={scene.code} cols={90} className="size-full" />
-              )}
-            </span>
-            <span className="truncate text-xs font-medium">{scene?.name ?? 'None'}</span>
-          </button>
-        )
-      })}
-      <button
-        type="button"
+    <div className="grid grid-cols-4 gap-3">
+      <RadioGroup label="Background" className="contents">
+        {[undefined, ...scenes].map((scene) => {
+          const id = scene?.id ?? NO_WALLPAPER
+          return (
+            <Radio
+              key={id}
+              checked={value === id}
+              className={tileClass}
+              onClick={() => onChange(id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                if (scene) onMenu(scene, e)
+              }}
+            >
+              <span className={tileFrame}>
+                {scene && (
+                  <SceneCanvas key={scene.code} code={scene.code} cols={90} className="size-full" />
+                )}
+              </span>
+              <span className="truncate text-xs font-medium">{scene?.name ?? 'None'}</span>
+            </Radio>
+          )
+        })}
+      </RadioGroup>
+      <Pressable
         className={cn(tileClass, 'disabled:opacity-50')}
         disabled={onAsk === undefined}
         onClick={onAsk}
@@ -422,7 +166,7 @@ export function BackgroundTiles({
           <SparklesIcon className="size-4" />
         </span>
         <span className="text-xs font-medium">Ask Claude…</span>
-      </button>
+      </Pressable>
     </div>
   )
 }

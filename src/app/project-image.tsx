@@ -5,6 +5,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Slider } from '@/components/ui/slider'
 
 /** The stored picture's side, in pixels: sharp at 2× in the settings title. */
 const SIDE = 96
@@ -139,15 +140,15 @@ export function SquareCrop({
         <span className="text-muted-foreground text-xs">
           Drag to frame it; scroll or slide to zoom.
         </span>
-        <input
-          type="range"
-          aria-label="Zoom"
+        <Slider
+          label="Zoom"
           min={1}
           max={MAX_ZOOM}
           step={0.01}
           value={zoom}
-          className="accent-foreground w-48"
-          onChange={(e) => zoomTo(Number(e.target.value))}
+          format={(v) => `${v.toFixed(1)}×`}
+          onLive={zoomTo}
+          onCommit={zoomTo}
         />
         <div className="flex gap-2">
           <Button onClick={() => onDone(cut(img, -at.x / scale, -at.y / scale, FRAME / scale))}>

@@ -3,9 +3,13 @@
 // order with its Parked group folded at its foot); the panel from the right is its Report and
 // PR. A swipe opens either side and closes it again; the system's back closes it too.
 import { invoke } from '@tauri-apps/api/core'
-import { BellIcon, ChevronRightIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
+import { BellIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import type { HostList } from '../app/use-host'
@@ -31,7 +35,7 @@ import { promptInstall, useInstallOffer } from './install'
 import { hostSignals, isIos, isStandalone, listSections, pushAllowed, showInstall } from './model'
 import { fromB64 } from './pairing'
 import { MacMark, StatusLine, useNetwork } from './status-bar'
-import { Drawer, IconButton, WorkspaceScreen } from './workspace'
+import { Drawer, WorkspaceScreen } from './workspace'
 
 const NO_LIST: HostList = { chats: [], terms: [] }
 
@@ -399,8 +403,14 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
           <div className="flex h-full flex-col">
             <header className="pt-safe border-b">
               <div className="flex h-12 items-center gap-1 px-1">
-                <IconButton label="Menu" onClick={() => openSide('left')}>
-                  <MenuIcon className="size-5.5" />
+                <IconButton
+                  label="Menu"
+                  size="icon-touch"
+                  variant="touch"
+                  tip={false}
+                  onClick={() => openSide('left')}
+                >
+                  <MenuIcon />
                 </IconButton>
                 <span className="text-foreground flex-1 text-touch-lg font-semibold">logit</span>
               </div>
@@ -418,8 +428,14 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             <h1 className="text-foreground flex-1 text-touch-title font-semibold">logit</h1>
             <MacMark status={status} />
             <span className="-mr-2">
-              <IconButton label="New workspace" onClick={() => setComposing(true)}>
-                <PlusIcon className="size-5.5" />
+              <IconButton
+                label="New workspace"
+                size="icon-touch"
+                variant="touch"
+                tip={false}
+                onClick={() => setComposing(true)}
+              >
+                <PlusIcon />
               </IconButton>
             </span>
           </div>
@@ -485,13 +501,12 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
         </main>
       </Drawer>
       {actionFailed !== null && (
-        <button
-          type="button"
-          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-left text-touch shadow-popover duration-160"
+        <Pressable
+          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-touch shadow-popover duration-160"
           onClick={() => setActionFailed(null)}
         >
           {actionFailed}
-        </button>
+        </Pressable>
       )}
       <NewWorkspaceSheet
         open={composing}
@@ -588,29 +603,17 @@ function Parked({ children, count }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div>
-      <button
-        type="button"
+      <Pressable
+        look="touch-row"
         aria-expanded={open}
-        className="text-muted-foreground active:bg-active flex h-11 w-full items-center gap-2.5 px-4 text-touch transition-colors duration-120"
+        className="text-muted-foreground"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="grid size-3.5 place-items-center">
-          <ChevronRightIcon
-            className={cn('size-4 transition-transform duration-180', open && 'rotate-90')}
-          />
-        </span>
+        <Chevron open={open} />
         Parked
         <span className="text-label tabular-nums">{count}</span>
-      </button>
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-        )}
-        inert={!open}
-      >
-        <div className="min-h-0 overflow-hidden">{children}</div>
-      </div>
+      </Pressable>
+      <Collapse open={open}>{children}</Collapse>
     </div>
   )
 }
@@ -684,11 +687,11 @@ function Row({
   const bold = !paused && (asks || signal === 'done')
   const tint = asks && tone !== null ? TINT[tone] : undefined
   return (
-    <button
-      type="button"
+    <Pressable
+      look="touch-row"
       disabled={disabled}
       data-workspace={ws.id}
-      className="active:bg-active relative isolate flex h-11 w-full items-center gap-2.5 pr-4 text-left transition-colors duration-120"
+      className="relative isolate disabled:opacity-100"
       style={{ paddingLeft: 16 + depth * STEP }}
       onClick={() => {
         if (!press.fired()) onOpen()
@@ -762,7 +765,7 @@ function Row({
         )}
         <span className="flex-none">{ageLabel(facts.activeAt, now)}</span>
       </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -779,14 +782,14 @@ function Offer({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
-      className="bg-active text-foreground animate-in fade-in flex h-11 w-full items-center gap-3 rounded-lg px-3.5 text-left text-touch font-medium duration-200 active:opacity-70"
+    <Pressable
+      look="touch-row"
+      className="bg-active text-foreground animate-in fade-in gap-3 rounded-lg px-3.5 font-medium duration-200 active:opacity-70"
       onClick={onClick}
     >
       <span className="text-muted-foreground grid size-4 flex-none place-items-center">{icon}</span>
       <span className="flex-1 truncate">{label}</span>
       <span className="text-label flex-none truncate text-touch-xs font-normal">{hint}</span>
-    </button>
+    </Pressable>
   )
 }

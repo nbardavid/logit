@@ -3,14 +3,15 @@ import { PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
 import { type Account, DEFAULT_ACCOUNT, fullness, quotaOf } from '../model/accounts'
 import { AssistantLogo } from './assistant-logo'
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
-import { cardClass, fieldError, groupFoot, groupTitle, rowClass } from './settings-card'
-import { Switch } from './settings-controls'
+import { cardClass, groupFoot, groupTitle, rowClass } from './settings-card'
 import { reloadCodexAccount, signIn, useCodexAccount } from './sign-in'
 import { SignInButton, useSignIn } from './sign-in-card'
 import { dropAccount, reloadAccounts, useAccountQuotas, useAccounts } from './use-accounts'
@@ -83,7 +84,7 @@ function SignInAgain({ account }: { account: Account }) {
   return (
     <div className="flex flex-col items-end gap-1">
       <SignInButton pending={pending} start={start} />
-      {error !== null && <span className={fieldError}>{error}</span>}
+      {error !== null && <ErrorLine>{error}</ErrorLine>}
     </div>
   )
 }
@@ -139,7 +140,7 @@ function CodexAccountGroup() {
             ))}
         </div>
       </div>
-      {error !== null && <div className={cn(fieldError, 'mt-2')}>{error}</div>}
+      {error !== null && <ErrorLine className="mt-2">{error}</ErrorLine>}
       <p className={groupFoot}>
         Codex chats run with your own Codex settings and its ChatGPT sign-in.
       </p>
@@ -184,7 +185,7 @@ export function AccountsPane() {
           </Button>
         </div>
       </div>
-      {error !== null && <div className={cn(fieldError, 'mt-2')}>{error}</div>}
+      {error !== null && <ErrorLine className="mt-2">{error}</ErrorLine>}
       <p className={groupFoot}>
         Every account shares your Claude Code settings, skills, plugins and history; only who is
         signed in changes. Pick a project&apos;s accounts in its own settings.

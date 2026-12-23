@@ -1,19 +1,16 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  FileImageIcon,
-  LightbulbIcon,
-  PencilIcon,
-  XIcon,
-} from 'lucide-react'
+import { FileImageIcon, LightbulbIcon, PencilIcon, XIcon } from 'lucide-react'
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
+import { Button } from '@/components/ui/button'
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
+import { CopyButton } from '@/components/ui/copy-button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Pressable } from '@/components/ui/pressable'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -49,7 +46,7 @@ import { AgentCard } from './agents'
 import { BrailleSpinner } from './braille-spinner'
 import { EnterScope, In, useEnter } from './enter'
 import { useExchangeCards } from './exchange-cards'
-import { CHIP, FileChip } from './file-chip'
+import { FileChip } from './file-chip'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
 import { useLoaderChoice } from './loader-choice'
@@ -60,52 +57,6 @@ import { useSmoothText } from './smooth-text'
 import { Dot } from './status-dot'
 import { LINE_ICON, ToolIcon, toolVerb } from './tool-line'
 import { useWindow } from './use-window'
-
-/** Copies on click and shows a check for 1.2s. `text` is read at the click. */
-function CopyButton({
-  className,
-  label,
-  text,
-}: {
-  text: () => string
-  label: string
-  className?: string
-}) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1200)
-    return () => clearTimeout(timer)
-  }, [copied])
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            data-ui
-            className={cn(
-              'text-faint hover:bg-hover hover:text-foreground inline-flex size-6 flex-none items-center justify-center rounded-md transition-[color,background-color,opacity] duration-120',
-              copied && 'text-foreground opacity-100',
-              className
-            )}
-            aria-label={copied ? 'Copied' : label}
-            onClick={() => {
-              void navigator.clipboard.writeText(text())
-              setCopied(true)
-            }}
-          />
-        }
-      >
-        {/* The icon cross-fades in place. */}
-        <span key={String(copied)} className="animate-in fade-in duration-120">
-          {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{copied ? 'Copied' : label}</TooltipContent>
-    </Tooltip>
-  )
-}
 
 /** A fenced code block, with Copy at its top right on hover or focus; ```html shows its page. */
 function CodeBlock({ children }: { children: ReactNode }) {
@@ -189,13 +140,15 @@ function OutputCard({ collapsed = false, text }: { text: string; collapsed?: boo
         </Markdown>
       </div>
       {long && (
-        <button
+        <Button
           type="button"
-          className="text-faint hover:text-foreground mt-1.5 text-xs font-medium transition-colors duration-120"
+          variant="quiet"
+          size="inline"
+          className="mt-1.5"
           onClick={() => setOpen((o) => !o)}
         >
           {open ? 'Show less' : 'Show all'}
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -245,13 +198,10 @@ const FileEditBadge = memo(function FileEditBadge({
   const writing = block.result === undefined && block.stopped !== true
   return (
     <div className="flex flex-col">
-      <button
-        type="button"
+      <Pressable
+        look="line"
         aria-expanded={open}
-        className={cn(
-          'group/badge text-muted-foreground hover:text-foreground flex h-7 w-max max-w-full items-center gap-2.5 text-sm transition-colors duration-120',
-          open && 'text-foreground'
-        )}
+        className={cn('group/badge w-max', open && 'text-foreground')}
         onClick={() => {
           setOpened(true)
           setOpen((o) => !o)
@@ -273,13 +223,14 @@ const FileEditBadge = memo(function FileEditBadge({
             {counts.removed > 0 && <span className="text-critical">−{counts.removed}</span>}
           </span>
         )}
-        <ChevronRightIcon
+        <Chevron
+          open={open}
           className={cn(
-            'text-label size-3 flex-none opacity-0 transition-[rotate,opacity] duration-180 ease-in-out group-hover/badge:opacity-100',
-            open && 'rotate-90 opacity-100'
+            'text-label opacity-0 group-hover/badge:opacity-100',
+            open && 'opacity-100'
           )}
         />
-      </button>
+      </Pressable>
       <Collapse open={open}>{opened && <ToolBody block={block} />}</Collapse>
     </div>
   )
@@ -447,21 +398,6 @@ const FoldedBlock = memo(function FoldedBlock({ block, cwd }: { block: Block; cw
   return null
 })
 
-/** Height and fade, 180ms, no jump (DESIGN.md expand/collapse). Closed, it is inert. */
-function Collapse({ children, open }: { open: boolean; children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out',
-        open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-      )}
-      inert={!open}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  )
-}
-
 /** One grey row for a run of work; open, the run under it. Its last `shown` rows stay out. */
 function ToolGroup({ blocks, cwd, shown }: { blocks: Keyed[]; cwd: string; shown: number }) {
   const [open, setOpen] = useState(false)
@@ -470,26 +406,21 @@ function ToolGroup({ blocks, cwd, shown }: { blocks: Keyed[]; cwd: string; shown
   const { failed, label } = groupSummary(blocks.map((k) => k.block))
   return (
     <div className="flex flex-col">
-      <button
-        type="button"
-        className="group/row text-muted-foreground hover:text-foreground flex h-7 w-max max-w-full items-center gap-2.5 text-sm transition-colors duration-120"
+      <Pressable
+        look="line"
+        className="group/row w-max"
         aria-expanded={open}
         onClick={() => {
           setOpened(true)
           setOpen((o) => !o)
         }}
       >
-        <ChevronRightIcon
-          className={cn(
-            'text-faint group-hover/row:text-muted-foreground size-3.5 flex-none transition-[rotate,color] duration-180 ease-in-out',
-            open && 'rotate-90'
-          )}
-        />
+        <Chevron open={open} className="text-faint group-hover/row:text-muted-foreground" />
         <span className="truncate">
           {label}
           {failed > 0 && <span className="text-critical-ink"> · {failed} failed</span>}
         </span>
-      </button>
+      </Pressable>
       <div className="flex flex-col">
         {blocks.map((k, i) => {
           const out = i >= blocks.length - shown
@@ -623,27 +554,28 @@ export function QueuedPrompts({
         )}
         <span className="min-w-0 flex-1 truncate">{words.join(' · ')}</span>
         {onEdit && (
-          <button
+          <Button
             type="button"
-            className="text-faint hover:text-foreground flex h-6 flex-none items-center gap-1.5 rounded-md px-1.5 text-xs transition-[color] duration-120"
+            variant="quiet"
+            size="xs"
+            className="flex-none"
             aria-label="Edit the queued prompt"
             onClick={() => onEdit(group)}
           >
             Edit
             <Kbd>↑</Kbd>
-          </button>
+          </Button>
         )}
         {onCancel && (
-          <button
-            type="button"
-            className="text-faint hover:bg-hover hover:text-foreground -mr-1.5 grid size-6 flex-none place-items-center rounded-md transition-[background-color,color] duration-120"
-            aria-label="Cancel the queued prompt"
-            data-tip="Cancel"
-            data-tip-side="top"
+          <IconButton
+            className="-mr-1.5"
+            label="Cancel the queued prompt"
+            tip="Cancel"
+            tipSide="top"
             onClick={() => onCancel(group)}
           >
-            <XIcon className="size-3.5" />
-          </button>
+            <XIcon />
+          </IconButton>
         )}
       </div>
     )
@@ -689,13 +621,13 @@ function TurnFooter({
         <FileChip key={file.path} file={file} onOpen={() => onOpenFile?.(file.path)} />
       ))}
       {more > 0 && (
-        <button
-          type="button"
-          className={cn(CHIP, 'text-muted-foreground hover:text-foreground text-xs')}
+        <Pressable
+          look="chip"
+          className="text-muted-foreground hover:text-foreground text-xs"
           onClick={() => onOpenFile?.(null)}
         >
           +{more} files
-        </button>
+        </Pressable>
       )}
     </div>
   )
@@ -1111,18 +1043,9 @@ export const Transcript = memo(function Transcript({
             )}
             {tailQuestion !== null && (
               // The column's gap folds with it (-mt-6 / pt-6): nothing jumps once it is gone.
-              <div
-                ref={tail}
-                inert={!asking}
-                className={cn(
-                  '-mt-6 grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-                  asking ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0'
-                )}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <div className="flex flex-col pt-6">{tailQuestion}</div>
-                </div>
-              </div>
+              <Collapse ref={tail} open={asking} className="-mt-6">
+                <div className="flex flex-col pt-6">{tailQuestion}</div>
+              </Collapse>
             )}
           </div>
         </div>

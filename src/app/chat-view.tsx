@@ -13,6 +13,7 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { Arrive, Fold } from '@/lib/presence'
@@ -699,33 +700,35 @@ export function ChatView({
     )
   else if (working && !answering)
     action = (
-      <Button
+      <IconButton
         key="stop"
         size="icon"
         className={cn(SEND, 'swap-in')}
-        aria-label={state.stopping ? 'Stopping' : 'Stop (Esc)'}
-        data-tip={state.stopping ? 'Stopping…' : 'Stop · Esc'}
-        data-tip-side="top"
+        label={state.stopping ? 'Stopping' : 'Stop (Esc)'}
+        tip={state.stopping ? 'Stopping…' : 'Stop · Esc'}
+        tipSide="top"
         disabled={state.stopping}
         onClick={onInterrupt}
+        variant="default"
       >
         <SquareIcon className="size-2.5 fill-current" />
-      </Button>
+      </IconButton>
     )
   else
     action = (
-      <Button
+      <IconButton
         key="send"
         size="icon"
         className={cn(SEND, 'swap-in')}
-        aria-label={shellMode ? 'Run (Enter)' : 'Send (Enter)'}
-        data-tip={shellMode ? 'Run · Enter' : 'Send · Enter'}
-        data-tip-side="top"
+        label={shellMode ? 'Run (Enter)' : 'Send (Enter)'}
+        tip={shellMode ? 'Run · Enter' : 'Send · Enter'}
+        tipSide="top"
         disabled={off || (draft.trim() === '' && images.length === 0)}
         onClick={() => submit()}
+        variant="default"
       >
         <ArrowUpIcon className="size-4" />
-      </Button>
+      </IconButton>
     )
 
   return (

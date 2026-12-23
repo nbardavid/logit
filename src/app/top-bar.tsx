@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { GitCompareArrowsIcon, PanelLeftIcon, PanelRightIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -60,16 +61,15 @@ export function TopBar(props: Props) {
             className="flex items-center gap-1.5 pr-1.5 pl-[calc(var(--lights)-var(--gap)+1px-12px)]"
             data-tauri-drag-region
           >
-            <Button
-              variant="ghost"
+            <IconButton
               size="icon"
               className="flex-none"
-              aria-label="Show the sidebar (⌘S)"
-              data-tip="Show sidebar · ⌘S"
+              label="Show the sidebar (⌘S)"
+              tip="Show sidebar · ⌘S"
               onClick={props.onShowSide}
             >
               <PanelLeftIcon className="size-4" />
-            </Button>
+            </IconButton>
             {props.place !== undefined && (
               <span
                 className="text-foreground mr-1.5 max-w-[220px] flex-none truncate text-base font-semibold whitespace-nowrap"
@@ -111,18 +111,18 @@ export function TopBar(props: Props) {
           </span>
         )}
         {props.gitOpen !== null && (
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon"
-            className={cn('swap-in', props.gitOpen && 'text-foreground')}
-            aria-label="Git panel (⌥⌘B)"
+            // The panel itself says it is open: the button only darkens.
+            className="swap-in aria-pressed:bg-transparent aria-pressed:hover:bg-hover"
+            label="Git panel (⌥⌘B)"
             aria-pressed={props.gitOpen}
-            data-tip="Git panel · ⌥⌘B"
-            data-tip-align="end"
+            tip="Git panel · ⌥⌘B"
+            tipAlign="end"
             onClick={props.onToggleGit}
           >
             <PanelRightIcon className="size-4" />
-          </Button>
+          </IconButton>
         )}
       </span>
     </header>

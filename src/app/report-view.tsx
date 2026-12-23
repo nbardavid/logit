@@ -11,11 +11,7 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
-// A task's page, drawn natively: the right panel's Report tab, beside its chat. Reading
-// order: the head (title, where it stands, project · colour · ticket), the summary (or why it
-// is blocked), the question it waits on, then the six sections in their fixed order, each
-// with its label; an empty one is a faint line, and the empty ones that close the page fold
-// into one. A section that changes while the page is open rises in place and washes once.
+import { TextLink } from '@/components/ui/text-link'
 import { Fold, Presence, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -179,16 +175,15 @@ export function TicketRef({ links, ticket }: { ticket: string; links: readonly R
     )
   }
   return (
-    <button
-      type="button"
-      className="hover:text-foreground focus-visible:text-foreground decoration-line-strong min-w-0 truncate font-mono underline underline-offset-2 transition-colors duration-120 ease-out"
+    <TextLink
+      className="min-w-0 truncate font-mono"
       title={`${link.label}\n${link.url}`}
       onClick={() => {
         if (isWebUrl(link.url)) void openUrl(link.url)
       }}
     >
       {ticket}
-    </button>
+    </TextLink>
   )
 }
 

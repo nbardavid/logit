@@ -5,6 +5,9 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { Switch } from '@/components/ui/switch'
 import { keyedCache, useCached } from '@/lib/keyed-cache'
 
 import type { BoatTarget, Workspace } from '../model/catalog'
@@ -12,7 +15,6 @@ import type { BoatTarget, Workspace } from '../model/catalog'
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
 import { cardClass, groupFoot, groupTitle, rowClass } from './settings-card'
-import { SelectMenu, Switch } from './settings-controls'
 
 interface BoatOrg {
   id: string | null
@@ -198,14 +200,7 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
             </div>
           ))}
       </dl>
-      {error !== null && (
-        <div
-          key={error}
-          className="text-critical-ink animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out"
-        >
-          {error}
-        </div>
-      )}
+      {error !== null && <ErrorLine key={error}>{error}</ErrorLine>}
       <div className="flex gap-1.5">
         <Button
           type="button"

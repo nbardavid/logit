@@ -3,10 +3,12 @@ import { CheckIcon, QrCodeIcon, XIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
-import { cardClass, fieldError, groupFoot, groupTitle, rowClass } from './settings-card'
-import { Switch, TextField } from './settings-controls'
+import { cardClass, groupFoot, groupTitle, rowClass } from './settings-card'
+import { TextField } from './settings-controls'
 
 interface Phone {
   id: string
@@ -192,7 +194,7 @@ export function MobilePane() {
             />
           </div>
         </div>
-        {error !== null && <div className={cn(fieldError, 'mt-2')}>{error}</div>}
+        {error !== null && <ErrorLine className="mt-2">{error}</ErrorLine>}
         {!hasRelay && <p className={groupFoot}>Run your own relay: see relay/README.md</p>}
       </section>
       {hasRelay && (

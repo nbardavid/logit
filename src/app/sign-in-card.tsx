@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
 
 import { type Provider, PROVIDER_NAMES } from '../model/agents'
 import { AssistantLogo } from './assistant-logo'
@@ -78,7 +79,7 @@ export function SignInCard({
         </div>
         <SignInButton pending={pending} start={start} />
       </div>
-      {error !== null && <span className="text-critical-ink text-xs wrap-anywhere">{error}</span>}
+      {error !== null && <ErrorLine>{error}</ErrorLine>}
     </div>
   )
 }

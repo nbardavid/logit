@@ -11,6 +11,9 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Pressable } from '@/components/ui/pressable'
+import { SectionLabel } from '@/components/ui/section-label'
+import { TextLink } from '@/components/ui/text-link'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +34,7 @@ import { REPORT_STATE, type ReportState } from '../model/report'
 import { isBrowser, type PanelView, type Surface } from './browser-tabs'
 import { NoPage } from './browser-view'
 import { EnterScope, In } from './enter'
-import { countClass, Empty, type FileActions, FileList } from './file-list'
+import { Empty, type FileActions, FileList } from './file-list'
 import { ReportDot } from './report-view'
 import { Dot } from './status-dot'
 import { AddSurface, OpenSurface, type SurfaceCues, SurfaceTab } from './surface-tabs'
@@ -296,14 +299,14 @@ function Head({
             <span className="grid size-2.75 flex-none place-items-center">
               <HeadDot icon={headline.icon} />
             </span>
-            <button
-              type="button"
-              className="hover:text-foreground inline-flex flex-none items-center gap-0.5 tabular-nums transition-colors duration-120 ease-out"
+            <TextLink
+              quiet
+              className="flex-none tabular-nums"
               aria-label={`Open #${pr.number} on GitHub`}
               onClick={() => void openUrl(pr.url)}
             >
               #{pr.number}
-            </button>
+            </TextLink>
             <span aria-hidden="true">·</span>
             {/* Below 340px of panel, one word ("Failing"); the tip says it whole. */}
             <span className={cn('min-w-0 truncate', ink)} title={headline.label}>
@@ -466,25 +469,20 @@ function CheckDot({ state }: { state: Check['state'] }) {
   )
 }
 
-/** A section of the panel: a small quiet label over its rows (DESIGN.md › The right panel). */
-export const SECTION_LABEL = 'text-faint flex h-6 items-center gap-1 px-2 text-xs font-medium'
-
 /** The PR's checks (a click opens its run), then its description. */
 function Checks({ pr }: { pr: PullRequest }) {
   return (
     <>
       <section className="flex flex-col" aria-label="Checks">
-        <div className={SECTION_LABEL}>
-          Checks <span className={countClass}>{pr.checks.length}</span>
-        </div>
+        <SectionLabel count={pr.checks.length}>Checks</SectionLabel>
         {pr.checks.length === 0 && (
           <div className="text-faint px-2 py-1.5 text-sm">No checks on this pull request</div>
         )}
         {pr.checks.map((check) => (
-          <button
-            type="button"
+          <Pressable
+            look="row"
             key={check.name}
-            className="group/check hover:bg-hover flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-sm transition-colors duration-120 ease-out"
+            className="group/check"
             aria-label={`${check.name}, ${CHECK_WORD[check.state]}: open on GitHub`}
             onClick={() => void openUrl(check.url)}
           >
@@ -498,12 +496,12 @@ function Checks({ pr }: { pr: PullRequest }) {
               </span>
               <ArrowUpRightIcon className="col-start-1 row-start-1 size-3 self-center justify-self-end opacity-0 transition-opacity duration-120 ease-out group-hover/check:opacity-100 group-focus-visible/check:opacity-100" />
             </span>
-          </button>
+          </Pressable>
         ))}
       </section>
       {pr.body !== '' && (
         <section className="flex flex-col" aria-label="Description">
-          <div className={SECTION_LABEL}>Description</div>
+          <SectionLabel>Description</SectionLabel>
           <div className="text-muted-foreground max-h-[260px] overflow-auto px-2 py-1 text-sm leading-5 whitespace-pre-wrap select-text">
             {pr.body}
           </div>

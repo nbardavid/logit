@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
@@ -123,7 +125,9 @@ export function Quotas({
   return (
     <div className="flex min-w-0 flex-[0_1_auto]">
       <Popover>
-        <PopoverTrigger className="text-faint hover:text-muted-foreground hover:bg-hover data-popup-open:bg-hover inline-flex h-7 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs whitespace-nowrap transition-[background-color,color,scale] duration-120 active:scale-[0.96]">
+        <PopoverTrigger
+          render={<Button variant="ghost" size="sm" className="max-w-full overflow-hidden" />}
+        >
           {tight ? (
             <span
               key={`${current}|${tight.label}`}
@@ -160,11 +164,7 @@ export function Quotas({
               />
             </div>
           ))}
-          {error !== null && (
-            <div className="text-critical-ink animate-in fade-in py-3 text-xs duration-160 ease-out [overflow-wrap:anywhere]">
-              {error}
-            </div>
-          )}
+          {error !== null && <ErrorLine className="py-3">{error}</ErrorLine>}
         </PopoverContent>
       </Popover>
     </div>

@@ -25,6 +25,11 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { Segmented } from '@/components/ui/segmented'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import type { HostList } from '../app/use-host'
@@ -174,13 +179,12 @@ export function WorkspaceScreen({
     <div className="bg-background relative flex h-full flex-col overflow-hidden">
       <header className="pt-safe border-b">
         <div className="flex h-12 items-center gap-1 px-1">
-          <IconButton label="Menu" onClick={onMenu}>
-            <MenuIcon className="size-5.5" />
+          <IconButton label="Menu" size="icon-touch" variant="touch" tip={false} onClick={onMenu}>
+            <MenuIcon />
           </IconButton>
-          <button
-            type="button"
+          <Pressable
             aria-label={`${title}: actions`}
-            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5 text-left transition-colors duration-120"
+            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5"
             onClick={onActions}
           >
             <span className="text-foreground flex max-w-full items-center gap-1 text-touch-lg leading-5 font-semibold">
@@ -190,12 +194,24 @@ export function WorkspaceScreen({
             <span className="text-label truncate text-touch-xs">
               {project.name} · {word}
             </span>
-          </button>
-          <IconButton label="New chat" onClick={onNewChat}>
-            <PlusIcon className="size-5.5" />
+          </Pressable>
+          <IconButton
+            label="New chat"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={onNewChat}
+          >
+            <PlusIcon />
           </IconButton>
-          <IconButton label="Report" onClick={() => onSide(true)}>
-            <FileTextIcon className="size-5.5" />
+          <IconButton
+            label="Report"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={() => onSide(true)}
+          >
+            <FileTextIcon />
             {(reports.has || pr.value !== null) && (
               <span className="bg-foreground absolute top-2.5 right-2.5 size-1.5 rounded-full" />
             )}
@@ -237,8 +253,14 @@ export function WorkspaceScreen({
       <Drawer side="right" open={side} label="Report" onClose={() => onSide(false)}>
         <div className="pt-safe flex h-12 flex-none items-center border-b pr-1 pl-4">
           <span className="text-foreground flex-1 text-touch-lg font-semibold">Report</span>
-          <IconButton label="Close" onClick={() => onSide(false)}>
-            <XIcon className="size-5.5" />
+          <IconButton
+            label="Close"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={() => onSide(false)}
+          >
+            <XIcon />
           </IconButton>
         </div>
         {pr.value === null ? (
@@ -261,28 +283,6 @@ export function WorkspaceScreen({
         </div>
       </Drawer>
     </div>
-  )
-}
-
-/** A 44px round touch target in a bar. */
-export function IconButton({
-  children,
-  label,
-  onClick,
-}: {
-  label: string
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      className="text-foreground active:bg-active relative grid size-11 flex-none place-items-center rounded-full transition-colors duration-120"
-      onClick={onClick}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -350,24 +350,14 @@ function Tabs({
   onTab: (id: string) => void
 }) {
   return (
-    <div className="phone-scroll-x flex gap-1 overflow-x-auto px-4 pb-2.5" role="tablist">
-      <div className="bg-active flex min-w-full gap-0.5 rounded-lg p-0.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={t.id === tab}
-            className={cn(
-              'h-8 min-w-0 flex-1 truncate rounded-md px-3 text-center text-touch font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-160',
-              t.id === tab ? 'bg-background text-foreground shadow-pill' : 'text-muted-foreground'
-            )}
-            onClick={() => onTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <div className="phone-scroll-x overflow-x-auto px-4 pb-2.5">
+      <Segmented
+        touch
+        label="Chats"
+        options={tabs.map((t) => ({ label: t.label, value: t.id }))}
+        value={tab}
+        onChange={onTab}
+      />
     </div>
   )
 }
@@ -687,9 +677,9 @@ function Composer({
   return (
     <div className="px-3 pt-2">
       {error !== null && (
-        <p className="text-critical-ink animate-in fade-in px-1 pb-1.5 text-touch-xs duration-160">
+        <ErrorLine touch className="px-1 pb-1.5">
           Couldn&rsquo;t send: {error}
-        </p>
+        </ErrorLine>
       )}
       <div
         className={cn(
@@ -697,7 +687,8 @@ function Composer({
           !online && 'opacity-60'
         )}
       >
-        <textarea
+        <Textarea
+          look="bare"
           ref={field}
           rows={1}
           value={draft}
@@ -705,22 +696,19 @@ function Composer({
           placeholder={placeholder}
           aria-label="Message"
           enterKeyHint="enter"
-          className="placeholder:text-faint text-foreground min-h-[34px] flex-1 resize-none bg-transparent py-[7px] leading-5 outline-none select-text"
+          className="min-h-[34px] py-[7px] text-touch-lg leading-5"
           onChange={(e) => setDraft(e.target.value)}
         />
-        <Button
-          size="icon"
-          aria-label={stop ? 'Stop' : 'Send'}
-          className="size-[34px] flex-none rounded-full disabled:opacity-30"
+        <IconButton
+          size="icon-send"
+          label={stop ? 'Stop' : 'Send'}
           disabled={!online || (stop ? stopping : text === '' && !question)}
           onClick={submit}
+          tip={false}
+          variant="default"
         >
-          {stop ? (
-            <SquareIcon className="size-3.5 fill-current" />
-          ) : (
-            <ArrowUpIcon className="size-4.5" />
-          )}
-        </Button>
+          {stop ? <SquareIcon className="size-3.5 fill-current" /> : <ArrowUpIcon />}
+        </IconButton>
       </div>
     </div>
   )

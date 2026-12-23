@@ -4,6 +4,7 @@ import { Menu } from '@base-ui/react/menu'
 import { useEffect, useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
 import {
   menuItemClass,
   menuPopupClass,
@@ -77,9 +78,7 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
   }
 
   const retry = asking?.retry && error !== null && asking.retry.when(error) ? asking.retry : null
-  const errorLine = (
-    <div className="text-critical-ink px-2 pt-1 pb-1.5 text-xs wrap-anywhere">{error}</div>
-  )
+  const errorLine = <ErrorLine className="px-2 pt-1 pb-1.5">{error}</ErrorLine>
 
   return (
     <Menu.Root open={!closing} onOpenChange={(open) => !open && onClose()}>
@@ -114,7 +113,6 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
                   {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the question is the only thing on screen */}
                   <Button
                     variant="destructive"
-                    className={DANGER_HOVER}
                     autoFocus={asking.confirm.cautious !== true}
                     disabled={busy}
                     onClick={() => perform(retry ? retry.run : asking.run)}
@@ -155,9 +153,6 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
     </Menu.Root>
   )
 }
-
-// `.btn-danger:hover` darkens the red rather than fading it.
-const DANGER_HOVER = 'hover:bg-[color-mix(in_srgb,var(--critical)_88%,black)]'
 
 /** No browser menu (Reload, Inspect…): rows bring their own; text fields keep Copy and Paste. */
 export function useNoBrowserMenu() {

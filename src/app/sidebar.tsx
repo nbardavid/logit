@@ -1,5 +1,4 @@
 import {
-  ChevronRightIcon,
   CloudIcon,
   EllipsisIcon,
   FolderOpenIcon,
@@ -19,7 +18,12 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
+import { Pressable } from '@/components/ui/pressable'
+import { labelClass } from '@/components/ui/section-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
@@ -206,8 +210,8 @@ export function useNow(): number {
   return now
 }
 
-const NAV =
-  'hover:bg-ground-hover text-ink-soft/85 flex h-7 items-center gap-2.5 rounded-md px-2 text-sm whitespace-nowrap transition-[background-color,color] duration-120'
+/** What a sidebar row changes to the shared one: its height, and the ground's own hover. */
+const NAV = 'hover:bg-ground-hover text-ink-soft/85 h-7 whitespace-nowrap'
 /**
  * A workspace row: one line, 30px (DESIGN.md › Heights), 2px apart: the agent's state, the
  * task, and at the right the meta in small `label` ink. Its centre is at 15px, where the
@@ -218,8 +222,6 @@ const LINE = 'flex h-5 min-w-0 flex-1 items-center gap-2'
 /** The meta at the row's right. The hover tools' gradient covers it; over a chat background it
  * fades out instead (`.row-meta`). */
 const META = 'row-meta'
-/** A section label: each project's name, small and quiet. */
-const LABEL = 'text-faint text-xs font-medium'
 /**
  * The hover tools over a row's end: they fade in over a gradient of the row's own fill. Over a
  * chat background the fill is see-through and can't hide anything: no gradient, and what sits
@@ -227,10 +229,6 @@ const LABEL = 'text-faint text-xs font-medium'
  */
 const HOVER_TOOLS =
   'pointer-events-none absolute right-1 flex items-center bg-linear-to-r from-transparent to-(--row) to-30% pl-6 opacity-0 [:root[data-wallpaper]_&]:bg-none [:root[data-ground]_&]:bg-none transition-opacity duration-120 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100'
-
-/** Folding a group slides its height; the rows inside don't reflow. */
-const FOLD =
-  'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]'
 
 /** Where a menu opens: at the pointer for a right-click, under the button for a click. */
 function at(e: MouseEvent) {
@@ -343,30 +341,29 @@ export function Sidebar(props: Props) {
           className="pt-gap flex h-[calc(var(--gap)+var(--bar))] flex-none items-center border-b border-transparent pl-(--lights)"
           data-tauri-drag-region
         >
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon"
-            aria-label="Hide the sidebar (⌘S)"
-            data-tip="Hide sidebar · ⌘S"
+            label="Hide the sidebar (⌘S)"
+            tip="Hide sidebar · ⌘S"
             onClick={props.onHide}
           >
             <PanelLeftIcon className="size-4" />
-          </Button>
+          </IconButton>
         </div>
         <div className="flex flex-none flex-col gap-px pt-2 pr-2 pb-1 pl-3">
-          <button
-            type="button"
+          <Pressable
+            look="row"
             className={NAV}
             data-tip="New workspace · ⌘N"
             onClick={() => projectId !== null && props.onNewWorkspace(projectId)}
           >
             <PlusIcon className="text-faint size-4 shrink-0" />
             <span className="min-w-0 flex-1 text-left">New workspace</span>
-          </button>
-          <button type="button" className={NAV} data-tip="Search · ⌘P" onClick={props.onProjects}>
+          </Pressable>
+          <Pressable look="row" className={NAV} data-tip="Search · ⌘P" onClick={props.onProjects}>
             <SearchIcon className="text-faint size-4 shrink-0" />
             <span className="min-w-0 flex-1 text-left">Search</span>
-          </button>
+          </Pressable>
           {needs !== undefined && <NeedsEntry needs={needs} />}
         </div>
         <div className="relative min-h-0 flex-1">
@@ -377,10 +374,10 @@ export function Sidebar(props: Props) {
           >
             {/* ⌘O and ⌘P's Projects add one; with none yet, this row says how. */}
             {projects.length === 0 && (
-              <button type="button" className={cn(NAV, 'mt-2 w-full')} onClick={props.onNewProject}>
+              <Pressable look="row" className={cn(NAV, 'mt-2')} onClick={props.onNewProject}>
                 <FolderOpenIcon className="text-faint size-4 shrink-0" />
                 Open a folder…
-              </button>
+              </Pressable>
             )}
             {projects.map((project, p) => {
               const open = !collapsed.has(project.id)
@@ -420,125 +417,104 @@ export function Sidebar(props: Props) {
                       onMenu({ kind: 'project', project, ...at(e) })
                     }}
                   >
-                    <button
-                      type="button"
-                      className="text-ink-soft hover:text-foreground flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-sm font-medium transition-[color] duration-120"
+                    <Pressable
+                      className="text-ink-soft hover:text-foreground flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-sm font-medium"
                       aria-expanded={open}
                       onClick={() => toggle(project.id)}
                     >
                       <ProjectAvatar name={project.name} size="sm" />
                       <span className="min-w-0 flex-[0_1_auto] truncate">{project.name}</span>
-                      <ChevronRightIcon
-                        className={cn(
-                          'size-3.5 opacity-0 transition-[opacity,rotate] duration-[120ms,250ms] ease-[ease,var(--ease-soft)] group-hover/row:opacity-100',
-                          open && 'rotate-90'
-                        )}
-                      />
-                    </button>
+                      <Chevron open={open} className="opacity-0 group-hover/row:opacity-100" />
+                    </Pressable>
                     {/* Over the name's end on hover or focus, on a fade: at rest the name has the
                     whole row. */}
                     <span className={cn(HOVER_TOOLS, 'inset-y-0')}>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`More for ${project.name}`}
+                      <IconButton
+                        label={`More for ${project.name}`}
                         onClick={(e) => onMenu({ kind: 'project', project, ...at(e) })}
+                        tip={false}
                       >
                         <EllipsisIcon className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`New workspace in ${project.name}`}
+                      </IconButton>
+                      <IconButton
+                        label={`New workspace in ${project.name}`}
                         onClick={() => props.onNewWorkspace(project.id)}
+                        tip={false}
                       >
                         <PlusIcon className="size-4" />
-                      </Button>
+                      </IconButton>
                     </span>
                   </div>
-                  <div
-                    className={cn(FOLD, open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0')}
-                    inert={!open}
-                  >
-                    <div className="min-h-0 overflow-hidden">
-                      <div
-                        className="flex flex-col gap-0.5"
-                        data-reorder
-                        onClickCapture={workspaceDrag.onClickCapture}
-                      >
-                        {all.length === 0 && (
-                          <button
-                            type="button"
-                            className="text-label hover:bg-ground-hover hover:text-muted-foreground flex h-7.5 items-center gap-2 rounded-lg pl-2 text-sm transition-[background-color,color] duration-120"
-                            onClick={() => props.onNewWorkspace(project.id)}
-                          >
-                            <PlusIcon className="size-3.5 flex-none" />
-                            New workspace
-                          </button>
-                        )}
-                        {groups.map((top) => {
-                          const at = rows.indexOf(top)
-                          const id = top.row.ws.id
-                          return (
-                            <In
-                              key={id}
-                              enter="nav-in"
-                              data-reorder-id={id}
-                              className={cn(
-                                'flex flex-col rounded-md transition-[box-shadow,background-color] duration-120',
-                                workspaceDrag.dragging === id && 'bg-side shadow-popover'
-                              )}
-                              onPointerDown={(e) => workspaceDrag.start(id, listIds, e)}
-                            >
-                              {rows.slice(at, at + 1 + top.row.below).map((t) => (
-                                <TreeFold key={t.row.ws.id} hidden={t.hidden} first={t === top}>
-                                  <WorkspaceRow
-                                    {...props}
-                                    ws={t.row.ws}
-                                    tree={t}
-                                    project={project}
-                                    number={order.indexOf(t.row.ws.id)}
-                                    now={now}
-                                  />
-                                </TreeFold>
-                              ))}
-                            </In>
-                          )
-                        })}
-                      </div>
-                      {parked.length > 0 && (
-                        <div className="flex flex-col">
-                          <ParkedHead
-                            count={parked.length}
-                            open={parkedShown}
-                            onToggle={() => toggleParked(project.id)}
-                          />
-                          <div
-                            className={cn(
-                              FOLD,
-                              parkedShown ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0'
-                            )}
-                            inert={!parkedShown}
-                          >
-                            <div className="flex min-h-0 flex-col overflow-hidden">
-                              {parkedRows.map((t, i) => (
-                                <TreeFold key={t.row.ws.id} hidden={t.hidden} first={i === 0}>
-                                  <WorkspaceRow
-                                    {...props}
-                                    ws={t.row.ws}
-                                    tree={t}
-                                    project={project}
-                                    number={order.indexOf(t.row.ws.id)}
-                                    now={now}
-                                  />
-                                </TreeFold>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
+                  <Collapse open={open}>
+                    <div
+                      className="flex flex-col gap-0.5"
+                      data-reorder
+                      onClickCapture={workspaceDrag.onClickCapture}
+                    >
+                      {all.length === 0 && (
+                        <Pressable
+                          look="row"
+                          className="text-label hover:bg-ground-hover hover:text-muted-foreground h-7.5 gap-2 rounded-lg"
+                          onClick={() => props.onNewWorkspace(project.id)}
+                        >
+                          <PlusIcon className="size-3.5 flex-none" />
+                          New workspace
+                        </Pressable>
                       )}
+                      {groups.map((top) => {
+                        const at = rows.indexOf(top)
+                        const id = top.row.ws.id
+                        return (
+                          <In
+                            key={id}
+                            enter="nav-in"
+                            data-reorder-id={id}
+                            className={cn(
+                              'flex flex-col rounded-md transition-[box-shadow,background-color] duration-120',
+                              workspaceDrag.dragging === id && 'bg-side shadow-popover'
+                            )}
+                            onPointerDown={(e) => workspaceDrag.start(id, listIds, e)}
+                          >
+                            {rows.slice(at, at + 1 + top.row.below).map((t) => (
+                              <TreeFold key={t.row.ws.id} hidden={t.hidden} first={t === top}>
+                                <WorkspaceRow
+                                  {...props}
+                                  ws={t.row.ws}
+                                  tree={t}
+                                  project={project}
+                                  number={order.indexOf(t.row.ws.id)}
+                                  now={now}
+                                />
+                              </TreeFold>
+                            ))}
+                          </In>
+                        )
+                      })}
                     </div>
-                  </div>
+                    {parked.length > 0 && (
+                      <div className="flex flex-col">
+                        <ParkedHead
+                          count={parked.length}
+                          open={parkedShown}
+                          onToggle={() => toggleParked(project.id)}
+                        />
+                        <Collapse open={parkedShown} inner="flex flex-col">
+                          {parkedRows.map((t, i) => (
+                            <TreeFold key={t.row.ws.id} hidden={t.hidden} first={i === 0}>
+                              <WorkspaceRow
+                                {...props}
+                                ws={t.row.ws}
+                                tree={t}
+                                project={project}
+                                number={order.indexOf(t.row.ws.id)}
+                                now={now}
+                              />
+                            </TreeFold>
+                          ))}
+                        </Collapse>
+                      </div>
+                    )}
+                  </Collapse>
                 </section>
               )
             })}
@@ -549,23 +525,20 @@ export function Sidebar(props: Props) {
           {props.foot}
           <span className="min-w-0 flex-1" />
           <GroundButton />
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon"
             className={cn(
               'hover:bg-ground-hover',
-              props.page === 'settings' &&
-                'bg-background text-foreground shadow-pill hover:bg-background'
+              'aria-pressed:bg-background aria-pressed:shadow-pill aria-pressed:hover:bg-background'
             )}
-            aria-label="Settings"
+            label="Settings"
             aria-pressed={props.page === 'settings'}
-            data-tip="Settings"
-            data-tip-side="top"
-            data-tip-align="end"
+            tipSide="top"
+            tipAlign="end"
             onClick={props.onSettings}
           >
             <SettingsIcon className="size-4" />
-          </Button>
+          </IconButton>
         </div>
       </nav>
     </EnterScope>
@@ -788,8 +761,7 @@ function WorkspaceRow(
         <Tooltip>
           <TooltipTrigger
             render={
-              <button
-                type="button"
+              <Pressable
                 className={ROW}
                 style={indent}
                 aria-current={active}
@@ -831,17 +803,12 @@ function WorkspaceRow(
               onClick={tree.onFold}
             >
               {kids}
-              <ChevronRightIcon
-                className={cn(
-                  'size-3.5 transition-[rotate] duration-240 ease-out',
-                  !tree.folded && 'rotate-90'
-                )}
-              />
+              <Chevron open={!tree.folded} />
             </Button>
           )}
-          <Button variant="ghost" size="icon-sm" aria-label={`More for ${ws.name}`} onClick={menu}>
+          <IconButton label={`More for ${ws.name}`} onClick={menu} tip={false}>
             <EllipsisIcon className="size-4" />
-          </Button>
+          </IconButton>
         </span>
       )}
     </div>
@@ -887,12 +854,7 @@ function KidsCount({ tree }: { tree: RowTree }) {
       {asks && <Dot tone="waiting" label={`${tree.asking} below need you`} />}
       <span className="flex items-center">
         {asks ? tree.asking : n}
-        <ChevronRightIcon
-          className={cn(
-            'size-3 transition-[rotate] duration-240 ease-out',
-            !tree.folded && 'rotate-90'
-          )}
-        />
+        <Chevron open={!tree.folded} />
       </span>
       <span aria-hidden="true" className="text-faint font-normal">
         ·
@@ -913,20 +875,13 @@ function TreeFold({
   hidden: boolean
 }) {
   return (
-    <div
-      className={cn(FOLD, hidden ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]')}
-      inert={hidden}
+    // Folded, its 2px go too: else they break the parent's guide past it.
+    <Collapse
+      open={!hidden}
+      inner={cn('transition-[padding] duration-160', !first && !hidden && 'pt-0.5')}
     >
-      {/* Folded, its 2px go too: else they break the parent's guide past it. */}
-      <div
-        className={cn(
-          'min-h-0 overflow-hidden transition-[padding] duration-160',
-          !first && !hidden && 'pt-0.5'
-        )}
-      >
-        {children}
-      </div>
-    </div>
+      {children}
+    </Collapse>
   )
 }
 
@@ -946,8 +901,8 @@ function NeedsEntry({ needs }: { needs: SidebarNeeds }) {
   }, [quiet, seenNothing])
   const { count } = needs
   return (
-    <button
-      type="button"
+    <Pressable
+      look="row"
       className={NAV}
       data-tip="Next that needs you · ⌘0"
       aria-keyshortcuts="Meta+0"
@@ -987,7 +942,7 @@ function NeedsEntry({ needs }: { needs: SidebarNeeds }) {
       ) : (
         <Kbd>⌘0</Kbd>
       )}
-    </button>
+    </Pressable>
   )
 }
 
@@ -1002,20 +957,17 @@ function ParkedHead({
   onToggle: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Pressable
       className={cn(
-        LABEL,
-        'group/parked hover:text-muted-foreground mt-0.5 flex h-7 items-center gap-1 rounded-md pl-7.5 transition-[color] duration-120'
+        labelClass,
+        'hover:text-muted-foreground mt-0.5 flex h-7 items-center gap-1 rounded-md pl-7.5'
       )}
       aria-expanded={open}
       onClick={onToggle}
     >
       <span>Parked</span>
       <span className="font-normal tabular-nums">{count}</span>
-      <ChevronRightIcon
-        className={cn('size-3.5 transition-[rotate] duration-240 ease-out', open && 'rotate-90')}
-      />
-    </button>
+      <Chevron open={open} />
+    </Pressable>
   )
 }

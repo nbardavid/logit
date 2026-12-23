@@ -1,6 +1,8 @@
 import { type RefObject, useState } from 'react'
 
+import { ErrorLine } from '@/components/ui/error-line'
 import { Kbd } from '@/components/ui/kbd'
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import {
@@ -99,18 +101,17 @@ function Intelligence({ models, onChange, value }: Props) {
           onKeyDown={(e) => e.stopPropagation()}
         />
         {levels.map((level, i) => (
-          <button
-            type="button"
+          <Pressable
             key={level}
             tabIndex={-1}
             className={cn(
-              'mt-9 text-center text-xs transition-colors duration-120 ease-out',
+              'mt-9 text-center text-xs',
               i === at ? 'text-foreground font-medium' : 'text-faint hover:text-foreground'
             )}
             onClick={() => set(i)}
           >
             {short(level)}
-          </button>
+          </Pressable>
         ))}
       </div>
       <span className="text-faint mt-0.5 text-xs">
@@ -128,8 +129,7 @@ function Rail({ onPick, tab }: { tab: Provider; onPick: (p: Provider) => void })
       className="border-border flex flex-none flex-col gap-0.5 border-r p-1"
     >
       {PROVIDERS.map((p) => (
-        <button
-          type="button"
+        <Pressable
           key={p}
           aria-pressed={p === tab}
           aria-label={PROVIDER_NAMES[p]}
@@ -144,7 +144,7 @@ function Rail({ onPick, tab }: { tab: Provider; onPick: (p: Provider) => void })
           )}
         >
           <AssistantLogo provider={p} className="size-4.5" />
-        </button>
+        </Pressable>
       ))}
     </nav>
   )
@@ -178,7 +178,7 @@ function CodexSignIn() {
         <span className="text-muted-foreground text-xs">Codex is signed out</span>
         <SignInButton pending={pending} start={start} size="xs" />
       </div>
-      {error !== null && <span className="text-critical-ink text-xs wrap-anywhere">{error}</span>}
+      {error !== null && <ErrorLine>{error}</ErrorLine>}
     </div>
   )
 }

@@ -4,7 +4,6 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   ArrowUpRightIcon,
   CheckIcon,
-  CopyIcon,
   ImageIcon,
   PlayIcon,
   PlusIcon,
@@ -13,8 +12,20 @@ import {
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
+import { CopyButton } from '@/components/ui/copy-button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ErrorLine } from '@/components/ui/error-line'
+import { IconButton } from '@/components/ui/icon-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Pressable } from '@/components/ui/pressable'
+import { Radio, RadioGroup } from '@/components/ui/radio-group'
+import { SectionLabel } from '@/components/ui/section-label'
+import { Segmented } from '@/components/ui/segmented'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { Slider } from '@/components/ui/slider'
+import { Stepper } from '@/components/ui/stepper'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
 import type { BoatTarget, Project } from '../model/catalog'
@@ -46,17 +57,8 @@ import {
 } from './project-look'
 import { EDIT_BACKGROUND_PROMPT, NEW_BACKGROUND_PROMPT } from './prompts'
 import { noteSetting } from './setting-notes'
-import { cardClass, fieldError, groupFoot, groupTitle, rowClass, rowHelp } from './settings-card'
-import {
-  BackgroundTiles,
-  LoaderPicker,
-  Segmented,
-  SelectMenu,
-  Slider,
-  Stepper,
-  Switch,
-  TextField,
-} from './settings-controls'
+import { cardClass, groupFoot, groupTitle, rowClass, rowHelp } from './settings-card'
+import { BackgroundTiles, LoaderPicker, TextField } from './settings-controls'
 import {
   currentPane,
   paneProject,
@@ -132,21 +134,6 @@ function Label({ help, label }: { label: ReactNode; help?: ReactNode }) {
   )
 }
 
-/** Slides a row open or shut on its height, so the card grows instead of jumping. */
-function Reveal({ children, open }: { open: boolean; children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-        open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0'
-      )}
-      inert={!open}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  )
-}
-
 /** Appearance › Background: the tiles (a right-click changes or deletes a scene), and the blurs. */
 function Background({
   onAsk,
@@ -190,13 +177,11 @@ function Background({
           onAsk={dir === '' ? undefined : () => onAsk(NEW_BACKGROUND_PROMPT(dir))}
         />
         {error !== null && (
-          <span className={cn(fieldError, 'animate-in fade-in mt-3 block')}>
-            {`Couldn't read the backgrounds folder: ${error}`}
-          </span>
+          <ErrorLine className="mt-3">{`Couldn't read the backgrounds folder: ${error}`}</ErrorLine>
         )}
       </div>
       {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
-      <Reveal open={value !== NO_WALLPAPER}>
+      <Collapse open={value !== NO_WALLPAPER}>
         {[WALLPAPER_BLUR_SETTING, WALLPAPER_TEXT_BLUR_SETTING, WALLPAPER_VEIL_SETTING].map((id) => {
           const row = rowById(id)
           if (row.kind !== 'number') return null
@@ -216,7 +201,7 @@ function Background({
             </div>
           )
         })}
-      </Reveal>
+      </Collapse>
     </div>
   )
 }
@@ -324,15 +309,13 @@ function SectionPane({
                       <Label label={row.label} help={row.help} />
                       <div className="flex flex-none items-center gap-1.5">
                         {row.id === 'ui.cleanupEffect' && value !== 'None' && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Play the clean up effect"
-                            data-tip="Play it"
+                          <IconButton
+                            label="Play the clean up effect"
+                            tip="Play it"
                             onClick={() => void previewCleanup(String(value), page)}
                           >
                             <PlayIcon />
-                          </Button>
+                          </IconButton>
                         )}
                         {row.id === GROUND_SETTING ? (
                           <GroundSwatch />
@@ -395,10 +378,7 @@ function HostPane({
       <h2 className={groupTitle}>Chats and terminals</h2>
       <div className={cardClass}>
         <div className={rowClass}>
-          <Label
-            label="Running"
-            help={error === null ? running : <span className={fieldError}>{error}</span>}
-          />
+          <Label label="Running" help={error === null ? running : <ErrorLine>{error}</ErrorLine>} />
           <div className="flex flex-none" onMouseLeave={() => setArmed(false)}>
             <Button
               type="button"
@@ -437,7 +417,6 @@ function HostPane({
 /** The version and its updates, the settings file, the source. */
 function AboutPane({ path, update }: { update: Update; path: string }) {
   const [version, setVersion] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   useEffect(() => {
     void getVersion().then(setVersion, () => {})
   }, [])
@@ -486,18 +465,7 @@ function AboutPane({ path, update }: { update: Update; path: string }) {
               </span>
             }
           />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Copy the path"
-            data-tip={copied ? 'Copied' : 'Copy the path'}
-            onClick={() => {
-              void navigator.clipboard.writeText(path).then(() => setCopied(true))
-            }}
-            onMouseLeave={() => setCopied(false)}
-          >
-            <CopyIcon />
-          </Button>
+          <CopyButton label="Copy the path" text={() => path} />
         </div>
         <div className={rowClass}>
           <Label label="Source" />
@@ -528,7 +496,7 @@ const folderName = (path: string) => path.slice(path.lastIndexOf('/') + 1) || pa
 const swatch =
   'grid size-7 place-items-center rounded-full outline-2 outline-offset-2 outline-transparent transition-[outline-color,transform] duration-120 ease-out hover:scale-110 aria-checked:outline-foreground focus-visible:outline-ring motion-reduce:hover:scale-100'
 const iconTile =
-  'text-muted-foreground hover:bg-hover hover:text-foreground aria-checked:bg-active aria-checked:text-foreground grid size-8 place-items-center rounded-md text-xs font-semibold transition-[background-color,color] duration-120 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  'text-muted-foreground hover:bg-hover hover:text-foreground aria-checked:bg-active aria-checked:text-foreground grid size-8 place-items-center rounded-md text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** Every hue round the Custom dot until a colour of its own is picked. */
 const RAINBOW =
@@ -554,17 +522,16 @@ function CustomTone({
     <Popover>
       <PopoverTrigger
         render={
-          <button
-            type="button"
-            role="radio"
-            aria-checked={value !== ''}
+          <Radio
+            checked={value !== ''}
+            tabIndex={value === '' ? -1 : 0}
             aria-label="Custom colour"
             data-tip="Custom…"
             className={cn(swatch, 'text-white')}
             style={{ background: value === '' ? RAINBOW : value }}
           >
             {value === '' ? <PlusIcon className="size-3.5 " /> : <CheckIcon className="size-3.5" />}
-          </button>
+          </Radio>
         }
       />
       <PopoverContent align="start" className="w-[290px] p-3">
@@ -590,7 +557,6 @@ function ProjectPane({
   onSetAccounts: (accounts: string[]) => void
   onSetBoat: (boat: BoatTarget | null) => void
 }) {
-  const [copied, setCopied] = useState(false)
   // A picture that isn't square, being cut square below the icons.
   const [cropping, setCropping] = useState<string | null>(null)
   const [pictureError, setPictureError] = useState<string | null>(null)
@@ -647,18 +613,7 @@ function ProjectPane({
                 </span>
               }
             />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Copy the path"
-              data-tip={copied ? 'Copied' : 'Copy the path'}
-              onClick={() => {
-                void navigator.clipboard.writeText(project.path).then(() => setCopied(true))
-              }}
-              onMouseLeave={() => setCopied(false)}
-            >
-              <CopyIcon />
-            </Button>
+            <CopyButton label="Copy the path" text={() => project.path} />
           </div>
         </div>
         <p className={groupFoot}>An empty name gives the folder&apos;s back.</p>
@@ -668,11 +623,9 @@ function ProjectPane({
         <div className={cardClass}>
           <div className="flex flex-col gap-3 px-4 py-3.5">
             <Label label="Colour" help="Its avatar and its folder in the sidebar." />
-            <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Colour">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={look.color === ''}
+            <RadioGroup label="Colour" follow={false} className="flex flex-wrap gap-2.5">
+              <Radio
+                checked={look.color === ''}
                 aria-label="From its name"
                 data-tip="From its name"
                 className={cn(swatch, 'text-2xs font-semibold text-white')}
@@ -680,13 +633,11 @@ function ProjectPane({
                 onClick={() => set({ color: '' })}
               >
                 A
-              </button>
+              </Radio>
               {PROJECT_TONES.map((tone) => (
-                <button
-                  type="button"
+                <Radio
                   key={tone.id}
-                  role="radio"
-                  aria-checked={look.color === tone.id}
+                  checked={look.color === tone.id}
                   aria-label={tone.label}
                   data-tip={tone.label}
                   className={cn(swatch, 'text-white')}
@@ -694,14 +645,14 @@ function ProjectPane({
                   onClick={() => set({ color: tone.id })}
                 >
                   {look.color === tone.id && <CheckIcon className="size-3.5" />}
-                </button>
+                </Radio>
               ))}
               <CustomTone
                 project={project}
                 value={custom ? look.color : ''}
                 onCommit={(color) => set({ color })}
               />
-            </div>
+            </RadioGroup>
           </div>
           <div
             className="flex flex-col gap-3 px-4 py-3.5"
@@ -727,22 +678,18 @@ function ProjectPane({
                 if (file !== undefined) pick(file)
               }}
             />
-            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Icon">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={look.icon === ''}
+            <RadioGroup label="Icon" follow={false} className="flex flex-wrap gap-1">
+              <Radio
+                checked={look.icon === ''}
                 aria-label="Initial"
                 data-tip="Initial"
                 className={iconTile}
                 onClick={() => set({ icon: '' })}
               >
                 {initial}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={isImageIcon(look.icon)}
+              </Radio>
+              <Radio
+                checked={isImageIcon(look.icon)}
                 aria-label="Picture…"
                 data-tip={isImageIcon(look.icon) ? 'Another picture…' : 'Picture…'}
                 className={iconTile}
@@ -753,26 +700,22 @@ function ProjectPane({
                 ) : (
                   <ImageIcon className="size-4" />
                 )}
-              </button>
+              </Radio>
               {Object.entries(PROJECT_ICONS).map(([id, Icon]) => (
-                <button
-                  type="button"
+                <Radio
                   key={id}
-                  role="radio"
-                  aria-checked={look.icon === id}
+                  checked={look.icon === id}
                   aria-label={id}
                   className={iconTile}
                   onClick={() => set({ icon: id })}
                 >
                   <Icon className="size-4" />
-                </button>
+                </Radio>
               ))}
-            </div>
-            {pictureError !== null && (
-              <span className={cn(fieldError, 'animate-in fade-in')}>{pictureError}</span>
-            )}
+            </RadioGroup>
+            {pictureError !== null && <ErrorLine>{pictureError}</ErrorLine>}
           </div>
-          <Reveal open={cropping !== null}>
+          <Collapse open={cropping !== null}>
             <div className="border-t px-4 py-3.5" ref={cropBox}>
               {cropping !== null && (
                 <SquareCrop
@@ -785,7 +728,7 @@ function ProjectPane({
                 />
               )}
             </div>
-          </Reveal>
+          </Collapse>
         </div>
       </section>
       <ProjectAccounts picked={project.accounts ?? []} onChange={onSetAccounts} />
@@ -962,7 +905,7 @@ export function SettingsView({
               key={paneId}
               className="animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-6 duration-300 ease-out"
             >
-              {error !== null && <div className={cn(fieldError, 'px-1')}>{error}</div>}
+              {error !== null && <ErrorLine className="px-1">{error}</ErrorLine>}
               {project !== undefined && (
                 <ProjectPane
                   project={project}
@@ -1001,28 +944,25 @@ export function SettingsView({
   )
 }
 
-const navTab =
-  'hover:bg-hover text-muted-foreground aria-selected:bg-active aria-selected:text-foreground flex h-7.5 flex-none items-center gap-2.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-[background-color,color] duration-120 outline-none'
-
 /** The sections, then one per project, down the window's left side. ↑/↓ step through them,
  * as ⌃Tab does. */
 function SettingsNav() {
   const paneId = usePaneId()
   const projects = useProjects()
   const tab = (id: string, icon: ReactNode, label: string) => (
-    <button
-      type="button"
+    <Pressable
+      look="row"
       key={id}
       role="tab"
       data-pane={id}
       aria-selected={paneId === id}
       tabIndex={paneId === id ? 0 : -1}
-      className={navTab}
+      className="text-muted-foreground aria-selected:bg-active aria-selected:text-foreground h-7.5 flex-none px-2.5 whitespace-nowrap outline-none"
       onClick={() => setPane(id)}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-    </button>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </Pressable>
   )
   return (
     <div
@@ -1039,7 +979,7 @@ function SettingsNav() {
           ?.focus()
       }}
     >
-      <span className="text-label px-2.5 pb-2 text-xs font-medium">Settings</span>
+      <SectionLabel className="mb-1 flex-none px-2.5">Settings</SectionLabel>
       {PANES.map(({ icon: Icon, id, label }) =>
         tab(
           id,
@@ -1050,7 +990,7 @@ function SettingsNav() {
         )
       )}
       {projects.length > 0 && (
-        <span className="text-label px-2.5 pt-4 pb-2 text-xs font-medium">Projects</span>
+        <SectionLabel className="mt-3 mb-1 flex-none px-2.5">Projects</SectionLabel>
       )}
       {projects.map((p) =>
         tab(projectPane(p.id), <ProjectAvatar name={p.name} size="sm" />, p.name)

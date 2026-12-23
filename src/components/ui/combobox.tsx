@@ -1,11 +1,13 @@
 import type * as React from 'react'
 
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
-import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, XIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
-import { fieldClass } from './input'
+import { bareFieldClass, fieldClass } from './input'
+import { SearchRow } from './search-row'
+import { labelClass } from './section-label'
 
 /**
  * A searchable list, the composer's pickers: a white sheet with the menus' motion, its
@@ -22,13 +24,14 @@ function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />
 }
 
+/** A picker's button, its words in ink: what opens a list here, or a menu in the composer. */
+const pickerTrigger =
+  'hover:bg-foreground/6 data-popup-open:bg-foreground/6 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap transition-colors duration-120'
+
 function ComboboxTrigger({ children, className, ...props }: ComboboxPrimitive.Trigger.Props) {
   return (
     <ComboboxPrimitive.Trigger
-      className={cn(
-        'hover:bg-foreground/6 data-popup-open:bg-foreground/6 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap transition-colors duration-120',
-        className
-      )}
+      className={cn(pickerTrigger, className)}
       data-slot="combobox-trigger"
       {...props}
     >
@@ -52,19 +55,9 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 /** The search row at the top of the popup. */
 function ComboboxSearch({ className, ...props }: ComboboxPrimitive.Input.Props) {
   return (
-    <div
-      className="border-border text-faint -mx-1 mb-1 flex h-9 shrink-0 items-center gap-2 border-b px-3"
-      data-slot="combobox-search"
-    >
-      <SearchIcon className="size-3.5 shrink-0" />
-      <ComboboxPrimitive.Input
-        className={cn(
-          'text-foreground placeholder:text-label min-w-0 flex-1 bg-transparent text-sm outline-none select-text',
-          className
-        )}
-        {...props}
-      />
-    </div>
+    <SearchRow className="-mx-1 mb-1">
+      <ComboboxPrimitive.Input className={cn(bareFieldClass, className)} {...props} />
+    </SearchRow>
   )
 }
 
@@ -145,10 +138,7 @@ function ComboboxGroup({ ...props }: ComboboxPrimitive.Group.Props) {
 function ComboboxLabel({ className, ...props }: ComboboxPrimitive.GroupLabel.Props) {
   return (
     <ComboboxPrimitive.GroupLabel
-      className={cn(
-        'text-label flex h-6 items-center px-2.5 text-xs font-medium select-none',
-        className
-      )}
+      className={cn(labelClass, 'flex h-6 items-center px-2.5 select-none', className)}
       data-slot="combobox-label"
       {...props}
     />
@@ -199,4 +189,5 @@ export {
   ComboboxSearch,
   ComboboxTrigger,
   ComboboxValue,
+  pickerTrigger,
 }

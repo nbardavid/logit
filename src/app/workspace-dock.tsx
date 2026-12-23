@@ -1,10 +1,15 @@
 // The foot of the right panel: the workspace's Setup, its dev Servers, and quick terminals, each
 // inside the dock (never in the main tabs). The bar starts or stops the servers in one click,
 // even while the dock is shut.
-import { ChevronRightIcon, PlayIcon, PlusIcon, SquareIcon, XIcon } from 'lucide-react'
+import { PlayIcon, PlusIcon, SquareIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
 import { cn } from '@/lib/utils'
 
 import type { Workspace } from '../model/catalog'
@@ -59,10 +64,6 @@ function setupState(run: Workspace['setup'], running: boolean) {
   const exit = `Exit ${run.exitCode ?? '?'}`
   return { dot: 'failing', said: exit.toLowerCase(), text: exit } as const
 }
-
-/** A dock tab: the same 28px pill as the tabs over the chat and the right panel. */
-const TAB =
-  'flex h-7 flex-none items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors duration-120 ease-out'
 
 export function WorkspaceDock(props: Props) {
   const { setup, terms, workspace } = props
@@ -150,21 +151,19 @@ export function WorkspaceDock(props: Props) {
   return (
     <div className="flex flex-none flex-col border-t">
       <div className="h-bar flex items-stretch pr-2">
-        <button
-          type="button"
-          className="text-faint hover:text-foreground flex w-8 flex-none items-center justify-center transition-colors duration-120"
+        <Pressable
+          className="text-faint hover:text-foreground flex w-8 flex-none items-center justify-center"
           aria-label={open ? 'Hide the dock' : 'Show the dock'}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
-          <ChevronRightIcon
-            className={cn(
-              'size-3.5 transition-transform duration-180 ease-in-out motion-reduce:transition-none',
-              open && 'rotate-90'
-            )}
-          />
-        </button>
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+          <Chevron open={open} />
+        </Pressable>
+        <div
+          role="tablist"
+          aria-label="Dock"
+          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+        >
           <DockTab label="Setup" on={open && shown === 'setup'} onClick={() => show('setup')}>
             {setup?.exists === true && <TabDot tone={s.dot} />}
           </DockTab>
@@ -184,46 +183,35 @@ export function WorkspaceDock(props: Props) {
               onClose={() => props.onCloseTerminal(t.id)}
             />
           ))}
-          <button
-            type="button"
-            className="text-faint hover:text-foreground flex size-7 flex-none items-center justify-center transition-colors duration-120"
-            aria-label="New terminal"
-            data-tip="New terminal"
-            data-tip-side="top"
+          <IconButton
+            label="New terminal"
+            tip={false}
+            className="text-faint"
             onClick={props.onNewTerminal}
           >
-            <PlusIcon className="size-3.5" />
-          </button>
+            <PlusIcon />
+          </IconButton>
         </div>
         <span className="flex flex-none items-center gap-1">
           {props.preview}
           {barButton()}
         </span>
       </div>
-      {/* Opens by its height (grid rows 0fr → 1fr), so nothing jumps; inert while shut. */}
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-        )}
-        inert={!open}
-      >
-        <div className="min-h-0 overflow-hidden">
-          {/* Another pane cross-fades in; the same one redrawn stays still. */}
-          <div
-            key={shown}
-            className="animate-in fade-in flex h-[280px] flex-col border-t duration-120 ease-out"
-          >
-            {body ?? (
-              <Empty>
-                {shown === 'setup' && (
-                  <SetupEmpty {...props} exists={setup?.exists === true} said={s.said} />
-                )}
-              </Empty>
-            )}
-          </div>
+      <Collapse open={open}>
+        {/* Another pane cross-fades in; the same one redrawn stays still. */}
+        <div
+          key={shown}
+          className="animate-in fade-in flex h-[280px] flex-col border-t duration-120 ease-out"
+        >
+          {body ?? (
+            <Empty>
+              {shown === 'setup' && (
+                <SetupEmpty {...props} exists={setup?.exists === true} said={s.said} />
+              )}
+            </Empty>
+          )}
         </div>
-      </div>
+      </Collapse>
     </div>
   )
 }
@@ -251,29 +239,12 @@ function DockTab({
   children?: React.ReactNode
 }) {
   return (
-    <span className="group/tab relative flex flex-none items-center">
-      <button
-        type="button"
-        className={cn(
-          TAB,
-          on ? 'bg-muted text-foreground' : 'text-faint hover:text-muted-foreground',
-          onClose && 'pr-6'
-        )}
-        onClick={onClick}
-      >
+    <span className={cn(tabFrame(on), 'flex-none')}>
+      <Tab active={on} onClick={onClick}>
         {label}
         {children}
-      </button>
-      {onClose && (
-        <button
-          type="button"
-          aria-label={`Close ${label}`}
-          className="text-faint hover:text-foreground absolute top-1/2 right-1 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm opacity-0 transition-opacity duration-120 group-hover/tab:opacity-100 focus-visible:opacity-100"
-          onClick={onClose}
-        >
-          <XIcon className="size-3" />
-        </button>
-      )}
+      </Tab>
+      {onClose && <TabClose label={label} onClose={onClose} />}
     </span>
   )
 }

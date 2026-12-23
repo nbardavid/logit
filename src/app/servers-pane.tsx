@@ -4,6 +4,10 @@ import { PlayIcon, SquareIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { TextLink } from '@/components/ui/text-link'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import { SWAP } from '../cards/frame'
@@ -219,11 +223,7 @@ function Row(p: {
         p.on ? 'bg-chrome' : 'hover:bg-chrome/60'
       )}
     >
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-        onClick={p.onClick}
-      >
+      <Pressable className="flex min-w-0 flex-1 items-center gap-2.5" onClick={p.onClick}>
         {/* A status that changes cross-fades in place: the dot, then its word. */}
         <span key={p.tone} className={cn(SWAP, 'grid size-2.75 flex-none place-items-center')}>
           <Dot tone={p.tone} label={p.said} />
@@ -243,20 +243,17 @@ function Row(p: {
             )}
           </>
         )}
-      </button>
+      </Pressable>
       {p.url != null && p.onOpen && (
-        <button
-          type="button"
-          className={cn(
-            SWAP,
-            'text-muted-foreground hover:text-foreground truncate font-mono text-2xs transition-colors duration-120'
-          )}
+        <TextLink
+          quiet
+          className={cn(SWAP, 'text-muted-foreground truncate font-mono text-2xs')}
           onClick={p.onOpen}
           data-tip="Open in your browser"
           data-tip-side="top"
         >
           {p.url.replace(/^http:\/\//, '')}
-        </button>
+        </TextLink>
       )}
       {p.action}
     </div>
@@ -284,30 +281,24 @@ function RowAction(p: {
     )
   if (status === 'stopped')
     return (
-      <IconAction label={`Start ${name}`} onClick={() => p.onStart([name])}>
+      <IconButton
+        label={`Start ${name}`}
+        tipSide="top"
+        tipAlign="end"
+        onClick={() => p.onStart([name])}
+      >
         <PlayIcon className="size-3 fill-current" />
-      </IconAction>
+      </IconButton>
     )
   return (
-    <IconAction label={`Stop ${name}`} onClick={() => p.onStop([name])}>
-      <SquareIcon className="size-2.5 fill-current" />
-    </IconAction>
-  )
-}
-
-function IconAction(p: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={p.label}
-      data-tip={p.label}
-      data-tip-side="top"
-      data-tip-align="end"
-      className="text-faint hover:text-foreground flex size-5 flex-none items-center justify-center rounded-sm transition-colors duration-120"
-      onClick={p.onClick}
+    <IconButton
+      label={`Stop ${name}`}
+      tipSide="top"
+      tipAlign="end"
+      onClick={() => p.onStop([name])}
     >
-      {p.children}
-    </button>
+      <SquareIcon className="size-2.5 fill-current" />
+    </IconButton>
   )
 }
 
@@ -338,12 +329,12 @@ function ConfigEditor(p: {
         workspace&apos;s slot (1 to 9), with <code>{'${port}'}</code>, <code>{'${url.<app>}'}</code>{' '}
         and LOGIT_SLOT, LOGIT_PORT_&lt;APP&gt; in its env. A .logit/servers.json in the repo wins.
       </span>
-      <textarea
+      <Textarea
         autoFocus
         spellCheck={false}
         value={draft}
         aria-label="Dev servers declaration (JSON)"
-        className="bg-chrome text-foreground min-h-0 flex-1 resize-none rounded-md border p-2 font-mono text-2xs outline-none focus-visible:border-tan"
+        className="field-sizing-fixed min-h-0 flex-1 font-mono text-2xs"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && e.metaKey) {

@@ -154,6 +154,10 @@ branding.
 - **Craft is the product.** Everything clean, square and aligned; every state change smooth,
   with short transitions. `DESIGN.md` holds the bar, the motion table and the states every
   surface needs; read it before any UI work and follow it.
+- **One base for everything drawn.** Screens are composed from `src/components/ui/`, the closed
+  list in `DESIGN.md` › Components: use what is there; else extend it (with its line in
+  `DESIGN.md` and its place in the gallery); never write a second one.
+  `src/design-system.test.ts` refuses a copy and names the base to use.
 
 ## Hard rules
 

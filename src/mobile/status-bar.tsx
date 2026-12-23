@@ -3,6 +3,7 @@
 // the "Mac" dot beside the title.
 import { useEffect, useState } from 'react'
 
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/utils'
 
 import type { LinkStatus } from './transport'
@@ -60,28 +61,20 @@ export function StatusLine({
   const [last, setLast] = useState(line)
   if (line !== null && (last?.text !== line.text || last.stale !== line.stale)) setLast(line)
   return (
-    <div
-      className={cn(
-        'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-        line === null ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
-      )}
-      aria-live="polite"
-    >
-      <div className="min-h-0 overflow-hidden">
-        <div
-          className={cn(
-            'flex h-8 items-center gap-2 px-4 text-touch-xs',
-            last?.stale === true ? 'text-critical-ink' : 'text-muted-foreground'
-          )}
-        >
-          {last !== null && (
-            <span className="grid size-3 flex-none place-items-center">
-              <Dot tone={last.stale ? 'failing' : 'working'} />
-            </span>
-          )}
-          <span className="truncate">{last?.text}</span>
-        </div>
+    <Collapse open={line !== null} aria-live="polite">
+      <div
+        className={cn(
+          'flex h-8 items-center gap-2 px-4 text-touch-xs',
+          last?.stale === true ? 'text-critical-ink' : 'text-muted-foreground'
+        )}
+      >
+        {last !== null && (
+          <span className="grid size-3 flex-none place-items-center">
+            <Dot tone={last.stale ? 'failing' : 'working'} />
+          </span>
+        )}
+        <span className="truncate">{last?.text}</span>
       </div>
-    </div>
+    </Collapse>
   )
 }

@@ -16,7 +16,9 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Segmented } from '@/components/ui/segmented'
 import { type Spring, spring } from '@/lib/spring'
 import { cn } from '@/lib/utils'
 
@@ -55,7 +57,6 @@ import {
   useGround,
   useGroundPickerOpen,
 } from './ground-store'
-import { Segmented } from './settings-controls'
 
 /** The card's inside: Yab's look card, 290 wide less its 12 inset each side. */
 const WIDTH = 266
@@ -917,17 +918,15 @@ export function GroundButton() {
     <Popover open={open} onOpenChange={openGroundPicker}>
       <PopoverTrigger
         render={
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon"
             className={cn('hover:bg-ground-hover', open && 'bg-ground-hover')}
-            aria-label="Window colour"
-            data-tip="Window colour"
-            data-tip-side="top"
-            data-tip-align="end"
+            label="Window colour"
+            tipSide="top"
+            tipAlign="end"
           >
             <PaletteIcon className="size-4" />
-          </Button>
+          </IconButton>
         }
       />
       <PopoverContent

@@ -19,6 +19,7 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { TextLink } from '@/components/ui/text-link'
 import { cn } from '@/lib/utils'
 
 import { Dot } from '../app/status-dot'
@@ -220,28 +221,28 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
   // The title line: the PR's title (it opens the PR), its number, its state when not open.
   const shownTitle = pr?.title ?? sketch?.title ?? ''
   let titleNode: ReactNode = (
-    <button
+    <TextLink
+      quiet
       ref={title}
-      type="button"
-      className="text-foreground decoration-line-strong hover:decoration-foreground min-w-0 cursor-pointer truncate text-left font-medium underline-offset-[3px] transition-[text-decoration-color] duration-120 ease-out hover:underline @max-[420px]/card:line-clamp-2 @max-[420px]/card:whitespace-normal"
+      className="text-foreground min-w-0 truncate font-medium @max-[420px]/card:line-clamp-2 @max-[420px]/card:whitespace-normal"
       title={`${shownTitle}\n${link.url}`}
       onClick={() => openLink(link.url)}
     >
       {shownTitle}
-    </button>
+    </TextLink>
   )
   if (loading) titleNode = <Bar className="w-[min(60%,280px)]" />
   if (unread)
     titleNode = (
-      <button
+      <TextLink
+        quiet
         ref={title}
-        type="button"
-        className="text-muted-foreground min-w-0 cursor-pointer truncate text-left font-medium hover:underline"
+        className="text-muted-foreground min-w-0 truncate font-medium"
         title={link.url}
         onClick={() => openLink(link.url)}
       >
         Pull request
-      </button>
+      </TextLink>
     )
   const badge = state === null ? undefined : BADGE[state]
 

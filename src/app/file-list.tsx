@@ -12,6 +12,9 @@ import {
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { SectionLabel } from '@/components/ui/section-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -176,9 +179,8 @@ function Row({
       )}
       onMouseLeave={() => setArmed(false)}
     >
-      <button
-        type="button"
-        className="flex h-full min-w-0 flex-1 items-center gap-3 pr-2 pl-2"
+      <Pressable
+        className="flex h-full min-w-0 flex-1 items-center gap-3 px-2"
         aria-current={selected || undefined}
         onClick={() => onOpen(file)}
       >
@@ -192,7 +194,7 @@ function Row({
         >
           <FileMeta file={file} />
         </span>
-      </button>
+      </Pressable>
       {actions && (
         <span
           className={cn(
@@ -201,48 +203,40 @@ function Row({
           )}
         >
           {side !== 'staged' && (
-            <Button
-              type="button"
+            <IconButton
               variant={armed ? 'destructive' : 'ghost'}
-              size="icon-sm"
               className={armed ? undefined : act}
-              aria-label={armed ? `Discard ${name}: click again` : `Discard changes to ${name}`}
-              data-tip={armed ? 'Click again to discard' : 'Discard'}
-              data-tip-align="end"
+              label={armed ? `Discard ${name}: click again` : `Discard changes to ${name}`}
+              tip={armed ? 'Click again to discard' : 'Discard'}
+              tipAlign="end"
               onClick={() => {
                 if (!armed) setArmed(true)
                 else actions.discard(file)
               }}
             >
               <UndoIcon />
-            </Button>
+            </IconButton>
           )}
           {side === 'staged' ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
               className={act}
-              aria-label={`Unstage ${name}`}
-              data-tip="Unstage"
-              data-tip-align="end"
+              label={`Unstage ${name}`}
+              tip="Unstage"
+              tipAlign="end"
               onClick={() => actions.unstage([file.path])}
             >
               <MinusIcon />
-            </Button>
+            </IconButton>
           ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
               className={act}
-              aria-label={`Stage ${name}`}
-              data-tip="Stage"
-              data-tip-align="end"
+              label={`Stage ${name}`}
+              tip="Stage"
+              tipAlign="end"
               onClick={() => actions.stage([file.path])}
             >
               <PlusIcon />
-            </Button>
+            </IconButton>
           )}
         </span>
       )}
@@ -262,22 +256,26 @@ function Section({
   const all = side === 'staged' ? 'Unstage all' : 'Stage all'
   return (
     <div className="group/section">
-      <div className="text-faint flex h-6 items-center gap-1 px-2 text-xs font-medium">
-        <span className="flex min-w-0 flex-1 items-center gap-1">
-          {label} <span className={countClass}>{files.length}</span>
-        </span>
-        {actions && (
-          <button
-            type="button"
-            className="text-faint hover:text-foreground text-xs opacity-0 transition-[opacity,color] duration-120 ease-out group-hover/section:opacity-100 focus-visible:opacity-100"
-            onClick={() =>
-              side === 'staged' ? actions.unstage('all') : actions.stage(files.map((f) => f.path))
-            }
-          >
-            {all}
-          </button>
-        )}
-      </div>
+      <SectionLabel
+        count={files.length}
+        action={
+          actions && (
+            <Button
+              type="button"
+              variant="quiet"
+              size="inline"
+              className="opacity-0 transition-[opacity,color] group-hover/section:opacity-100 focus-visible:opacity-100"
+              onClick={() =>
+                side === 'staged' ? actions.unstage('all') : actions.stage(files.map((f) => f.path))
+              }
+            >
+              {all}
+            </Button>
+          )
+        }
+      >
+        {label}
+      </SectionLabel>
       {files.map((file) => (
         <Row
           key={`${side}:${file.path}`}
