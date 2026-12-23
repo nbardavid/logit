@@ -3,6 +3,7 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { createContext, type ReactNode, use } from 'react'
 
+import { TextLink } from '@/components/ui/text-link'
 import { cn } from '@/lib/utils'
 
 import type { ScreenStep } from './types'
@@ -92,7 +93,7 @@ export function Inline({ text }: { text: string }) {
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2)
           return (
             // oxlint-disable-next-line no-array-index-key -- a sentence's pieces, in order
-            <code key={i} className="bg-hover rounded-sm px-1 py-px font-mono text-[0.88em]">
+            <code key={i} className="bg-hover rounded-sm px-1 py-px font-mono text-mono">
               {part.slice(1, -1)}
             </code>
           )
@@ -100,16 +101,15 @@ export function Inline({ text }: { text: string }) {
         if (link !== null) {
           const [, label = '', url = ''] = link
           return (
-            <button
+            <TextLink
               // oxlint-disable-next-line no-array-index-key -- a sentence's pieces, in order
               key={i}
-              type="button"
               title={url}
-              className="decoration-line-strong hover:decoration-foreground inline underline underline-offset-[3px] transition-[text-decoration-color] duration-120 ease-out"
+              className="inline"
               onClick={() => openLink(url)}
             >
               {label}
-            </button>
+            </TextLink>
           )
         }
         return part

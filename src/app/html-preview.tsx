@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react'
 
-import { Segmented } from './settings-controls'
+import { Segmented } from '@/components/ui/segmented'
 
 /** True while the answer around a code block is still being written. */
 export const Streaming = createContext(false)

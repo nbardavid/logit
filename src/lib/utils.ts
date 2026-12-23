@@ -5,7 +5,23 @@ import { extendTailwindMerge } from 'tailwind-merge'
 // `h-bar` is a height and `text-2xs` a size (not a colour). Colours and the other t-shirt
 // sizes are recognised already.
 const twMerge = extendTailwindMerge({
-  extend: { theme: { shadow: ['popover', 'dialog', 'composer'], spacing: ['bar'], text: ['2xs'] } },
+  extend: {
+    theme: {
+      radius: ['folder', 'touch'],
+      shadow: [
+        'popover',
+        'dialog',
+        'composer',
+        'composer-focus',
+        'sheet',
+        'pill',
+        'knob',
+        'hairline',
+      ],
+      spacing: ['bar', 'gap'],
+      text: ['2xs', 'mono', 'title', 'touch-xs', 'touch', 'touch-lg', 'touch-title'],
+    },
+  },
 })
 
 export const cn = (...inputs: ClassValue[]): string => twMerge(clsx(inputs))

@@ -18,7 +18,7 @@ export function Callout({ text, title, tone }: Omit<CalloutBlock, 'kind'>) {
   const t = TONE[tone]
   return (
     <aside className={cn('flex gap-2.5 rounded-lg px-3.5 py-3', t.box)} aria-label={t.word}>
-      <t.Icon className={cn('mt-0.5 size-4 flex-none', t.icon)} strokeWidth={1.75} />
+      <t.Icon className={cn('mt-0.5 size-4 flex-none', t.icon)} />
       <div className="min-w-0 flex-1 text-sm leading-5">
         <p className="text-foreground font-medium">{has(title) ? title : t.word}</p>
         <p className="text-ink-soft mt-0.5 text-pretty break-words select-text">

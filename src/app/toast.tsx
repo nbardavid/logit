@@ -2,6 +2,7 @@ import { XIcon } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 
@@ -39,7 +40,7 @@ export function Toast({ children, className, onClose, role, timeout }: Props) {
   return (
     <div
       className={cn(
-        'border-border bg-background absolute right-4 bottom-4 z-4 flex w-[360px] max-w-[calc(100%-32px)] animate-[rise_0.3s_var(--ease-soft)] gap-2.5 rounded-xl border py-3 pr-2 pl-3.5 shadow-[0_16px_40px_-16px_rgb(43_40_38/0.22)]',
+        'bg-background absolute right-4 bottom-4 z-4 flex w-[360px] max-w-[calc(100%-32px)] animate-[rise_0.3s_var(--ease-soft)] gap-2.5 rounded-xl py-3 pr-2 pl-3.5 shadow-popover',
         leaving && 'animate-out fade-out fill-mode-forwards duration-120 ease-in',
         className
       )}
@@ -49,15 +50,9 @@ export function Toast({ children, className, onClose, role, timeout }: Props) {
       onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onClose()}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">{children(close)}</div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="-mt-1 flex-none"
-        aria-label="Dismiss"
-        onClick={close}
-      >
+      <IconButton className="-mt-1 flex-none" label="Dismiss" onClick={close} tip={false}>
         <XIcon />
-      </Button>
+      </IconButton>
     </div>
   )
 }
@@ -81,7 +76,6 @@ export interface Notice {
 
 const TITLE = 'flex min-w-0 items-center gap-2 font-semibold'
 const TEXT = 'text-muted-foreground text-xs [overflow-wrap:anywhere]'
-const BUTTON = 'h-7 px-2.5 text-xs'
 
 /**
  * "Write the release notes" wants to run Bash: Open chat (⌘↩, wired in app.tsx) or Later.
@@ -127,16 +121,16 @@ export function AttentionToast({
           <span className={TEXT}>{attention.where}</span>
           <div className="mt-2 flex gap-1.5">
             <Button
-              className={cn(BUTTON, keyed && 'pr-1.5')}
+              className={cn(keyed && 'pr-2')}
               onClick={() => {
                 onOpen()
                 close()
               }}
             >
               Open chat
-              {keyed && <Kbd className="text-white/60">⌘↩</Kbd>}
+              {keyed && <Kbd onInk>⌘↩</Kbd>}
             </Button>
-            <Button variant="outline" className={BUTTON} onClick={close}>
+            <Button variant="outline" onClick={close}>
               Later
             </Button>
           </div>

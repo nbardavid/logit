@@ -1,5 +1,6 @@
 import { ImageOffIcon } from 'lucide-react'
 
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import type { ScreensBlock, ScreenStep } from './types'
@@ -30,7 +31,7 @@ export function Placeholder({ shot, src }: { shot: Shot; src: string }) {
       title={shot.reason}
       className="bg-chrome border-border text-faint flex aspect-[16/10] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 text-center text-xs"
     >
-      <ImageOffIcon className="size-4" strokeWidth={1.5} />
+      <ImageOffIcon className="size-4" />
       <span className="text-muted-foreground font-medium">
         {/no file/i.test(shot.reason) ? 'Image not found' : 'Image not shown'}
       </span>
@@ -63,10 +64,10 @@ function Frame({
   return (
     <figure className="group/frame min-w-0">
       {shot.state === 'ready' ? (
-        <button
-          type="button"
+        <Pressable
+          look="picture"
           disabled={onOpen === null}
-          className="frame bg-background block w-full cursor-zoom-in overflow-hidden rounded-lg disabled:cursor-default"
+          className="frame bg-background overflow-hidden rounded-lg"
           aria-label={`${word ?? 'Screen'}: view larger`}
           onClick={(e) => onOpen?.(e.currentTarget)}
         >
@@ -80,7 +81,7 @@ function Frame({
               image !== undefined && 'animate-in fade-in duration-160'
             )}
           />
-        </button>
+        </Pressable>
       ) : (
         <Placeholder shot={shot} src={src} />
       )}

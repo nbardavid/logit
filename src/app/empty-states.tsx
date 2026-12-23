@@ -1,6 +1,7 @@
-// The quiet screens of an empty place: a project with no workspace, a workspace with no tab.
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { TextLink } from '@/components/ui/text-link'
+// The quiet screens of an empty place: a project with no workspace, a workspace with no tab.
 
 export const QUIET =
   'text-faint flex flex-1 flex-col items-center justify-center gap-3 px-3 py-8 text-center'
@@ -12,7 +13,7 @@ export function NoWorkspace({ name, onNew }: { name: string; onNew: () => void }
     <div className={QUIET}>
       <span className={EMPTY_TITLE}>{name}</span>
       <span className="text-base">Every piece of work gets its own worktree.</span>
-      <Button variant="secondary" className="h-8" onClick={onNew}>
+      <Button variant="secondary" onClick={onNew}>
         New workspace
         <Kbd>⌘N</Kbd>
       </Button>
@@ -25,14 +26,7 @@ export function DraftIntro({ onTerminal }: { onTerminal: () => void }) {
   return (
     <>
       Enter starts a chat in this worktree.{' '}
-      <button
-        type="button"
-        className="hover:text-foreground underline decoration-(--line-strong) underline-offset-2 transition-[color] duration-120"
-        onClick={onTerminal}
-      >
-        Open a terminal
-      </button>{' '}
-      <Kbd>⇧⌘T</Kbd>
+      <TextLink onClick={onTerminal}>Open a terminal</TextLink> <Kbd>⇧⌘T</Kbd>
     </>
   )
 }

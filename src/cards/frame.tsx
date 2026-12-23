@@ -9,6 +9,7 @@
 //   └──────────────────────────────────────────────────────────────┘
 import { type ReactNode, useRef } from 'react'
 
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/utils'
 
 /** The tile's tones: a neutral chip, or a wash when the thing is done or failing. */
@@ -87,7 +88,7 @@ export function CardFrame({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* Narrow, the title may take two lines rather than end after a few words. */}
-          <div className="flex min-h-[22px] min-w-0 items-center gap-1.5 text-base leading-5.5 @max-[420px]/card:items-baseline">
+          <div className="flex min-h-5.5 min-w-0 items-center gap-1.5 text-base leading-5.5 @max-[420px]/card:items-baseline">
             {title}
           </div>
           <div className="text-faint min-h-4 text-xs">{meta}</div>
@@ -98,30 +99,22 @@ export function CardFrame({
         )}
       </div>
       {/* Folds open (180ms, height and fade): nothing under the card jumps. */}
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out',
-          notice ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+      <Collapse open={Boolean(notice)}>
+        {shown && (
+          <div
+            role={shown.tone === 'critical' ? 'alert' : undefined}
+            className={cn(
+              'flex min-h-9 items-center gap-3 border-t py-1.5 pr-2 pl-3.5 text-xs leading-4',
+              shown.tone === 'critical'
+                ? 'bg-critical-wash text-critical-ink border-[color:color-mix(in_srgb,var(--critical)_14%,var(--border))]'
+                : 'bg-chrome text-muted-foreground'
+            )}
+          >
+            <span className="min-w-0 flex-1 py-0.5 select-text">{shown.body}</span>
+            {shown.aside}
+          </div>
         )}
-        inert={!notice}
-      >
-        <div className="min-h-0 overflow-hidden">
-          {shown && (
-            <div
-              role={shown.tone === 'critical' ? 'alert' : undefined}
-              className={cn(
-                'flex min-h-9 items-center gap-3 border-t py-1.5 pr-2 pl-3.5 text-xs leading-4',
-                shown.tone === 'critical'
-                  ? 'bg-critical-wash text-critical-ink border-[color:color-mix(in_srgb,var(--critical)_14%,var(--border))]'
-                  : 'bg-chrome text-muted-foreground'
-              )}
-            >
-              <span className="min-w-0 flex-1 py-0.5 select-text">{shown.body}</span>
-              {shown.aside}
-            </div>
-          )}
-        </div>
-      </div>
+      </Collapse>
     </section>
   )
 }

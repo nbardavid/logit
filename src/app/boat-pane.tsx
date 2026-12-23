@@ -5,18 +5,16 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { Switch } from '@/components/ui/switch'
 import { keyedCache, useCached } from '@/lib/keyed-cache'
 
 import type { BoatTarget, Workspace } from '../model/catalog'
 
 import { BrailleSpinner } from './braille-spinner'
 import { useLoaderChoice } from './loader-choice'
-import { SelectMenu, Switch } from './settings-controls'
-
-const groupTitle = 'text-label mb-2 px-1 text-xs font-medium'
-const groupFoot = 'text-faint mt-2 px-1 text-xs'
-const cardClass = 'bg-background divide-y overflow-hidden rounded-lg border'
-const rowClass = 'flex min-h-11 items-center justify-between gap-6 px-4 py-2.5'
+import { cardClass, groupFoot, groupTitle, rowClass } from './settings-card'
 
 interface BoatOrg {
   id: string | null
@@ -202,19 +200,11 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
             </div>
           ))}
       </dl>
-      {error !== null && (
-        <div
-          key={error}
-          className="text-critical-ink animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out"
-        >
-          {error}
-        </div>
-      )}
+      {error !== null && <ErrorLine key={error}>{error}</ErrorLine>}
       <div className="flex gap-1.5">
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           disabled={busy || !data.ready}
           onClick={() => act(stopped ? 'boat_resume' : 'boat_stop')}
         >
@@ -224,7 +214,6 @@ export function BoatPane({ workspace }: { workspace: Workspace }) {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           onClick={() =>
             void navigator.clipboard.writeText(ssh).then(() => {
               setCopied(true)

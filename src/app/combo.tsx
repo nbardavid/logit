@@ -16,6 +16,8 @@ import {
   ComboboxSearch,
   ComboboxTrigger,
 } from '@/components/ui/combobox'
+import { NoMatch } from '@/components/ui/search-row'
+import { SectionLabel } from '@/components/ui/section-label'
 import { cn } from '@/lib/utils'
 
 export interface ComboOption {
@@ -124,7 +126,7 @@ export function Combo({
       <ComboboxTrigger
         ref={trigger}
         className={cn(
-          'rounded-lg [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-250 [&>svg:last-child]:ease-out data-popup-open:[&>svg:last-child]:rotate-180',
+          'rounded-lg [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-240 [&>svg:last-child]:ease-out data-popup-open:[&>svg:last-child]:rotate-180',
           className
         )}
       >
@@ -152,14 +154,7 @@ export function Combo({
             {shown.map((o, i) => (
               <div key={`${o.section ?? ''}:${o.value}`}>
                 {q === '' && o.section !== undefined && o.section !== shown[i - 1]?.section && (
-                  <div
-                    className={cn(
-                      'text-label flex h-6 items-center px-2.5 text-xs font-medium',
-                      i > 0 && 'mt-1'
-                    )}
-                  >
-                    {o.section}
-                  </div>
+                  <SectionLabel className={cn('px-2.5', i > 0 && 'mt-1')}>{o.section}</SectionLabel>
                 )}
                 <ComboboxItem value={o.value} className="data-selected:pr-8 pr-2.5">
                   <span className="flex-none font-medium whitespace-nowrap">{o.label}</span>
@@ -168,9 +163,7 @@ export function Combo({
               </div>
             ))}
             {shown.length === 0 && q === '' && empty}
-            {shown.length === 0 && q !== '' && (
-              <div className="text-faint flex h-12 items-center px-2.5">No match for “{query}”</div>
-            )}
+            {shown.length === 0 && q !== '' && <NoMatch query={query} />}
           </ComboboxList>
           {footer}
         </div>

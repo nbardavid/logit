@@ -1,6 +1,8 @@
 import { type RefObject, useState } from 'react'
 
+import { ErrorLine } from '@/components/ui/error-line'
 import { Kbd } from '@/components/ui/kbd'
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import {
@@ -55,7 +57,7 @@ function Intelligence({ models, onChange, value }: Props) {
         style={{ gridTemplateColumns: `repeat(${levels.length}, minmax(0, 1fr))` }}
       >
         {/* The container: a recessed well the knob travels in, nothing else inked. */}
-        <div className="bg-chrome pointer-events-none absolute inset-x-0 top-0 h-7 rounded-lg shadow-[inset_0_0_0_1px_rgb(43_40_38/0.06)]">
+        <div className="bg-chrome pointer-events-none absolute inset-x-0 top-0 h-7 rounded-lg shadow-hairline">
           <div
             className="absolute inset-y-0"
             style={{ left: `${50 / levels.length}%`, right: `${50 / levels.length}%` }}
@@ -76,7 +78,7 @@ function Intelligence({ models, onChange, value }: Props) {
               className="absolute inset-0 transition-transform duration-200 ease-out motion-reduce:transition-none"
               style={{ transform: `translateX(${(at / (levels.length - 1)) * 100}%)` }}
             >
-              <span className="bg-foreground absolute top-1/2 left-0 h-5 w-2.5 -translate-1/2 rounded-sm shadow-[0_1px_2px_rgb(43_40_38/0.25)]" />
+              <span className="bg-foreground absolute top-1/2 left-0 h-5 w-2.5 -translate-1/2 rounded-sm shadow-knob" />
             </span>
           </div>
         </div>
@@ -99,18 +101,17 @@ function Intelligence({ models, onChange, value }: Props) {
           onKeyDown={(e) => e.stopPropagation()}
         />
         {levels.map((level, i) => (
-          <button
-            type="button"
+          <Pressable
             key={level}
             tabIndex={-1}
             className={cn(
-              'mt-9 text-center text-xs transition-colors duration-120 ease-out',
+              'mt-9 text-center text-xs',
               i === at ? 'text-foreground font-medium' : 'text-faint hover:text-foreground'
             )}
             onClick={() => set(i)}
           >
             {short(level)}
-          </button>
+          </Pressable>
         ))}
       </div>
       <span className="text-faint mt-0.5 text-xs">
@@ -128,8 +129,7 @@ function Rail({ onPick, tab }: { tab: Provider; onPick: (p: Provider) => void })
       className="border-border flex flex-none flex-col gap-0.5 border-r p-1"
     >
       {PROVIDERS.map((p) => (
-        <button
-          type="button"
+        <Pressable
           key={p}
           aria-pressed={p === tab}
           aria-label={PROVIDER_NAMES[p]}
@@ -143,8 +143,8 @@ function Rail({ onPick, tab }: { tab: Provider; onPick: (p: Provider) => void })
             p === tab ? 'bg-accent' : 'opacity-55 hover:bg-hover hover:opacity-100'
           )}
         >
-          <AssistantLogo provider={p} className="size-[18px]" />
-        </button>
+          <AssistantLogo provider={p} className="size-4.5" />
+        </Pressable>
       ))}
     </nav>
   )
@@ -176,9 +176,9 @@ function CodexSignIn() {
     <div className="border-border -mx-1 mt-1 flex flex-none flex-col gap-1 border-t px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-muted-foreground text-xs">Codex is signed out</span>
-        <SignInButton pending={pending} start={start} className="h-6" />
+        <SignInButton pending={pending} start={start} size="xs" />
       </div>
-      {error !== null && <span className="text-critical-ink text-xs wrap-anywhere">{error}</span>}
+      {error !== null && <ErrorLine>{error}</ErrorLine>}
     </div>
   )
 }

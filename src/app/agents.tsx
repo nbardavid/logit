@@ -1,13 +1,17 @@
 // Sub-agents: a card in the conversation where each one starts, a row of the ones at work
 // over the composer, and the bar over a sub-agent's own chat when it is opened.
+
 import { ArrowLeftIcon, ChevronRightIcon, SquareIcon, XIcon } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
+import { Pressable } from '@/components/ui/pressable'
+import { TextLink } from '@/components/ui/text-link'
 import { cn } from '@/lib/utils'
 
 import { type AgentRun, type Block, toolSummary } from '../chat/model'
-import { BrailleSpinner } from './braille-spinner'
-import { useLoaderChoice } from './loader-choice'
+import { Dot } from './status-dot'
 
 const tools = (run: AgentRun) =>
   run.chat.turns.flatMap((t) => t.blocks).filter((b) => b.kind === 'tool')
@@ -26,8 +30,8 @@ function status(run: AgentRun, cwd: string): string {
 const firstLine = (text: string) => text.trim().split('\n')[0] ?? ''
 
 function Mark({ run }: { run: AgentRun }) {
-  const loaders = useLoaderChoice()
-  if (run.running) return <BrailleSpinner loader={loaders.working} className="text-faint" />
+  // The status loader, 11px square: the wide one the chat works under would run over the title.
+  if (run.running) return <Dot tone="working" />
   let tone = 'bg-good'
   if (run.call.stopped === true || run.task?.status === 'stopped')
     tone = 'border-faint border-[1.5px]'
@@ -47,11 +51,7 @@ export function AgentCard({
 }) {
   const count = tools(run).length
   return (
-    <button
-      type="button"
-      className="group/agent text-muted-foreground hover:text-foreground flex h-7 w-full min-w-0 items-center gap-2.5 text-left text-sm transition-colors duration-120"
-      onClick={() => onOpen(run.call.id)}
-    >
+    <Pressable look="line" className="group/agent w-full" onClick={() => onOpen(run.call.id)}>
       <span className="grid size-3.5 flex-none place-items-center">
         <Mark run={run} />
       </span>
@@ -66,7 +66,7 @@ export function AgentCard({
         {count > 0 && `${count} ${count === 1 ? 'tool' : 'tools'}`}
         <ChevronRightIcon className="size-3.5" />
       </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -91,9 +91,8 @@ export function RunningAgents({
             key={run.call.id}
             className="group/pill bg-muted flex h-6 max-w-[260px] flex-none items-center rounded-full text-xs transition-colors duration-120"
           >
-            <button
-              type="button"
-              className="hover:bg-active flex h-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 transition-colors duration-120"
+            <Pressable
+              className="hover:bg-active flex h-full min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-2"
               data-tip={task?.lastTool == null ? undefined : `Using ${task.lastTool}`}
               data-tip-side="top"
               onClick={() => onOpen(run.call.id)}
@@ -103,18 +102,18 @@ export function RunningAgents({
               {task?.toolUses != null && task.toolUses > 0 && (
                 <span className="text-faint flex-none tabular-nums">{task.toolUses}</span>
               )}
-            </button>
+            </Pressable>
             {onStop && task && (
-              <button
-                type="button"
-                aria-label={`Stop ${run.title}`}
-                data-tip="Stop it"
-                data-tip-side="top"
-                className="text-faint hover:text-foreground hover:bg-active -ml-1.5 mr-0.5 grid size-5 flex-none place-items-center rounded-full transition-colors duration-120"
+              <IconButton
+                size="icon-dot"
+                label={`Stop ${run.title}`}
+                tip="Stop it"
+                tipSide="top"
+                className="text-faint -ml-1.5 mr-0.5"
                 onClick={() => onStop(task.id)}
               >
-                <XIcon className="size-3" />
-              </button>
+                <XIcon />
+              </IconButton>
             )}
           </span>
         )
@@ -138,17 +137,12 @@ export function AgentBar({
   const task = run.task
   return (
     <div className="bg-background flex h-9 flex-none items-center gap-2 border-b px-3 text-sm">
-      <button
-        type="button"
-        aria-label="Back to the chat"
-        className="hover:bg-hover text-muted-foreground hover:text-foreground grid size-6 place-items-center rounded-md transition-colors duration-120"
-        onClick={onBack}
-      >
-        <ArrowLeftIcon className="size-3.5" />
-      </button>
-      <button type="button" className="text-faint hover:text-foreground truncate" onClick={onBack}>
+      <IconButton label="Back to the chat" onClick={onBack}>
+        <ArrowLeftIcon />
+      </IconButton>
+      <TextLink quiet className="text-faint truncate" onClick={onBack}>
         {place}
-      </button>
+      </TextLink>
       <span className="text-label">/</span>
       <span className="truncate">
         <span className="text-faint">{run.kind} · </span>
@@ -156,14 +150,10 @@ export function AgentBar({
       </span>
       <span className="text-label ml-auto flex flex-none items-center gap-3 text-xs">
         {run.running && onStop && task && (
-          <button
-            type="button"
-            className="text-muted-foreground hover:text-foreground bg-muted hover:bg-active inline-flex h-6 items-center gap-1.5 rounded-md px-2 transition-colors duration-120"
-            onClick={() => onStop(task.id)}
-          >
+          <Button type="button" variant="secondary" size="xs" onClick={() => onStop(task.id)}>
             <SquareIcon className="size-2.5 fill-current" />
             Stop
-          </button>
+          </Button>
         )}
         <span>
           <Kbd className="text-label">esc</Kbd> to go back

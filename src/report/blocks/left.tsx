@@ -23,7 +23,7 @@ export function Left({ items, title = 'Left for you' }: Omit<LeftBlock, 'kind'>)
           >
             <span
               aria-hidden
-              className="border-line-strong mt-[3px] size-3.5 flex-none rounded-sm border-[1.5px]"
+              className="border-line-strong mt-0.75 size-3.5 flex-none rounded-sm border-[1.5px]"
             />
             <span className="min-w-0 break-words">
               <Inline text={item} />

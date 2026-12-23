@@ -19,6 +19,7 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { TextLink } from '@/components/ui/text-link'
 import { cn } from '@/lib/utils'
 
 import { Dot } from '../app/status-dot'
@@ -220,28 +221,28 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
   // The title line: the PR's title (it opens the PR), its number, its state when not open.
   const shownTitle = pr?.title ?? sketch?.title ?? ''
   let titleNode: ReactNode = (
-    <button
+    <TextLink
+      quiet
       ref={title}
-      type="button"
-      className="text-foreground decoration-line-strong hover:decoration-foreground min-w-0 cursor-pointer truncate text-left font-medium underline-offset-[3px] transition-[text-decoration-color] duration-120 ease-out hover:underline @max-[420px]/card:line-clamp-2 @max-[420px]/card:whitespace-normal"
+      className="text-foreground min-w-0 truncate font-medium @max-[420px]/card:line-clamp-2 @max-[420px]/card:whitespace-normal"
       title={`${shownTitle}\n${link.url}`}
       onClick={() => openLink(link.url)}
     >
       {shownTitle}
-    </button>
+    </TextLink>
   )
   if (loading) titleNode = <Bar className="w-[min(60%,280px)]" />
   if (unread)
     titleNode = (
-      <button
+      <TextLink
+        quiet
         ref={title}
-        type="button"
-        className="text-muted-foreground min-w-0 cursor-pointer truncate text-left font-medium hover:underline"
+        className="text-muted-foreground min-w-0 truncate font-medium"
         title={link.url}
         onClick={() => openLink(link.url)}
       >
         Pull request
-      </button>
+      </TextLink>
     )
   const badge = state === null ? undefined : BADGE[state]
 
@@ -267,7 +268,7 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
           key={ciTone}
           className={cn(SWAP, ciTone === 'failing' ? 'text-critical-ink' : 'text-muted-foreground')}
         >
-          <span className="grid size-[11px] flex-none place-items-center">
+          <span className="grid size-2.75 flex-none place-items-center">
             <Dot tone={CI_DOT[ciTone]} />
           </span>
           {words === null ? SKETCH_CI[ciTone] : words.text}
@@ -295,8 +296,8 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
   let act: {
     label: string
     icon: ReactNode
-    /** Its button's colour at rest. */
-    rest: string
+    /** Its button at rest. */
+    rest: 'merge' | 'secondary'
     danger: boolean
     question: string
     doing: string
@@ -312,7 +313,7 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
       icon: <GitMergeIcon />,
       label: 'Merge',
       question: mergeQuestion(pr, risky),
-      rest: MERGE,
+      rest: 'merge',
       run: () => void merge(),
       tip: 'Click again to merge · Esc to cancel',
       working: `Merging #${pr.number}${pr.base === '' ? '' : ` into ${pr.base}`}…`,
@@ -324,7 +325,7 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
       icon: <Trash2Icon />,
       label: force ? 'Delete anyway' : 'Delete workspace',
       question: deleteQuestion(owner.name, force),
-      rest: 'bg-secondary text-secondary-foreground hover:bg-active',
+      rest: 'secondary',
       run: () => void remove(),
       tip: 'Click again to delete · Esc to cancel',
       working: `Deleting ${owner.name}…`,
@@ -370,12 +371,13 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
       // A disabled button gets no hover of its own: the tip says why on its wrapper.
       <span className={cn('flex', SWAP)} data-tip={offer.reason} data-tip-align="end">
         {offer.conflicts ? (
-          <Button type="button" size="sm" className={CONFLICTS} disabled>
+          // Nothing to click, but it must read at once, so it keeps full strength.
+          <Button type="button" variant="destructive" className="disabled:opacity-100" disabled>
             <GitMergeIcon />
             Conflicts
           </Button>
         ) : (
-          <Button type="button" size="sm" className={MERGE} disabled>
+          <Button type="button" variant="merge" disabled>
             <GitMergeIcon />
             Merge
           </Button>
@@ -389,13 +391,10 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
         // A new action (Merge, then Delete workspace) is a new button: it fades in.
         key={act.doing}
         ref={button}
+        variant={phase === 'armed' && danger ? 'destructive' : act.rest}
         type="button"
-        size="sm"
         className={cn(
           'grid',
-          phase === 'armed' && danger
-            ? 'bg-critical hover:not-disabled:bg-critical/88 text-white'
-            : act.rest,
           // Working is no rest: the button keeps its colour while it works.
           phase === 'working' && 'disabled:opacity-100',
           SWAP
@@ -424,7 +423,7 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
         </Layer>
         <Layer on={phase === 'armed'}>Confirm</Layer>
         <Layer on={phase === 'working'}>
-          <span className={cn('flex', act.rest === MERGE && '[&_.text-foreground]:text-white')}>
+          <span className={cn('flex', act.rest === 'merge' && '[&_.text-foreground]:text-white')}>
             <Dot tone="working" label={act.doing} />
           </span>
         </Layer>
@@ -438,7 +437,7 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
       type="button"
       variant="ghost"
       size="xs"
-      className="text-current hover:bg-white/70 hover:text-current"
+      className="text-current hover:bg-background/70 hover:text-current"
       disabled={busy}
       onClick={run}
     >
@@ -516,11 +515,6 @@ const SKETCH_CI = {
   passing: 'Checks passed',
   running: 'Checks running',
 } as const
-
-/** `.btn-merge`, as the git panel draws it: GitHub's green; no hover change while disabled. */
-/** Conflicts: nothing to click, but it must read at once, so it keeps full strength. */
-const CONFLICTS = 'bg-critical text-white px-2.5 disabled:opacity-100'
-const MERGE = 'bg-merge text-white hover:bg-merge hover:not-disabled:bg-merge-hover px-2.5'
 
 /** One of the Merge button's labels, stacked: the button keeps the widest one's width. */
 function Layer({ children, on }: { children: ReactNode; on: boolean }) {

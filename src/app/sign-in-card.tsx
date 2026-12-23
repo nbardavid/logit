@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
 
 import { type Provider, PROVIDER_NAMES } from '../model/agents'
 import { AssistantLogo } from './assistant-logo'
@@ -31,19 +32,20 @@ export function useSignIn(run: () => Promise<void>) {
 
 /** Sign in, as a button: a loader while the window is open. */
 export function SignInButton({
-  className,
   label = 'Sign in',
   pending,
+  size,
   start,
 }: {
   pending: boolean
   start: () => void
   label?: string
-  className?: string
+  /** `xs` inside a popover's foot. */
+  size?: 'xs'
 }) {
   const loaders = useLoaderChoice()
   return (
-    <Button variant="outline" size="sm" className={className} disabled={pending} onClick={start}>
+    <Button variant="outline" size={size} disabled={pending} onClick={start}>
       {pending && <BrailleSpinner loader={loaders.working} />}
       {pending ? 'Signing in…' : label}
     </Button>
@@ -66,7 +68,7 @@ export function SignInCard({
   return (
     <div className="bg-background flex flex-col gap-2 rounded-lg border px-3 py-2.5">
       <div className="flex items-center gap-3">
-        <AssistantLogo provider={provider} className="size-[18px] flex-none" />
+        <AssistantLogo provider={provider} className="size-4.5 flex-none" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm font-medium">{name} is signed out</span>
           <span className="text-muted-foreground text-xs">
@@ -77,7 +79,7 @@ export function SignInCard({
         </div>
         <SignInButton pending={pending} start={start} />
       </div>
-      {error !== null && <span className="text-critical-ink text-xs wrap-anywhere">{error}</span>}
+      {error !== null && <ErrorLine>{error}</ErrorLine>}
     </div>
   )
 }

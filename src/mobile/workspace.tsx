@@ -25,6 +25,11 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { Segmented } from '@/components/ui/segmented'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import type { HostList } from '../app/use-host'
@@ -174,28 +179,39 @@ export function WorkspaceScreen({
     <div className="bg-background relative flex h-full flex-col overflow-hidden">
       <header className="pt-safe border-b">
         <div className="flex h-12 items-center gap-1 px-1">
-          <IconButton label="Menu" onClick={onMenu}>
-            <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+          <IconButton label="Menu" size="icon-touch" variant="touch" tip={false} onClick={onMenu}>
+            <MenuIcon />
           </IconButton>
-          <button
-            type="button"
+          <Pressable
             aria-label={`${title}: actions`}
-            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5 text-left transition-colors duration-120"
+            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5"
             onClick={onActions}
           >
-            <span className="text-foreground flex max-w-full items-center gap-1 text-[16px] leading-5 font-semibold">
+            <span className="text-foreground flex max-w-full items-center gap-1 text-touch-lg leading-5 font-semibold">
               <span className="truncate">{title}</span>
-              <ChevronDownIcon className="text-label size-4 flex-none" strokeWidth={2} />
+              <ChevronDownIcon className="text-label size-4 flex-none" />
             </span>
-            <span className="text-label truncate text-[12px] leading-4">
+            <span className="text-label truncate text-touch-xs">
               {project.name} · {word}
             </span>
-          </button>
-          <IconButton label="New chat" onClick={onNewChat}>
-            <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+          </Pressable>
+          <IconButton
+            label="New chat"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={onNewChat}
+          >
+            <PlusIcon />
           </IconButton>
-          <IconButton label="Report" onClick={() => onSide(true)}>
-            <FileTextIcon className="size-[21px]" strokeWidth={1.75} />
+          <IconButton
+            label="Report"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={() => onSide(true)}
+          >
+            <FileTextIcon />
             {(reports.has || pr.value !== null) && (
               <span className="bg-foreground absolute top-2.5 right-2.5 size-1.5 rounded-full" />
             )}
@@ -209,12 +225,7 @@ export function WorkspaceScreen({
           <Quiet>
             <span className="flex flex-col items-center gap-3">
               No chat here yet.
-              <Button
-                variant="outline"
-                className="h-10 rounded-lg px-4 text-[15px]"
-                disabled={!online}
-                onClick={onNewChat}
-              >
+              <Button variant="outline" size="touch" disabled={!online} onClick={onNewChat}>
                 New chat
               </Button>
             </span>
@@ -241,22 +252,22 @@ export function WorkspaceScreen({
       </div>
       <Drawer side="right" open={side} label="Report" onClose={() => onSide(false)}>
         <div className="pt-safe flex h-12 flex-none items-center border-b pr-1 pl-4">
-          <span className="text-foreground flex-1 text-[16px] font-semibold">Report</span>
-          <IconButton label="Close" onClick={() => onSide(false)}>
-            <XIcon className="size-[21px]" strokeWidth={1.75} />
+          <span className="text-foreground flex-1 text-touch-lg font-semibold">Report</span>
+          <IconButton
+            label="Close"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={() => onSide(false)}
+          >
+            <XIcon />
           </IconButton>
         </div>
         {pr.value === null ? (
           <div className="flex h-12 flex-none items-center gap-2.5 border-b px-4">
             <GitPullRequestIcon className="text-label size-4 flex-none" />
-            <span className="text-label flex-1 text-[14px]">No pull request</span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-lg px-3.5 text-[15px]"
-              disabled={!online}
-              onClick={onAskPr}
-            >
+            <span className="text-label flex-1 text-touch">No pull request</span>
+            <Button variant="outline" size="touch" disabled={!online} onClick={onAskPr}>
               Ask for PR
             </Button>
           </div>
@@ -272,28 +283,6 @@ export function WorkspaceScreen({
         </div>
       </Drawer>
     </div>
-  )
-}
-
-/** A 44px round touch target in a bar. */
-export function IconButton({
-  children,
-  label,
-  onClick,
-}: {
-  label: string
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      className="text-foreground active:bg-active relative grid size-11 flex-none place-items-center rounded-full transition-colors duration-120"
-      onClick={onClick}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -329,9 +318,9 @@ export function Drawer({
         aria-label={label}
         inert={!open}
         className={cn(
-          'bg-background absolute inset-y-0 z-30 flex w-[min(86vw,380px)] flex-col transition-[transform,box-shadow] duration-260 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none',
+          'bg-background absolute inset-y-0 z-30 flex w-[min(86vw,380px)] flex-col transition-[transform,box-shadow] duration-260 ease-settle motion-reduce:transition-none',
           side === 'left' ? 'left-0' : 'right-0',
-          open && 'translate-x-0 shadow-[0_0_32px_rgb(0_0_0/0.14)]',
+          open && 'translate-x-0 shadow-dialog',
           !open && side === 'left' && '-translate-x-full',
           !open && side === 'right' && 'translate-x-full'
         )}
@@ -344,7 +333,7 @@ export function Drawer({
 
 function Quiet({ children }: { children: ReactNode }) {
   return (
-    <div className="text-muted-foreground animate-in fade-in grid flex-1 place-items-center px-8 pb-24 text-center text-[15px] duration-160">
+    <div className="text-muted-foreground animate-in fade-in grid flex-1 place-items-center px-8 pb-24 text-center text-touch duration-160">
       {children}
     </div>
   )
@@ -361,26 +350,14 @@ function Tabs({
   onTab: (id: string) => void
 }) {
   return (
-    <div className="phone-scroll-x flex gap-1 overflow-x-auto px-4 pb-2.5" role="tablist">
-      <div className="bg-active flex min-w-full gap-0.5 rounded-[9px] p-0.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={t.id === tab}
-            className={cn(
-              'h-8 min-w-0 flex-1 truncate rounded-[7px] px-3 text-center text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-160',
-              t.id === tab
-                ? 'bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_0.5px_rgb(0_0_0/0.06)]'
-                : 'text-muted-foreground'
-            )}
-            onClick={() => onTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <div className="phone-scroll-x overflow-x-auto px-4 pb-2.5">
+      <Segmented
+        touch
+        label="Chats"
+        options={tabs.map((t) => ({ label: t.label, value: t.id }))}
+        value={tab}
+        onChange={onTab}
+      />
     </div>
   )
 }
@@ -451,16 +428,16 @@ function PrBar({
         ) : (
           <GitPullRequestIcon className="text-label size-4 flex-none" />
         )}
-        <span className="text-foreground flex-none text-[15px] font-medium tabular-nums">
+        <span className="text-foreground flex-none text-touch font-medium tabular-nums">
           #{pr.number}
         </span>
-        <span className={cn('min-w-0 flex-1 truncate text-[14px]', PR_INK[head.tone])}>
+        <span className={cn('min-w-0 flex-1 truncate text-touch', PR_INK[head.tone])}>
           {asking ? `Into ${pr.base}${failing ? ', checks failing' : ''}?` : head.label}
         </span>
         {head.action === 'merge' && !asking && (
           <Button
-            size="sm"
-            className="bg-merge hover:bg-merge h-9 rounded-lg px-4 text-[15px] text-white"
+            size="touch"
+            variant="merge"
             disabled={!online || step === 'merging'}
             onClick={() => setStep('ask')}
           >
@@ -469,20 +446,12 @@ function PrBar({
         )}
         {asking && (
           <span className="animate-in fade-in flex flex-none gap-2 duration-120">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-lg px-3.5 text-[15px]"
-              onClick={() => setStep('idle')}
-            >
+            <Button variant="outline" size="touch" onClick={() => setStep('idle')}>
               No
             </Button>
             <Button
-              size="sm"
-              className={cn(
-                'h-9 rounded-lg px-4 text-[15px] text-white',
-                failing ? 'bg-destructive hover:bg-destructive' : 'bg-merge hover:bg-merge'
-              )}
+              size="touch"
+              variant={failing ? 'destructive' : 'merge'}
               disabled={!online}
               onClick={() => void merge()}
             >
@@ -492,7 +461,7 @@ function PrBar({
         )}
       </div>
       {typeof step === 'object' && (
-        <p className="text-critical-ink -mt-1 pb-2.5 text-[13px] break-words">
+        <p className="text-critical-ink -mt-1 pb-2.5 text-touch-xs break-words">
           Couldn&rsquo;t merge: {step.error}
         </p>
       )}
@@ -523,8 +492,8 @@ function PermissionRow({
           <Dot tone="waiting" />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-foreground text-[15px] font-medium">{permission.toolName}</span>
-          <code className="text-foreground line-clamp-4 font-mono text-[13px] leading-[18px] whitespace-pre-wrap wrap-anywhere">
+          <span className="text-foreground text-touch font-medium">{permission.toolName}</span>
+          <code className="text-foreground line-clamp-4 font-mono text-touch-xs whitespace-pre-wrap wrap-anywhere">
             {toolSummary(permission.toolName, permission.input, cwd) || permission.description}
           </code>
         </div>
@@ -532,7 +501,8 @@ function PermissionRow({
       <div className="flex gap-2">
         <Button
           variant="outline"
-          className="h-10 flex-1 rounded-lg text-[15px]"
+          size="touch"
+          className="flex-1"
           disabled={disabled}
           onClick={() => onAnswer('deny')}
         >
@@ -541,7 +511,8 @@ function PermissionRow({
         {permission.suggestions.length > 0 && (
           <Button
             variant="secondary"
-            className="h-10 flex-1 rounded-lg text-[15px]"
+            size="touch"
+            className="flex-1"
             disabled={disabled}
             onClick={() => onAnswer('always')}
           >
@@ -549,7 +520,8 @@ function PermissionRow({
           </Button>
         )}
         <Button
-          className="h-10 flex-1 rounded-lg text-[15px]"
+          size="touch"
+          className="flex-1"
           disabled={disabled}
           onClick={() => onAnswer('allow')}
         >
@@ -705,17 +677,18 @@ function Composer({
   return (
     <div className="px-3 pt-2">
       {error !== null && (
-        <p className="text-critical-ink animate-in fade-in px-1 pb-1.5 text-[13px] duration-160">
+        <ErrorLine touch className="px-1 pb-1.5">
           Couldn&rsquo;t send: {error}
-        </p>
+        </ErrorLine>
       )}
       <div
         className={cn(
-          'bg-background focus-within:border-line-strong flex items-end gap-2 rounded-[22px] border py-1 pr-1 pl-4 transition-[border-color,opacity] duration-120',
+          'bg-background focus-within:border-line-strong flex items-end gap-2 rounded-touch border py-1 pr-1 pl-4 transition-[border-color,opacity] duration-120',
           !online && 'opacity-60'
         )}
       >
-        <textarea
+        <Textarea
+          look="bare"
           ref={field}
           rows={1}
           value={draft}
@@ -723,22 +696,19 @@ function Composer({
           placeholder={placeholder}
           aria-label="Message"
           enterKeyHint="enter"
-          className="placeholder:text-faint text-foreground min-h-[34px] flex-1 resize-none bg-transparent py-[7px] leading-5 outline-none select-text"
+          className="min-h-[34px] py-[7px] text-touch-lg leading-5"
           onChange={(e) => setDraft(e.target.value)}
         />
-        <Button
-          size="icon"
-          aria-label={stop ? 'Stop' : 'Send'}
-          className="size-[34px] flex-none rounded-full disabled:opacity-30"
+        <IconButton
+          size="icon-send"
+          label={stop ? 'Stop' : 'Send'}
           disabled={!online || (stop ? stopping : text === '' && !question)}
           onClick={submit}
+          tip={false}
+          variant="default"
         >
-          {stop ? (
-            <SquareIcon className="size-3.5 fill-current" />
-          ) : (
-            <ArrowUpIcon className="size-[18px]" strokeWidth={2.25} />
-          )}
-        </Button>
+          {stop ? <SquareIcon className="size-3.5 fill-current" /> : <ArrowUpIcon />}
+        </IconButton>
       </div>
     </div>
   )

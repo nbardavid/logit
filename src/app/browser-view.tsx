@@ -11,7 +11,8 @@ import {
 } from 'lucide-react'
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 import type { Artifact } from '../model/catalog'
@@ -45,7 +46,8 @@ export function AddressField({
   const [text, setText] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   return (
-    <input
+    <Input
+      look="bare"
       ref={input}
       type="text"
       spellCheck={false}
@@ -53,7 +55,7 @@ export function AddressField({
       autoCorrect="off"
       aria-label="Address"
       placeholder="Type an address or search"
-      className="hover:bg-foreground/6 focus:bg-background focus:ring-border h-7 w-full min-w-0 rounded-lg px-2.5 text-sm outline-none transition-colors duration-120 placeholder:text-faint focus:ring-1"
+      className="hover:bg-foreground/6 focus:bg-background focus:ring-border h-7 rounded-lg px-2.5 transition-colors duration-120 focus:ring-1"
       value={text ?? shortAddress(address)}
       onFocus={(e) => {
         setText(address)
@@ -121,16 +123,9 @@ export function BrowserView({
   const [picking, setPicking] = useState(false)
   useEffect(() => setPicking(false), [artifact.url])
   const tool = (label: string, icon: ReactNode, run: () => void) => (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      data-tip={label}
-      data-tip-side="top"
-      onClick={run}
-    >
+    <IconButton label={label} tipSide="top" onClick={run}>
       {icon}
-    </Button>
+    </IconButton>
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -150,22 +145,20 @@ export function BrowserView({
             onGo={(url) => void invoke('browser_navigate', { id, url }).catch(() => {})}
           />
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <IconButton
           aria-expanded={picking}
-          aria-label={`${artifact.title || 'Artifact'}: choose another page`}
-          data-tip="Pages"
-          data-tip-side="top"
+          label={`${artifact.title || 'Artifact'}: choose another page`}
+          tip="Pages"
+          tipSide="top"
           onClick={() => setPicking((p) => !p)}
         >
           <ChevronDownIcon
             className={cn(
-              'size-4 transition-transform duration-250 ease-out',
+              'size-4 transition-transform duration-240 ease-out',
               picking && 'rotate-180'
             )}
           />
-        </Button>
+        </IconButton>
         {tool('Open in browser', <ArrowUpRightIcon className="size-4" />, () => {
           void openUrl(address).catch(() => {})
         })}

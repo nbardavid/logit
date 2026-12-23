@@ -3,9 +3,12 @@ import { ChevronDownIcon, CloudIcon, GitBranchIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { pickerTrigger } from '@/components/ui/combobox'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { ErrorLine } from '@/components/ui/error-line'
 import { Kbd } from '@/components/ui/kbd'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
+import { Textarea } from '@/components/ui/textarea'
 import { keyedCache, useCached } from '@/lib/keyed-cache'
 import { cn } from '@/lib/utils'
 
@@ -181,9 +184,9 @@ export function NewWorkspace(props: Props) {
           }
         }}
       >
-        <div className="border-border flex h-12 flex-none items-center gap-2 border-b px-2.5">
+        <div className="border-border flex h-12 flex-none items-center gap-2 border-b px-2">
           <Menu>
-            <MenuTrigger className="group hover:bg-hover data-popup-open:bg-hover inline-flex h-8 items-center gap-2 rounded-lg pr-2 pl-[7px] text-sm font-medium transition-colors duration-120">
+            <MenuTrigger className={cn(pickerTrigger, 'gap-2')}>
               {project && <ProjectAvatar name={project.name} />}
               {project?.name ?? 'Project'}
               <ChevronDownIcon className="text-label size-3.5 flex-none" />
@@ -211,7 +214,7 @@ export function NewWorkspace(props: Props) {
           {base !== null && (
             <span className="animate-in fade-in flex duration-160 ease-out">
               <Combo
-                className="text-muted-foreground h-7 pr-1.5 pl-2 font-mono text-xs font-normal"
+                className="text-muted-foreground font-mono text-xs font-normal"
                 align="end"
                 alignOffset={6}
                 popupClassName="w-[280px]"
@@ -238,9 +241,10 @@ export function NewWorkspace(props: Props) {
             field.current?.focus()
           }}
         />
-        <textarea
+        <Textarea
           ref={field}
-          className="text-foreground placeholder:text-label max-h-[50vh] min-h-32 resize-none border-0 bg-transparent p-4 text-md outline-none select-text"
+          look="bare"
+          className="max-h-[50vh] min-h-32 flex-initial p-4 text-md"
           value={prompt}
           placeholder="What do you want to work on?"
           disabled={busy}
@@ -259,23 +263,18 @@ export function NewWorkspace(props: Props) {
           }}
         />
         {error !== null && (
-          <div
-            key={error}
-            className="text-critical-ink animate-in fade-in slide-in-from-top-[2px] px-4 pb-2 text-sm duration-300 ease-out"
-          >
+          <ErrorLine key={error} className="px-4 pb-2">
             {error}
-          </div>
+          </ErrorLine>
         )}
-        <div className="flex h-12 flex-none items-center gap-3 pr-2.5 pl-2">
+        <div className="flex h-12 flex-none items-center gap-3 px-2">
           <ModelSelect value={props.selection} models={props.models} onChange={props.onSelection} />
           {project?.boat && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               aria-pressed={boat}
-              className={cn(
-                'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-120',
-                boat ? 'bg-active text-foreground' : 'text-muted-foreground hover:bg-hover'
-              )}
               data-tip="Run its agent on a Boat sandbox instead of this Mac"
               onClick={() => {
                 setOnBoat(!onBoat)
@@ -284,7 +283,7 @@ export function NewWorkspace(props: Props) {
             >
               <CloudIcon className="size-3.5" />
               On Boat
-            </button>
+            </Button>
           )}
           <span className="min-w-0 flex-1" />
           <span className="text-faint text-xs">
@@ -292,7 +291,7 @@ export function NewWorkspace(props: Props) {
               ? 'Starts without a prompt'
               : '⇧↩ new line'}
           </span>
-          <Button size="sm" disabled={busy} onClick={create}>
+          <Button disabled={busy} onClick={create}>
             {/* Both labels share one cell: the button keeps its width as they cross-fade. */}
             <span className="grid">
               <span
@@ -303,7 +302,7 @@ export function NewWorkspace(props: Props) {
                 )}
               >
                 Create
-                <Kbd className="text-white/60">↩</Kbd>
+                <Kbd onInk>↩</Kbd>
               </span>
               <span
                 aria-hidden={!busy}

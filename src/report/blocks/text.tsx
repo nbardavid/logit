@@ -1,5 +1,7 @@
 import { Fragment } from 'react'
 
+import { TextLink } from '@/components/ui/text-link'
+
 import type { TextBlock } from './types'
 
 import { BlockHead, has, Inline, isWeb, openLink } from './primitives'
@@ -17,15 +19,14 @@ function LinkLine({ links }: { links: NonNullable<TextBlock['links']> }) {
                 ·
               </span>
             )}
-            <button
-              type="button"
+            <TextLink
               disabled={!web}
               title={web ? link.url : `Not a web link, so it won't open: ${link.url}`}
-              className="decoration-line-strong enabled:hover:text-foreground enabled:hover:decoration-foreground max-w-full truncate underline underline-offset-[3px] transition-[color,text-decoration-color] duration-120 ease-out disabled:cursor-default disabled:no-underline"
+              className="max-w-full truncate"
               onClick={() => openLink(link.url)}
             >
               {has(link.label) ? link.label : link.url}
-            </button>
+            </TextLink>
           </Fragment>
         )
       })}

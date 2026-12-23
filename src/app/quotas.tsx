@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
@@ -28,10 +30,10 @@ function ago(ms: number) {
 function WindowRow({ window }: { window: UsageWindow }) {
   const percent = window.percent ?? 0
   return (
-    <div className="flex flex-col gap-[3px]">
+    <div className="flex flex-col gap-0.75">
       <div className="flex items-center gap-2.5">
         <span className="w-[60px] flex-none font-medium">{window.label}</span>
-        <span className="bg-hover h-[5px] flex-1 overflow-hidden rounded-full">
+        <span className="bg-hover h-1.25 flex-1 overflow-hidden rounded-full">
           <span
             className={cn('block h-full rounded-full', barTone(percent))}
             style={{ width: `${percent}%` }}
@@ -41,7 +43,7 @@ function WindowRow({ window }: { window: UsageWindow }) {
           {window.percent === null ? '—' : `${Math.round(percent)}%`}
         </span>
       </div>
-      <div className="text-muted-foreground flex flex-wrap gap-x-2.5 gap-y-0.5 pl-[70px] text-xs">
+      <div className="text-muted-foreground flex flex-wrap gap-x-2.5 gap-y-0.5 pl-17.5 text-xs">
         {window.timeRemaining !== null && <span>resets in {window.timeRemaining}</span>}
         {window.pace && (
           <span className={paceTone(window.pace.stage)}>
@@ -123,7 +125,9 @@ export function Quotas({
   return (
     <div className="flex min-w-0 flex-[0_1_auto]">
       <Popover>
-        <PopoverTrigger className="text-faint hover:text-muted-foreground hover:bg-hover data-popup-open:bg-hover inline-flex h-7 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs whitespace-nowrap transition-[background-color,color,scale] duration-120 active:scale-[0.96]">
+        <PopoverTrigger
+          render={<Button variant="ghost" size="sm" className="max-w-full overflow-hidden" />}
+        >
           {tight ? (
             <span
               key={`${current}|${tight.label}`}
@@ -160,11 +164,7 @@ export function Quotas({
               />
             </div>
           ))}
-          {error !== null && (
-            <div className="text-critical-ink animate-in fade-in py-3 text-xs duration-160 ease-out [overflow-wrap:anywhere]">
-              {error}
-            </div>
-          )}
+          {error !== null && <ErrorLine className="py-3">{error}</ErrorLine>}
         </PopoverContent>
       </Popover>
     </div>

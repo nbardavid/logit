@@ -3,9 +3,13 @@
 // order with its Parked group folded at its foot); the panel from the right is its Report and
 // PR. A swipe opens either side and closes it again; the system's back closes it too.
 import { invoke } from '@tauri-apps/api/core'
-import { BellIcon, ChevronRightIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
+import { BellIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import type { HostList } from '../app/use-host'
@@ -31,7 +35,7 @@ import { promptInstall, useInstallOffer } from './install'
 import { hostSignals, isIos, isStandalone, listSections, pushAllowed, showInstall } from './model'
 import { fromB64 } from './pairing'
 import { MacMark, StatusLine, useNetwork } from './status-bar'
-import { Drawer, IconButton, WorkspaceScreen } from './workspace'
+import { Drawer, WorkspaceScreen } from './workspace'
 
 const NO_LIST: HostList = { chats: [], terms: [] }
 
@@ -399,14 +403,20 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
           <div className="flex h-full flex-col">
             <header className="pt-safe border-b">
               <div className="flex h-12 items-center gap-1 px-1">
-                <IconButton label="Menu" onClick={() => openSide('left')}>
-                  <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+                <IconButton
+                  label="Menu"
+                  size="icon-touch"
+                  variant="touch"
+                  tip={false}
+                  onClick={() => openSide('left')}
+                >
+                  <MenuIcon />
                 </IconButton>
-                <span className="text-foreground flex-1 text-[16px] font-semibold">logit</span>
+                <span className="text-foreground flex-1 text-touch-lg font-semibold">logit</span>
               </div>
             </header>
             {banner}
-            <div className="text-muted-foreground grid flex-1 place-items-center px-8 pb-24 text-center text-[15px]">
+            <div className="text-muted-foreground grid flex-1 place-items-center px-8 pb-24 text-center text-touch">
               {loaded.kind === 'loading' ? <Dot tone="working" /> : 'Pick a workspace in the menu.'}
             </div>
           </div>
@@ -415,13 +425,17 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       <Drawer side="left" open={side === 'left'} label="Workspaces" onClose={closeSide}>
         <header className="pt-safe flex-none">
           <div className="flex h-13 items-center gap-3 px-4">
-            <h1 className="text-foreground flex-1 text-[22px] leading-7 font-bold tracking-[-0.01em]">
-              logit
-            </h1>
+            <h1 className="text-foreground flex-1 text-touch-title font-semibold">logit</h1>
             <MacMark status={status} />
             <span className="-mr-2">
-              <IconButton label="New workspace" onClick={() => setComposing(true)}>
-                <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+              <IconButton
+                label="New workspace"
+                size="icon-touch"
+                variant="touch"
+                tip={false}
+                onClick={() => setComposing(true)}
+              >
+                <PlusIcon />
               </IconButton>
             </span>
           </div>
@@ -430,7 +444,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             <div className="flex flex-col gap-2 px-4 pt-1 pb-3">
               {installable && (
                 <Offer
-                  icon={<DownloadIcon className="size-4" strokeWidth={2} />}
+                  icon={<DownloadIcon className="size-4" />}
                   label="Install logit"
                   hint="On your home screen"
                   onClick={() => void promptInstall().catch(() => {})}
@@ -438,7 +452,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
               )}
               {canAsk && (
                 <Offer
-                  icon={<BellIcon className="size-4" strokeWidth={2} />}
+                  icon={<BellIcon className="size-4" />}
                   label="Turn on notifications"
                   hint="When an agent needs you"
                   onClick={() => void askNotifications()}
@@ -478,7 +492,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
                 )
               )}
               {catalog.workspaces.length === 0 && loaded.kind !== 'loading' && (
-                <p className="text-muted-foreground px-8 pt-24 text-center text-[15px]">
+                <p className="text-muted-foreground px-8 pt-24 text-center text-touch">
                   No workspaces yet. Start one with +.
                 </p>
               )}
@@ -487,13 +501,12 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
         </main>
       </Drawer>
       {actionFailed !== null && (
-        <button
-          type="button"
-          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-left text-[15px] shadow-lg duration-160"
+        <Pressable
+          className="bg-foreground text-background animate-in fade-in absolute inset-x-4 bottom-24 z-40 rounded-xl px-4 py-3 text-touch shadow-popover duration-160"
           onClick={() => setActionFailed(null)}
         >
           {actionFailed}
-        </button>
+        </Pressable>
       )}
       <NewWorkspaceSheet
         open={composing}
@@ -573,7 +586,7 @@ function Section({
     <section className="pb-2">
       <h2
         className={cn(
-          'flex h-10 items-end gap-2 px-4 pb-2 text-[13px] font-semibold',
+          'flex h-10 items-end gap-2 px-4 pb-2 text-touch-xs font-semibold',
           warn ? 'text-warn-ink' : 'text-faint'
         )}
       >
@@ -590,29 +603,17 @@ function Parked({ children, count }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div>
-      <button
-        type="button"
+      <Pressable
+        look="touch-row"
         aria-expanded={open}
-        className="text-muted-foreground active:bg-active flex h-11 w-full items-center gap-2.5 px-4 text-[15px] transition-colors duration-120"
+        className="text-muted-foreground"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="grid size-3.5 place-items-center">
-          <ChevronRightIcon
-            className={cn('size-4 transition-transform duration-180', open && 'rotate-90')}
-          />
-        </span>
+        <Chevron open={open} />
         Parked
         <span className="text-label tabular-nums">{count}</span>
-      </button>
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,opacity] duration-180 ease-in-out motion-reduce:transition-[opacity]',
-          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-        )}
-        inert={!open}
-      >
-        <div className="min-h-0 overflow-hidden">{children}</div>
-      </div>
+      </Pressable>
+      <Collapse open={open}>{children}</Collapse>
     </div>
   )
 }
@@ -686,11 +687,11 @@ function Row({
   const bold = !paused && (asks || signal === 'done')
   const tint = asks && tone !== null ? TINT[tone] : undefined
   return (
-    <button
-      type="button"
+    <Pressable
+      look="touch-row"
       disabled={disabled}
       data-workspace={ws.id}
-      className="active:bg-active relative isolate flex h-11 w-full items-center gap-2.5 pr-4 text-left transition-colors duration-120"
+      className="relative isolate disabled:opacity-100"
       style={{ paddingLeft: 16 + depth * STEP }}
       onClick={() => {
         if (!press.fired()) onOpen()
@@ -713,7 +714,7 @@ function Row({
         // The hairline elbow from the workspace that started it.
         <span
           aria-hidden="true"
-          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-[4px] border-b border-l"
+          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-sm border-b border-l"
           style={{ left: 16 + (depth - 1) * STEP + 6 }}
         />
       )}
@@ -723,7 +724,7 @@ function Row({
       {project !== undefined && <ProjectAvatar name={project.name} size="sm" />}
       <span
         className={cn(
-          'min-w-0 flex-1 truncate text-[16px] leading-5',
+          'min-w-0 flex-1 truncate text-touch-lg leading-5',
           bold ? 'text-foreground font-semibold' : 'text-ink-soft',
           paused && 'opacity-60'
         )}
@@ -732,7 +733,7 @@ function Row({
       </span>
       <span
         className={cn(
-          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-[13px] tabular-nums',
+          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-touch-xs tabular-nums',
           paused && 'opacity-60'
         )}
       >
@@ -764,7 +765,7 @@ function Row({
         )}
         <span className="flex-none">{ageLabel(facts.activeAt, now)}</span>
       </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -781,14 +782,14 @@ function Offer({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
-      className="bg-active text-foreground animate-in fade-in flex h-11 w-full items-center gap-3 rounded-[10px] px-3.5 text-left text-[15px] font-medium duration-200 active:opacity-70"
+    <Pressable
+      look="touch-row"
+      className="bg-active text-foreground animate-in fade-in gap-3 rounded-lg px-3.5 font-medium duration-200 active:opacity-70"
       onClick={onClick}
     >
       <span className="text-muted-foreground grid size-4 flex-none place-items-center">{icon}</span>
       <span className="flex-1 truncate">{label}</span>
-      <span className="text-label flex-none truncate text-[13px] font-normal">{hint}</span>
-    </button>
+      <span className="text-label flex-none truncate text-touch-xs font-normal">{hint}</span>
+    </Pressable>
   )
 }
