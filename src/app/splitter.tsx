@@ -77,7 +77,7 @@ export function Splitter({
   return (
     <div
       className={cn(
-        'relative z-2 flex-none cursor-col-resize before:absolute before:inset-y-0 after:absolute after:inset-y-3 after:left-1/2 after:w-px after:-translate-x-1/2 after:rounded-full after:bg-transparent after:transition-[background-color] after:duration-150 hover:after:bg-line-strong focus-visible:outline-none focus-visible:after:bg-line-strong active:after:bg-line-strong',
+        'relative z-2 flex-none cursor-col-resize before:absolute before:inset-y-0 after:absolute after:inset-y-3 after:left-1/2 after:w-px after:-translate-x-1/2 after:rounded-full after:bg-transparent after:transition-[background-color] after:duration-160 hover:after:bg-line-strong focus-visible:outline-none focus-visible:after:bg-line-strong active:after:bg-line-strong',
         direction === 1
           ? 'before:-right-2.5 before:-left-1.5'
           : 'before:-left-2.5 before:-right-1.5',

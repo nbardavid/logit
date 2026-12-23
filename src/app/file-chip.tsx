@@ -1,15 +1,12 @@
 import { FileCodeIcon, FileImageIcon, FileTextIcon } from 'lucide-react'
 
+import { Pressable } from '@/components/ui/pressable'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import type { ChangedFile } from '../chat/model'
 
-/** A changed file under a finished exchange: its icon, its name, its +/−. */
-export const CHIP =
-  'group/chip inline-flex h-6 max-w-full items-center gap-1.5 rounded-md px-1.5 transition-colors duration-120 hover:bg-hover'
-
 function FileIcon({ path }: { path: string }) {
-  const cls = 'text-label size-[13px] flex-none'
+  const cls = 'text-label size-3.5 flex-none'
   if (/\.(png|jpe?g|gif|svg|webp|ico|icns|avif)$/i.test(path))
     return <FileImageIcon className={cls} />
   if (/\.(md|mdx|txt|rst|csv|log)$/i.test(path) || !/\.[a-z0-9]+$/i.test(path))
@@ -17,10 +14,11 @@ function FileIcon({ path }: { path: string }) {
   return <FileCodeIcon className={cls} />
 }
 
+/** A changed file under a finished exchange: its icon, its name, its +/−. */
 export function FileChip({ file, onOpen }: { file: ChangedFile; onOpen?: () => void }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<button type="button" className={CHIP} onClick={onOpen} />}>
+      <TooltipTrigger render={<Pressable look="chip" className="group/chip" onClick={onOpen} />}>
         <FileIcon path={file.path} />
         <span className="text-muted-foreground group-hover/chip:text-foreground truncate text-xs transition-colors duration-120">
           {file.path.split('/').pop()}

@@ -5,6 +5,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Slider } from '@/components/ui/slider'
 
 /** The stored picture's side, in pixels: sharp at 2× in the settings title. */
 const SIDE = 96
@@ -120,7 +121,7 @@ export function SquareCrop({
   return (
     <div className="flex items-center gap-6">
       <div
-        className="bg-well relative flex-none cursor-grab touch-none overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_var(--border)] select-none active:cursor-grabbing"
+        className="bg-well relative flex-none cursor-grab touch-none overflow-hidden rounded-lg shadow-hairline select-none active:cursor-grabbing"
         style={{ height: FRAME, width: FRAME }}
         onPointerDown={down}
         onPointerMove={move}
@@ -139,24 +140,21 @@ export function SquareCrop({
         <span className="text-muted-foreground text-xs">
           Drag to frame it; scroll or slide to zoom.
         </span>
-        <input
-          type="range"
-          aria-label="Zoom"
+        <Slider
+          label="Zoom"
           min={1}
           max={MAX_ZOOM}
           step={0.01}
           value={zoom}
-          className="accent-foreground w-48"
-          onChange={(e) => zoomTo(Number(e.target.value))}
+          format={(v) => `${v.toFixed(1)}×`}
+          onLive={zoomTo}
+          onCommit={zoomTo}
         />
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            onClick={() => onDone(cut(img, -at.x / scale, -at.y / scale, FRAME / scale))}
-          >
+          <Button onClick={() => onDone(cut(img, -at.x / scale, -at.y / scale, FRAME / scale))}>
             Use
           </Button>
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         </div>

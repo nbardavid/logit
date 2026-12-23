@@ -1,6 +1,7 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { keyedCache } from '@/lib/keyed-cache'
 import { cn } from '@/lib/utils'
@@ -252,19 +253,20 @@ function Row({ act, busy, error, hot, loader, onHover, onRun, server }: RowProps
       {busyLabel === null ? (
         <span className="flex flex-none items-center gap-1">
           {actionsFor(server).map((action, i) => (
-            <button
+            <Button
               key={action}
               type="button"
+              variant="ghost"
               tabIndex={-1}
               className={cn(
-                'text-muted-foreground hover:bg-background hover:text-foreground h-7 rounded-md px-2 text-sm transition-colors duration-120',
-                i === act && 'bg-background text-foreground shadow-[0_0_0_1px_var(--line-strong)]',
+                'hover:bg-background',
+                i === act && 'bg-background text-foreground shadow-pill',
                 action === 'sign-out' && 'hover:text-critical-ink'
               )}
               onClick={() => onRun(action)}
             >
               {ACTION_LABEL[action]}
-            </button>
+            </Button>
           ))}
         </span>
       ) : (

@@ -25,8 +25,8 @@ const LINE = {
   del: { row: 'bg-critical-wash', text: 'text-critical-ink' },
   hunk: { row: 'bg-chrome text-faint mt-2 first:mt-0', text: '' },
 } as const
-/** Both columns' bars: 40px, their text on the file rows' 20px inset. */
-const bar = 'flex h-bar flex-none items-center gap-2 border-b pr-3 pl-5'
+/** Both columns' bars, their text on the axis of the files' names (8px in, then the row's 8). */
+const bar = 'flex h-bar flex-none items-center gap-2 border-b px-4'
 const lineNo = 'text-faint pr-2 text-right tabular-nums'
 
 /**

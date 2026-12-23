@@ -59,14 +59,16 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Sidebar: Parked group folds / unfolds           | 180ms     | ease-in-out | grid rows and fade, the chevron turns                   |
 | "Needs you": ⌘0 finds nothing                   | 160ms     | ease-out    | label cross-fades to "Nothing needs you", 1.6s, back    |
 | Phone: menu, side panel, sheet (dragged)        | per frame | none        | the panel follows the finger, its veil with it          |
-| Phone: the same, let go or opened by a button   | 260ms     | soft out    | lands open or shut, by distance and the finger's speed  |
-| Window colour picker (enter / exit)             | 150 / 110 | out / in    | the popover's: fade + zoom 0.98 from the anchor / fade  |
+| Phone: the same, let go or opened by a button   | 260ms     | settle      | lands open or shut, by distance and the finger's speed  |
+| Window colour picker (enter / exit)             | 160 / 110 | out / in    | the popover's: fade + zoom 0.98 from the anchor / fade  |
 | Window colour: a drag on the field or a slider  | per frame | none        | the ground follows each frame (CSS variables on rAF)    |
 | Window colour: a preset or an arrow key         | ~400ms    | spring      | Yab's 0.27 s / 0.65 spring, a little past and back      |
 | Window colour: − / +                            | ~250ms    | spring      | linked dots part or close up (Yab's 0.2 s / 0.75)       |
 | Window colour: preset pages ‹ ›                 | ~450ms    | spring      | slide a page, no give (Yab's 0.32 s / 1)                |
 
-- "settle" is `--ease-settle` (`cubic-bezier(0.2, 0, 0, 1)`): long, soft landings.
+- "settle" is `ease-settle` (`cubic-bezier(0.2, 0, 0, 1)`): long, soft landings.
+- One scale of durations: 110, 120, 160, 180, 200, 240, 260 and 300ms. Four curves:
+  `ease-out` (soft out), `ease-in-out`, `ease-settle`, `ease-glide`.
 - Animate `opacity` and `transform`; animate size only where the layout must move.
 - Nothing above 300ms, except Clean up's send-off, which plays once the worktree is gone and
   blocks nothing, a sidebar row's flash, a notification that moves nothing, and the chat
@@ -112,10 +114,14 @@ Every surface is designed in all its states before it ships:
 Colours, radii, shadows and type live as CSS variables in `src/styles.css` and are used
 through Tailwind utilities (`bg-background`, `text-muted-foreground`, `border-border`,
 `text-faint`, `bg-ground`, `h-bar`, `h-gap`, `shadow-sheet`…). No raw hex in components; add a
-token when one is missing (the exceptions: the workspace colours in `model/names.ts`, the
-project avatar tones and the terminal theme). Light only for now; themes come from the same
-variables. Change a value here and in `styles.css` together; `?gallery` in the browser preview
-shows them all.
+token when one is missing. Light only for now; themes come from the same variables. Change a
+value here and in `styles.css` together; `?gallery` in the browser preview shows them all.
+
+**The system is enforced.** `src/design-system.test.ts` runs with `bun test` and refuses a
+size, corner, shadow, weight, colour, duration or icon stroke made up in a component, and a
+`Button` given its own height, corner or text size. The few exceptions (the workspace
+colours, the avatar tones, the terminal theme, the window colour picker…) are listed there,
+each with its reason; one that is no longer used fails the test too.
 
 **Surfaces are neutral, inks are warm.** Fills carry no beige; the warmth is in the text.
 
@@ -186,7 +192,12 @@ never for file names.
 | `text-lg`    | 20 / 28     | 600       | empty-state titles only                                                                                  |
 | `text-mono`  | 12.5 / 20   | 400       | code blocks, diffs, a tool's target (with `font-mono`); 13 for inline code in prose, 12 inline in chrome |
 
-`text-2xs` and `text-lg` carry their weight; the others take `font-medium` or
+The phone (`src/mobile`) is a step up, for a thumb's distance: `text-touch-xs` 13 / 18 (meta),
+`text-touch` 15 / 20 (chrome), `text-touch-lg` 16 / 22 (rows, fields: iOS zooms into a field
+set smaller), `text-touch-title` 22 / 28 (a screen's title).
+
+Weights are 400, 500 and 600, never bold. Icons share one stroke, 1.5 (1.75 on the phone), set
+once per window. `text-2xs` and `text-lg` carry their weight; the others take `font-medium` or
 `font-semibold` where the table allows. No arbitrary sizes, line heights or tracking
 (`text-[13.5px]`, `leading-[22px]`): the scale's steps (`leading-4.5`, `leading-5.5`,
 `tracking-wide`) cover them.
@@ -228,8 +239,10 @@ Text on a wash uses the ink, never the plain status colour.
 
 `--radius` is 8px. `rounded-sm` 4 (inline code, key caps), `rounded-md` 6 (rows, chips,
 small buttons), `rounded-lg` 8 (buttons, cards, the composer, code blocks), `rounded-xl` 12
-(the sheets, menus, popovers, ⌘P, the ⌘N dialog, the composer). The sidebar's pill rows 7px,
-the segmented control's track 7px around 5px items. Nothing else: `rounded-2xl` and up don't exist.
+(the sheets, menus, popovers, ⌘P, the ⌘N dialog). `rounded-folder` 11 is a project's box in the
+sidebar (its rows' 8 plus its 3px of padding), `rounded-touch` 22 the phone's composer
+and its scan frame. The segmented control's track is `lg` around `md` items. Nothing else:
+`rounded-2xl` and up don't exist.
 `rounded-full` for dots, bars and ticks.
 
 ### Heights
@@ -255,18 +268,70 @@ blocks in a turn 12px apart, the column 680px. Controls inside bars: `h-7`. Stat
   ring at 6 %, a tight 1–3px contact shadow at 6 % and a wide, low ambient one (40px blur,
   10px in, 14 %). Never a hard edge.
 - `shadow-pill`: the selected sidebar row and the segmented control's current item.
+- `shadow-knob`: what the pointer drags, a switch's and a slider's knob.
+- `shadow-hairline`: the inner edge of a picture or a tinted tile (avatars, wells).
 - `shadow-composer` (`-focus`): the composer, a 1px `input` ring and a soft 16px drop.
 - Code blocks, command cards and tool output have none, and no border either.
 
+### Components
+
+This is the closed list every screen is composed from: the window, the report and the phone.
+When a screen needs something, in this order:
+
+1. **Use** what is here.
+2. **Extend** it when it nearly does: a variant or a size on the base, its line below and its
+   place in the gallery (`src/dev/gallery.tsx`), in the same change.
+3. **Never copy.** No `<button>`, `<input>`, fold or chevron written in a screen, no second
+   component under another name. `src/design-system.test.ts` refuses it and names the base to
+   use; its few exceptions are counted, each with its reason.
+
+Every file is in `src/components/ui/`.
+
+| Component                     | File                | Use it for                                                                                                                                                                                            |
+| ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                      | `button.tsx`        | An action in words. `default` ink, the one that matters; `secondary`; `outline`; `ghost`; `destructive`; `merge`, for Merge alone; `quiet`, words alone (Skip, Stage all); `touch`, the phone's bars. |
+| `IconButton`                  | `icon-button.tsx`   | An action that is an icon alone. Its `label` is its name and its tip. 28, 24 or 20px; `icon-dot` on a picture's corner; `icon-touch` and `icon-send` on the phone.                                    |
+| `Pressable`                   | `pressable.tsx`     | What is clicked and is not a button: a `row`, an `option` the arrows drive, a transcript `line`, a `chip`, a `picture`, the phone's `touch-row`.                                                      |
+| `TextLink`                    | `text-link.tsx`     | Words that open something. `quiet`: underlined under the pointer only (a title, an address).                                                                                                          |
+| `CopyButton`                  | `copy-button.tsx`   | Copies and shows a check for 1.2s. `useCopy` and `CopyMark` for one with words.                                                                                                                       |
+| `Input`                       | `input.tsx`         | One line of text. `bare` inside a surface that is the field; `touch` on the phone.                                                                                                                    |
+| `Textarea`                    | `textarea.tsx`      | Several lines, the same three looks.                                                                                                                                                                  |
+| `SearchRow`, `NoMatch`        | `search-row.tsx`    | The search at the top of a list, and what the list says when nothing matches.                                                                                                                         |
+| `Switch`                      | `switch.tsx`        | On or off, applied at once.                                                                                                                                                                           |
+| `Slider`                      | `slider.tsx`        | A value by feel.                                                                                                                                                                                      |
+| `Stepper`                     | `stepper.tsx`       | An exact number.                                                                                                                                                                                      |
+| `Segmented`                   | `segmented.tsx`     | Two to five short values, side by side; `touch` on the phone.                                                                                                                                         |
+| `SelectMenu`                  | `select-menu.tsx`   | One of a list of values.                                                                                                                                                                              |
+| `NativeSelect`                | `native-select.tsx` | The same on the phone, with the system's wheel.                                                                                                                                                       |
+| `RadioGroup`, `Radio`         | `radio-group.tsx`   | One choice among tiles or swatches: one tab stop, the arrows, no look of its own.                                                                                                                     |
+| `Combobox`                    | `combobox.tsx`      | A list to search. In the app, through `Combo` (`app/combo.tsx`).                                                                                                                                      |
+| `Menu`                        | `menu.tsx`          | Actions under a button. A right-click opens `app/context-menu.tsx`, the same look.                                                                                                                    |
+| `Popover`                     | `popover.tsx`       | A small panel under a button.                                                                                                                                                                         |
+| `Dialog`                      | `dialog.tsx`        | The composer, ⌘P, Settings, a zoomed screen. Nothing quick.                                                                                                                                           |
+| `Tooltip`                     | `tooltip.tsx`       | A tip where `data-tip` would be clipped by what scrolls.                                                                                                                                              |
+| `Tab`, `TabClose`, `tabFrame` | `tab.tsx`           | A tab and its ×: over the chat, the right panel, the dock.                                                                                                                                            |
+| `Collapse`                    | `collapse.tsx`      | What folds in place. `Fold` (`lib/presence.tsx`) is the one for what comes and goes.                                                                                                                  |
+| `Chevron`                     | `chevron.tsx`       | The mark of what folds, 14px, turned down while open.                                                                                                                                                 |
+| `SectionLabel`                | `section-label.tsx` | A group's name over its rows, with its count and its action. `labelClass` is its ink alone.                                                                                                           |
+| `ErrorLine`                   | `error-line.tsx`    | What failed, under what was tried.                                                                                                                                                                    |
+| `Kbd`                         | `kbd.tsx`           | A shortcut.                                                                                                                                                                                           |
+
 ### Primitives
 
+Built from the bases below (Components):
+
+- A button has two heights, 28px (14px icons) and 24px inside a row, a bar's edge or a card's
+  foot; the phone's are 36, 44 and 48. It never sets its own height, corner or text size where
+  it is used. Fields and the selects beside them are 28px too.
+- Settings: a label, a card of rows, a note (`app/settings-card.ts`), and one control per kind
+  of value. Labels and notes start on the card's edge, so a pane has two axes: its cards, and
+  their text.
 - `Kbd` (`components/ui/kbd.tsx`): a shortcut as a plain glyph, `text-xs text-faint`,
-  sans, no box. On the ink button, add `text-white/60`. Two boxed key caps only: ⌘P's footer
+  sans, no box. On a filled button, `<Kbd onInk>`. Two boxed key caps only: ⌘P's footer
   legend (`KbdBox`, local to picker.tsx) and an option row's number (below).
-- Menus (`components/ui/menu.tsx`, `context-menu.tsx`, the app's `context-menu.tsx`): one
+- Menus (`components/ui/menu.tsx`, and `app/context-menu.tsx` for a right-click): one
   look from `lib/menu-styles.ts`: 28px rows, 14px faint icons that ink on highlight,
-  shortcuts as glyphs (`MenuShortcut`, `ContextMenuShortcut`, or `shortcut` on a
-  `MenuAction`), destructive rows in `critical-ink`, edge-to-edge separators, 24px group
+  shortcuts as glyphs (`MenuShortcut`, or `shortcut` on a `MenuAction`), destructive rows in `critical-ink`, edge-to-edge separators, 24px group
   labels. Every row of a right-click menu leads with its 14px icon and shows its shortcut when
   it has one. Popovers that list things (the inbox, the combobox) share the popup.
 - `Dialog`: a light veil (`foreground` at 12 %), `rounded-xl`, 180ms rise. ⌘P uses it with
@@ -292,14 +357,17 @@ blocks in a turn 12px apart, the column 680px. Controls inside bars: `h-7`. Stat
   ↑/↓ counts (the workspace's branch until git answers), Push / Ask for PR. Under it: Checks
   (dot, name, state word), Description. Git lists Staged, Changes. Each under a `faint`
   label, rows borderless; a file's status is a monochrome square, its +/− the only colour.
-- The chat (`transcript.tsx`): a prompt is a `text-base font-medium` line under a small
-  `faint` "You", no bubble. Work is quiet lines: a 14px monochrome icon (the loader while it
+- The chat (`transcript.tsx`): a prompt is a `bubble` at the column's right (`rounded-lg`,
+  14 / 10, `text-base` in `ink-soft`, 80 % of the column at most). Work is quiet lines: a 14px monochrome icon (the loader while it
   runs), a verb ("Ran", "Read", "Searched") and the mono target in `ink-soft`; a failure says
   "· failed" in `critical-ink`. Agents are lines too (kind · title, status, tool count).
 - The permission request (`chat-view.tsx`) is one row on top of the composer, on `chrome`:
   a waiting dot, the tool and its mono target, then Deny ⌘⌫ and Always allow ⇧⌘↩ (ghost)
   and Allow ⌘↩ (ink).
-- Tabs (`tab-bar.tsx`): plain text, the current one a `muted` pill, no underline.
+- Tabs (`tab-bar.tsx`, `surface-tabs.tsx`, `workspace-dock.tsx`): plain text, the current one a
+  `muted` pill, no underline; the same everywhere, the bottom dock included.
+- A project in the sidebar is one box (`rounded-folder`, 3px of padding) tinted at 11 % with its
+  avatar's tone, see-through so it sits on any ground.
 - ⌘P lists places, then actions (New chat, Push, Merge #N, Settings › a pane…), each with its
   shortcut at the right. Typed, a label starting with the query ranks first, then one with a
   word starting with it, then anywhere; ties keep the latest first. Workspaces read by their
@@ -319,7 +387,7 @@ card draws in a chat and in a report, so the two never drift.
   - Two lines. The title is `text-base` 14/22, medium; clicking it opens the thing. The meta
     is `text-xs` 12/16 `faint`: items `gap-x-3`, mono for branches and counts, a status `Dot`
     before a state.
-  - At most one action, at the right, centred on the two lines (`Button size="sm"`).
+  - At most one action, at the right, centred on the two lines (a `Button`, 28px).
   - A notice under a hairline, 12/16. A failure gets a `critical-wash` and its Retry. A quiet
     note ("Couldn't refresh it", while what showed stays) is on `chrome`.
 - **Narrow**: below 420px of card the tile goes and the title may take two lines. Below
@@ -408,8 +476,8 @@ What the agents need from the user lives in the sidebar rows, not in a mode of i
 - **Sub-workspaces** sit under their parent, each level 18px in, a 1px `line-strong` elbow
   from the parent's mark column into the child's mark (rounded corner, rails running on past
   rows while a sibling follows); a child's flash starts at its indent. The parent's meta leads
-  with its count and a 12px chevron (turned down while open); the hover tools hold the same
-  count as the fold button. Folding slides each row's height (`FOLD`, 180ms); folded, a
+  with its count and a chevron (turned down while open); the hover tools hold the same
+  count as the fold button. Folding slides each row's height (`Collapse`, 180ms); folded, a
   waiting dot and the count of what asks below, in warn ink, replace the plain count. The row
   on screen never hides: its parents stay open.
 

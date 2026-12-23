@@ -110,7 +110,7 @@ export function LaunchSteps({
     >
       <div className="mx-auto flex max-w-[768px] flex-col gap-6 px-6 pt-7 pb-6">
         {prompt !== '' && (
-          <div className="bg-bubble text-ink-soft animate-in fade-in slide-in-from-bottom-[6px] max-w-[80%] self-end rounded-lg px-3.5 py-[11px] text-base wrap-anywhere whitespace-pre-wrap duration-240 ease-out">
+          <div className="bg-bubble text-ink-soft animate-in fade-in slide-in-from-bottom-[6px] max-w-[80%] self-end rounded-lg px-3.5 py-2.5 text-base wrap-anywhere whitespace-pre-wrap duration-240 ease-out">
             {prompt}
           </div>
         )}

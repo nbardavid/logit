@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { Pressable } from '@/components/ui/pressable'
 import { Presence } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -72,8 +73,7 @@ function OptionRow({
   onPick: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Pressable
       role={multi ? 'checkbox' : 'radio'}
       aria-checked={checked}
       className={cn(ROW, tile && 'flex-1 content-start', checked && 'bg-chrome')}
@@ -90,7 +90,7 @@ function OptionRow({
           {description}
         </span>
       )}
-    </button>
+    </Pressable>
   )
 }
 
@@ -117,9 +117,8 @@ function OptionPicture({
       </div>
     )
   return (
-    <button
-      type="button"
-      className="block w-full cursor-zoom-in"
+    <Pressable
+      look="picture"
       aria-label={`${label}: view larger`}
       onClick={(e) => onOpen(e.currentTarget)}
     >
@@ -134,7 +133,7 @@ function OptionPicture({
             : 'aspect-[16/10] object-cover object-top'
         )}
       />
-    </button>
+    </Pressable>
   )
 }
 
@@ -385,26 +384,29 @@ export function QuestionCard({
       <span className="text-faint min-w-0 flex-1 truncate text-xs" aria-live="polite">
         {hint}
       </span>
-      <button
+      <Button
         type="button"
-        className="text-faint hover:text-foreground flex h-7 flex-none items-center gap-1.5 rounded-md text-xs font-medium transition-[color] duration-120 disabled:pointer-events-none"
+        variant="quiet"
+        size="sm"
+        className={cn('flex-none', instant && '-mr-2')}
         disabled={disabled}
         aria-keyshortcuts="Meta+Backspace"
         onClick={() => onAnswer('deny')}
       >
         Skip
         <Kbd className="@max-[420px]:hidden">⌘⌫</Kbd>
-      </button>
+      </Button>
       {!instant && (
         <Button
-          size="sm"
           className="disabled:bg-line-strong flex-none disabled:opacity-100"
           aria-keyshortcuts="Meta+Enter"
           disabled={disabled || !complete}
           onClick={submit}
         >
           Send
-          <Kbd className="text-white/60 @max-[420px]:hidden">⌘↩</Kbd>
+          <Kbd onInk className="@max-[420px]:hidden">
+            ⌘↩
+          </Kbd>
         </Button>
       )}
     </div>

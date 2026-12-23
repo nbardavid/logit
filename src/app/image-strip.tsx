@@ -1,6 +1,8 @@
 import { XIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
 import { Presence } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -54,10 +56,10 @@ export function ImageStrip({
               className="bg-background size-14 rounded-md border object-cover"
             />
           ) : (
-            <button
-              type="button"
+            <Pressable
+              look="picture"
               aria-label={`Show image ${i + 1} larger`}
-              className="block cursor-zoom-in rounded-md"
+              className="rounded-md"
               onClick={(e) => open(i, e.currentTarget)}
             >
               <img
@@ -66,17 +68,19 @@ export function ImageStrip({
                 draggable={false}
                 className="bg-background max-h-40 max-w-60 rounded-md border object-cover"
               />
-            </button>
+            </Pressable>
           )}
           {onRemove && (
-            <button
-              type="button"
-              aria-label={`Remove image ${i + 1}`}
-              className="bg-foreground text-background absolute -top-1.5 -right-1.5 grid size-[18px] place-items-center rounded-full opacity-0 transition-opacity duration-120 group-hover/image:opacity-100 focus-visible:opacity-100"
+            <IconButton
+              variant="default"
+              size="icon-dot"
+              tip={false}
+              label={`Remove image ${i + 1}`}
+              className="absolute -top-1.5 -right-1.5 opacity-0 transition-opacity group-hover/image:opacity-100 focus-visible:opacity-100"
               onClick={() => onRemove(i)}
             >
-              <XIcon className="size-3" strokeWidth={2.5} />
-            </button>
+              <XIcon />
+            </IconButton>
           )}
         </div>
       ))}

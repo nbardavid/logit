@@ -370,7 +370,7 @@ export function App() {
           <span>Each piece of work then gets its own worktree, with its chats and terminals.</span>
           <Button onClick={() => void newProject()}>
             Open a folder
-            <Kbd className="text-white/60">⌘O</Kbd>
+            <Kbd onInk>⌘O</Kbd>
           </Button>
         </div>
       </main>
@@ -806,7 +806,7 @@ export function App() {
       keyed={!questionHere}
       className={
         layout.sideOpen
-          ? 'right-2 bottom-full left-2 mb-[9px] w-auto max-w-none'
+          ? 'right-2 bottom-full left-2 mb-2.25 w-auto max-w-none'
           : 'top-full bottom-auto mt-2'
       }
       onOpen={() => goTo(attention.projectId, attention.workspaceId, attention.chatId)}

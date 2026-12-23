@@ -7,35 +7,10 @@ import { cn } from '@/lib/utils'
 import { useBack } from './back'
 import { useDrag } from './drag'
 
-/** A 44px round touch target in a bar. */
-export function IconButton({
-  children,
-  disabled = false,
-  label,
-  onClick,
-}: {
-  label: string
-  disabled?: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      className="text-foreground active:bg-active relative grid size-11 flex-none place-items-center rounded-full transition-[background-color,opacity] duration-120 disabled:opacity-40"
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  )
-}
-
 /** A quiet line in the middle of an empty space. */
 export function Quiet({ children }: { children: ReactNode }) {
   return (
-    <div className="text-muted-foreground animate-in fade-in grid flex-1 place-items-center px-8 pb-24 text-center text-[15px] duration-160">
+    <div className="text-muted-foreground animate-in fade-in grid flex-1 place-items-center px-8 pb-24 text-center text-touch duration-160">
       {children}
     </div>
   )
@@ -55,7 +30,7 @@ function Veil({
     <div
       aria-hidden
       className={cn(
-        'absolute inset-0 bg-black/25 transition-opacity duration-260 ease-out',
+        'absolute inset-0 bg-black/25 transition-opacity duration-260 ease-settle',
         className,
         open ? 'opacity-100' : 'pointer-events-none opacity-0'
       )}
@@ -64,7 +39,8 @@ function Veil({
   )
 }
 
-const SLIDE = 'transition-[translate] duration-260 ease-out motion-reduce:transition-none'
+const SLIDE =
+  'transition-[translate,box-shadow] duration-260 ease-settle motion-reduce:transition-none'
 
 /**
  * A panel over the screen from one side, as the desktop's sidebar and right panel: it slides in
@@ -98,7 +74,7 @@ export function Drawer({
           'bg-background absolute inset-y-0 z-30 flex w-[min(86vw,380px)] flex-col',
           SLIDE,
           side === 'left' ? 'left-0' : 'right-0',
-          open && 'translate-x-0',
+          open && 'translate-x-0 shadow-dialog',
           !open && side === 'left' && '-translate-x-full',
           !open && side === 'right' && 'translate-x-full'
         )}
@@ -148,9 +124,9 @@ export function Sheet({
         inert={!open}
         data-swipe-own
         className={cn(
-          'bg-background pb-safe absolute inset-x-0 bottom-0 z-50 flex max-h-[88%] touch-none flex-col rounded-t-2xl',
+          'bg-background pb-safe absolute inset-x-0 bottom-0 z-50 flex max-h-[88%] touch-none flex-col rounded-t-touch',
           SLIDE,
-          open ? 'translate-y-0' : 'translate-y-full'
+          open ? 'translate-y-0 shadow-dialog' : 'translate-y-full'
         )}
         {...drag}
       >

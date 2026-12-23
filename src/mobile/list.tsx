@@ -1,9 +1,10 @@
 // The menu's pieces: a project's section, its Parked group, a workspace's row, and what the
 // phone can still offer (install, notifications).
-import { ChevronRightIcon } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 
-import { FOLD } from '@/lib/presence'
+import { Chevron } from '@/components/ui/chevron'
+import { Collapse } from '@/components/ui/collapse'
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import type { Catalog, Project, Signal, Workspace } from '../model/catalog'
@@ -55,7 +56,7 @@ export function Section({
     <section className="pb-2">
       <h2
         className={cn(
-          'flex h-10 items-end gap-2 px-4 pb-2 text-[13px] font-semibold',
+          'flex h-10 items-end gap-2 px-4 pb-2 text-touch-xs font-semibold',
           warn ? 'text-warn-ink' : 'text-faint'
         )}
       >
@@ -72,26 +73,17 @@ export function Parked({ children, count }: { count: number; children: ReactNode
   const [open, setOpen] = useState(false)
   return (
     <div>
-      <button
-        type="button"
+      <Pressable
+        look="touch-row"
         aria-expanded={open}
-        className="text-muted-foreground active:bg-active flex h-11 w-full items-center gap-2.5 px-4 text-[15px] transition-colors duration-120"
+        className="text-muted-foreground"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="grid size-3.5 place-items-center">
-          <ChevronRightIcon
-            className={cn('size-4 transition-transform duration-180', open && 'rotate-90')}
-          />
-        </span>
+        <Chevron open={open} />
         Parked
         <span className="text-label tabular-nums">{count}</span>
-      </button>
-      <div
-        className={cn(FOLD, open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}
-        inert={!open}
-      >
-        <div className="min-h-0 overflow-hidden">{children}</div>
-      </div>
+      </Pressable>
+      <Collapse open={open}>{children}</Collapse>
     </div>
   )
 }
@@ -165,11 +157,11 @@ export function Row({
   const bold = !paused && (asks || signal === 'done')
   const tint = asks && tone !== null ? TINT[tone] : undefined
   return (
-    <button
-      type="button"
+    <Pressable
+      look="touch-row"
       disabled={disabled}
       data-workspace={ws.id}
-      className="active:bg-active relative isolate flex h-11 w-full items-center gap-2.5 pr-4 text-left transition-colors duration-120"
+      className="relative isolate disabled:opacity-100"
       style={{ paddingLeft: 16 + depth * STEP }}
       onClick={() => {
         if (!press.fired()) onOpen()
@@ -192,7 +184,7 @@ export function Row({
         // The hairline elbow from the workspace that started it.
         <span
           aria-hidden="true"
-          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-[4px] border-b border-l"
+          className="border-line-strong pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-sm border-b border-l"
           style={{ left: 16 + (depth - 1) * STEP + 6 }}
         />
       )}
@@ -202,7 +194,7 @@ export function Row({
       {project !== undefined && <ProjectAvatar name={project.name} size="sm" />}
       <span
         className={cn(
-          'min-w-0 flex-1 truncate text-[16px] leading-5',
+          'min-w-0 flex-1 truncate text-touch-lg leading-5',
           bold ? 'text-foreground font-semibold' : 'text-ink-soft',
           paused && 'opacity-60'
         )}
@@ -211,7 +203,7 @@ export function Row({
       </span>
       <span
         className={cn(
-          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-[13px] tabular-nums',
+          'text-label flex max-w-[48%] min-w-0 flex-none items-center gap-1 text-touch-xs tabular-nums',
           paused && 'opacity-60'
         )}
       >
@@ -243,7 +235,7 @@ export function Row({
         )}
         <span className="flex-none">{ageLabel(facts.activeAt, now)}</span>
       </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -260,16 +252,16 @@ export function Offer({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
-      className="bg-active text-foreground animate-in fade-in flex h-11 w-full items-center gap-3 rounded-[10px] px-3.5 text-left text-[15px] font-medium duration-200 active:opacity-70"
+    <Pressable
+      look="touch-row"
+      className="bg-active text-foreground animate-in fade-in gap-3 rounded-lg px-3.5 font-medium duration-200 active:opacity-70"
       onClick={onClick}
     >
       <span className="text-muted-foreground grid size-4 flex-none place-items-center">{icon}</span>
       <span className="flex-none">{label}</span>
-      <span className="text-label min-w-0 flex-1 truncate text-right text-[13px] font-normal">
+      <span className="text-label min-w-0 flex-1 truncate text-right text-touch-xs font-normal">
         {hint}
       </span>
-    </button>
+    </Pressable>
   )
 }

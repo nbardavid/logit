@@ -1,6 +1,7 @@
 import { ArrowDownIcon } from 'lucide-react'
 import { type RefObject, useEffect, useState } from 'react'
 
+import { Pressable } from '@/components/ui/pressable'
 import { cn } from '@/lib/utils'
 
 import { type Block, type Permission, questionsOf } from '../chat/model'
@@ -45,7 +46,7 @@ export function AskedRecord({ block }: { block: Block & { kind: 'tool' } }) {
           <div
             key={q.question}
             title={`${q.question} → ${reply}`}
-            className="text-faint flex min-h-7 min-w-0 items-center gap-1.5 py-[3px] text-base"
+            className="text-faint flex min-h-7 min-w-0 items-center gap-1.5 py-0.75 text-base"
           >
             {/* Where a group's chevron sits: the text lines up with "Ran 3 commands". */}
             <span className="flex w-3.5 flex-none justify-center">
@@ -126,16 +127,15 @@ export function QuestionBar({
         className
       )}
     >
-      <button
-        type="button"
+      <Pressable
         aria-hidden={!away}
         tabIndex={away ? 0 : -1}
         aria-label={`Claude asks: ${line}. Show the question`}
         className={cn(
-          'group/bar bg-background hover:bg-hover shadow-composer flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-left text-sm transition-[background-color,opacity] duration-120',
+          'group/bar bg-background hover:bg-hover shadow-composer flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-sm transition-[background-color,opacity] duration-120',
           away
             ? 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
-            : 'opacity-0 duration-100 ease-in'
+            : 'opacity-0 duration-110 ease-in'
         )}
         // The composer keeps the focus: Enter and the numbers still answer.
         onMouseDown={(e) => e.preventDefault()}
@@ -145,7 +145,7 @@ export function QuestionBar({
         <span className="text-faint flex-none">Claude asks</span>
         <span className="text-foreground min-w-0 truncate">{line}</span>
         <ArrowDownIcon className="text-faint group-hover/bar:text-foreground ml-auto size-3.5 flex-none transition-colors duration-120" />
-      </button>
+      </Pressable>
     </div>
   )
 }

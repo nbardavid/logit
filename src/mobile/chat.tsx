@@ -3,6 +3,9 @@ import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { IconButton } from '@/components/ui/icon-button'
+import { Textarea } from '@/components/ui/textarea'
 import { Fold, Swap } from '@/lib/presence'
 
 import type { useChats } from '../app/use-chats'
@@ -37,8 +40,8 @@ function PermissionRow({
           <Dot tone="waiting" />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-foreground text-[15px] font-medium">{permission.toolName}</span>
-          <code className="text-foreground line-clamp-4 font-mono text-[13px] leading-[18px] whitespace-pre-wrap wrap-anywhere">
+          <span className="text-foreground text-touch font-medium">{permission.toolName}</span>
+          <code className="text-foreground line-clamp-4 font-mono text-touch-xs whitespace-pre-wrap wrap-anywhere">
             {toolSummary(permission.toolName, permission.input, cwd) || permission.description}
           </code>
         </div>
@@ -46,7 +49,8 @@ function PermissionRow({
       <div className="flex gap-2">
         <Button
           variant="outline"
-          className="h-10 flex-1 rounded-lg text-[15px]"
+          size="touch"
+          className="flex-1"
           disabled={disabled}
           onClick={() => onAnswer('deny')}
         >
@@ -55,7 +59,8 @@ function PermissionRow({
         {permission.suggestions.length > 0 && (
           <Button
             variant="secondary"
-            className="h-10 flex-1 rounded-lg text-[15px]"
+            size="touch"
+            className="flex-1"
             disabled={disabled}
             onClick={() => onAnswer('always')}
           >
@@ -63,7 +68,8 @@ function PermissionRow({
           </Button>
         )}
         <Button
-          className="h-10 flex-1 rounded-lg text-[15px]"
+          size="touch"
+          className="flex-1"
           disabled={disabled}
           onClick={() => onAnswer('allow')}
         >
@@ -259,37 +265,35 @@ function Composer({
     <div className="px-3 pt-2">
       <Fold>
         {error !== null && (
-          <p className="text-critical-ink px-1 pb-1.5 text-[13px]" role="alert">
+          <ErrorLine touch className="px-1 pb-1.5">
             Couldn&rsquo;t send: {error}
-          </p>
+          </ErrorLine>
         )}
       </Fold>
-      <div className="bg-background focus-within:border-line-strong flex items-end gap-2 rounded-[22px] border py-1 pr-1 pl-4 transition-[border-color] duration-120">
-        <textarea
+      <div className="bg-background focus-within:border-line-strong flex items-end gap-2 rounded-touch border py-1 pr-1 pl-4 transition-[border-color] duration-120">
+        <Textarea
+          look="bare"
           ref={field}
           rows={1}
           value={draft}
           placeholder={placeholder}
           aria-label="Message"
           enterKeyHint="enter"
-          className="placeholder:text-faint text-foreground min-h-[34px] flex-1 resize-none bg-transparent py-[7px] leading-5 outline-none select-text"
+          className="min-h-[34px] py-[7px] text-touch-lg leading-5"
           onChange={(e) => setDraft(e.target.value)}
         />
-        <Button
-          size="icon"
-          aria-label={stop ? 'Stop' : 'Send'}
-          className="size-[34px] flex-none rounded-full disabled:opacity-30"
+        <IconButton
+          size="icon-send"
+          variant="default"
+          tip={false}
+          label={stop ? 'Stop' : 'Send'}
           disabled={away || (stop ? stopping : text === '' && !question)}
           onClick={submit}
         >
           <Swap on={stop} className="grid place-items-center">
-            {stop ? (
-              <SquareIcon className="size-3.5 fill-current" />
-            ) : (
-              <ArrowUpIcon className="size-[18px]" strokeWidth={2.25} />
-            )}
+            {stop ? <SquareIcon className="size-3.5 fill-current" /> : <ArrowUpIcon />}
           </Swap>
-        </Button>
+        </IconButton>
       </div>
     </div>
   )

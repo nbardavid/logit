@@ -8,12 +8,13 @@ import {
   GlobeIcon,
   type LucideIcon,
   PlusIcon,
-  XIcon,
 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Menu, MenuContent, MenuItem, MenuShortcut, MenuTrigger } from '@/components/ui/menu'
+import { Pressable } from '@/components/ui/pressable'
+import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
 import { cn } from '@/lib/utils'
 
 import { type Surface, SURFACES } from './browser-tabs'
@@ -81,16 +82,10 @@ export function SurfaceTab({
   return (
     <div
       ref={ref}
-      className={cn(
-        'group/tab animate-in fade-in flex h-7 flex-none items-center rounded-md text-sm whitespace-nowrap transition-colors duration-120 ease-out',
-        active ? 'bg-muted text-foreground' : 'text-faint hover:text-muted-foreground'
-      )}
+      className={cn(tabFrame(active), 'animate-in fade-in flex-none duration-120 ease-out')}
     >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={active}
-        className="flex h-full items-center gap-1.5 pl-2 outline-none"
+      <Tab
+        active={active}
         onClick={onSelect}
         onAuxClick={(e) => {
           if (e.button === 1) onClose()
@@ -104,15 +99,8 @@ export function SurfaceTab({
           </span>
         )}
         {cue}
-      </button>
-      <button
-        type="button"
-        aria-label={`Close ${label}`}
-        className="hover:bg-foreground/8 mr-1 ml-0.5 grid size-5 flex-none place-items-center rounded-sm opacity-0 transition-opacity duration-120 ease-out group-focus-within/tab:opacity-100 group-hover/tab:opacity-100"
-        onClick={onClose}
-      >
-        <XIcon className="size-3" />
-      </button>
+      </Tab>
+      <TabClose label={label} onClose={onClose} />
     </div>
   )
 }
@@ -156,17 +144,7 @@ export function AddSurface({
         setOpen(next)
       }}
     >
-      <MenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="relative flex-none"
-            aria-label="Open a surface"
-            data-tip="Open a surface"
-          />
-        }
-      >
+      <MenuTrigger render={<IconButton className="relative flex-none" label="Open a surface" />}>
         <PlusIcon className="size-4" />
         {dot && (
           <span className="swap-in absolute top-1 right-1 flex">
@@ -220,15 +198,15 @@ export function OpenSurface({
       <div className="flex w-full max-w-[280px] flex-col">
         <h2 className="text-foreground mb-3 text-center text-sm font-medium">Open a surface</h2>
         {SURFACES.map((surface) => (
-          <button
+          <Pressable
             key={surface}
-            type="button"
+            look="row"
             disabled={cues.disabled.has(surface)}
-            className="hover:bg-hover focus-visible:bg-hover flex h-8 items-center gap-2.5 rounded-md px-2 text-sm outline-none transition-colors duration-120 ease-out disabled:opacity-45 [&_svg]:size-3.5 [&_svg:not([class*='text-'])]:text-faint"
+            className="focus-visible:bg-hover outline-none [&_svg]:size-3.5 [&_svg:not([class*='text-'])]:text-faint"
             onClick={() => onOpen(surface)}
           >
             <Row surface={surface} cues={cues} />
-          </button>
+          </Pressable>
         ))}
       </div>
     </div>

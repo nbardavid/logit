@@ -6,6 +6,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { BellIcon, DownloadIcon, MenuIcon, PlusIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
 import { Arrive, Fold, Presence, useClosing } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -35,7 +38,7 @@ import {
   showInstall,
   shownName,
 } from './model'
-import { Drawer, IconButton, Quiet } from './panels'
+import { Drawer, Quiet } from './panels'
 import { hasPr } from './pr'
 import { notificationState, subscribe } from './push'
 import { MacMark, StatusLine, useNetwork } from './status-bar'
@@ -350,13 +353,13 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
     elsewhere = (
       <span className="flex flex-col items-center gap-3">
         {openId === null ? 'No workspace yet.' : 'This workspace is gone.'}
-        <button
-          type="button"
-          className="text-foreground active:bg-active h-11 rounded-xl border px-4 text-[15px] font-medium transition-colors duration-120"
+        <Button
+          variant="outline"
+          size="touch-field"
           onClick={() => (openId === null ? setComposing(true) : setSide('left'))}
         >
           {openId === null ? 'New workspace' : 'See the others'}
-        </button>
+        </Button>
       </span>
     )
 
@@ -390,10 +393,16 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
           <div className="flex h-full flex-col">
             <header className="pt-safe border-b">
               <div className="flex h-12 items-center gap-1 px-1">
-                <IconButton label="Menu" onClick={() => setSide('left')}>
-                  <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+                <IconButton
+                  label="Menu"
+                  size="icon-touch"
+                  variant="touch"
+                  tip={false}
+                  onClick={() => setSide('left')}
+                >
+                  <MenuIcon />
                 </IconButton>
-                <span className="text-foreground flex-1 text-[16px] font-semibold">logit</span>
+                <span className="text-foreground flex-1 text-touch-lg font-semibold">logit</span>
               </div>
             </header>
             {banner}
@@ -410,13 +419,18 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
       >
         <header className="pt-safe flex-none">
           <div className="flex h-13 items-center gap-3 px-4">
-            <h1 className="text-foreground flex-1 text-[22px] leading-7 font-bold tracking-[-0.01em]">
-              logit
-            </h1>
+            <h1 className="text-foreground flex-1 text-touch-title font-semibold">logit</h1>
             <MacMark status={status} />
             <span className="-mr-2">
-              <IconButton label="New workspace" disabled={away} onClick={() => setComposing(true)}>
-                <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+              <IconButton
+                label="New workspace"
+                size="icon-touch"
+                variant="touch"
+                tip={false}
+                disabled={away}
+                onClick={() => setComposing(true)}
+              >
+                <PlusIcon />
               </IconButton>
             </span>
           </div>
@@ -425,7 +439,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
             <div className="flex flex-col gap-2 px-4 pt-1 pb-3">
               {installable && (
                 <Offer
-                  icon={<DownloadIcon className="size-4" strokeWidth={2} />}
+                  icon={<DownloadIcon className="size-4" />}
                   label="Install logit"
                   hint="On your home screen"
                   onClick={() => void promptInstall().catch(() => {})}
@@ -433,7 +447,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
               )}
               {canAsk && (
                 <Offer
-                  icon={<BellIcon className="size-4" strokeWidth={2} />}
+                  icon={<BellIcon className="size-4" />}
                   label="Turn on notifications"
                   hint="When needed"
                   onClick={() => void askNotifications()}
@@ -483,7 +497,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
                 )
               )}
               {catalog.workspaces.length === 0 && loaded.kind !== 'loading' && (
-                <p className="text-muted-foreground px-8 pt-24 text-center text-[15px]">
+                <p className="text-muted-foreground px-8 pt-24 text-center text-touch">
                   No workspaces yet. Start one with +.
                 </p>
               )}
@@ -534,17 +548,16 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
 function Toast({ onClose, text }: { text: string; onClose: () => void }) {
   const closing = useClosing()
   return (
-    <button
-      type="button"
+    <Pressable
       role="alert"
       className={cn(
-        'bg-foreground text-background animate-in fade-in slide-in-from-bottom-1 absolute inset-x-4 bottom-24 z-60 rounded-xl px-4 py-3 text-left text-[15px] shadow-lg transition-opacity duration-160',
+        'bg-foreground text-background animate-in fade-in slide-in-from-bottom-1 absolute inset-x-4 bottom-24 z-60 rounded-xl px-4 py-3 text-touch shadow-popover transition-opacity duration-160',
         closing && 'opacity-0'
       )}
       onClick={onClose}
     >
       {text}
-    </button>
+    </Pressable>
   )
 }
 

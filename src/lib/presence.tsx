@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react'
 
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/utils'
 
 const Closing = createContext(false)
@@ -44,10 +45,6 @@ export function Presence({ children, ms = 160 }: { children: ReactNode; ms?: num
 export function Presences({ children }: { children: ReactNode }) {
   return Children.map(children, (child) => <Presence>{child}</Presence>)
 }
-
-/** A height that glides (300ms, rows and fade, no give): nothing under it jumps. */
-export const FOLD =
-  'grid transition-[grid-template-rows,opacity] duration-300 ease-glide motion-reduce:transition-[opacity]'
 
 /**
  * Folds open when it gets something to draw and shut when it loses it, the last thing drawn
@@ -86,12 +83,9 @@ export function Fold({
 
   if (!drawn(kept)) return null
   return (
-    <div
-      className={cn(FOLD, open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}
-      inert={!shown}
-    >
-      <div className={cn('min-h-0 overflow-hidden', className)}>{shown ? children : kept}</div>
-    </div>
+    <Collapse glide open={open} inert={!shown} inner={className}>
+      {shown ? children : kept}
+    </Collapse>
   )
 }
 

@@ -138,7 +138,6 @@ export function useLaunches() {
         <>
           <Button
             variant="secondary"
-            className="h-7"
             onClick={() => {
               drop(l.key)
               deps.reopenComposer(l.projectId)
@@ -146,7 +145,7 @@ export function useLaunches() {
           >
             Back to the composer
           </Button>
-          <Button variant="ghost" className="h-7" onClick={() => drop(l.key)}>
+          <Button variant="ghost" onClick={() => drop(l.key)}>
             Dismiss
           </Button>
         </>

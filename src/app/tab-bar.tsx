@@ -1,4 +1,4 @@
-import { MessageCircleIcon, PlusIcon, SquareTerminalIcon, XIcon } from 'lucide-react'
+import { MessageCircleIcon, PlusIcon, SquareTerminalIcon } from 'lucide-react'
 import {
   type CSSProperties,
   type MouseEvent,
@@ -10,9 +10,11 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
+import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
@@ -234,7 +236,7 @@ export function RenameField({
     <Input
       ref={field}
       className={cn(
-        'bg-hover text-foreground h-auto flex-1 rounded-md border-0 px-1.5 py-[3px] shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:ring-0',
+        'bg-hover text-foreground h-auto flex-1 rounded-md border-0 px-1.5 py-0.75 ring-1 ring-line-strong ring-inset focus-visible:ring-1 focus-visible:ring-line-strong',
         className
       )}
       aria-label={label}
@@ -292,14 +294,9 @@ function TabButton({
     <Tooltip disabled={armed || (!cut && index >= 9)}>
       <TooltipTrigger
         render={
-          <button
-            type="button"
-            role="tab"
-            aria-selected={active}
-            className={cn(
-              'my-auto flex h-7 max-w-[240px] min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 transition-[background-color] duration-120 ease-out',
-              active && 'bg-muted'
-            )}
+          <Tab
+            active={active}
+            className="my-auto max-w-[240px]"
             onClick={onSelect}
             onDoubleClick={onRename}
           />
@@ -333,7 +330,11 @@ function TabButton({
       {/* The whole title, wrapped: a tip that cuts it would only repeat the tab. */}
       <TooltipContent className="max-w-[360px] items-start whitespace-normal">
         <span className="min-w-0 wrap-break-word">{item.title}</span>
-        {index < 9 && <Kbd className="flex-none text-white/60">⌃{index + 1}</Kbd>}
+        {index < 9 && (
+          <Kbd onInk className="flex-none">
+            ⌃{index + 1}
+          </Kbd>
+        )}
       </TooltipContent>
     </Tooltip>
   )
@@ -414,8 +415,9 @@ export function TabBar(props: Props) {
               onGone={() => setGone((g) => new Set(g).add(item.id))}
               onWidth={active && !leaving ? setActiveWidth : undefined}
               className={cn(
-                'group text-faint hover:text-muted-foreground relative flex max-w-max min-w-[72px] flex-[1_1_0%] items-center text-sm transition-[color] duration-120 ease-out [--tab:var(--background)]',
-                active && 'text-foreground hover:text-foreground flex-none [--tab:var(--muted)]'
+                tabFrame(active),
+                'max-w-max min-w-[72px]',
+                active ? 'flex-none' : 'flex-[1_1_0%]'
               )}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -439,18 +441,7 @@ export function TabBar(props: Props) {
                   onRename={() => props.onRename(item)}
                 />
               )}
-              {/* Over the title's end on hover, on a fade, rather than a slot kept empty. */}
-              <span className="pointer-events-none absolute top-1/2 right-0 flex h-7 -translate-y-1/2 items-center rounded-r-md bg-linear-to-r from-transparent to-(--tab) to-40% pr-1 pl-5 opacity-0 transition-opacity duration-120 group-focus-within:opacity-100 group-hover:opacity-100">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="pointer-events-auto size-5 rounded-sm"
-                  aria-label={`Close ${item.title}`}
-                  onClick={() => props.onClose(item)}
-                >
-                  <XIcon className="size-3.5" />
-                </Button>
-              </span>
+              <TabClose label={item.title} onClose={() => props.onClose(item)} />
             </TabSlot>
           )
         })}
@@ -461,7 +452,8 @@ export function TabBar(props: Props) {
             render={
               <Button
                 variant="ghost"
-                className="text-muted-foreground my-auto h-6 flex-none rounded-md px-1.5 text-xs tabular-nums"
+                size="xs"
+                className="text-muted-foreground my-auto flex-none px-1.5 tabular-nums"
                 aria-label={`${hidden.length} more tabs`}
               />
             }
@@ -474,7 +466,7 @@ export function TabBar(props: Props) {
               const index = items.indexOf(item)
               return (
                 <MenuItem key={item.id} onClick={() => props.onSelect(item)}>
-                  <Icon className="p-px" />
+                  <Icon />
                   <span className="min-w-0 flex-1 truncate">{item.title}</span>
                   {item.signal && <StatusDot signal={item.signal} />}
                   {index < 9 && <Kbd>⌃{index + 1}</Kbd>}
@@ -484,19 +476,19 @@ export function TabBar(props: Props) {
           </MenuContent>
         </Menu>
       )}
-      <Button
-        variant="ghost"
+      <IconButton
         size="icon"
         className="mx-1 my-auto"
-        aria-label="New tab"
+        label="New tab"
         aria-haspopup="menu"
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           props.onNew({ left: box.left, top: box.bottom + 4 })
         }}
+        tip={false}
       >
         <PlusIcon className="size-4" />
-      </Button>
+      </IconButton>
     </div>
   )
 }

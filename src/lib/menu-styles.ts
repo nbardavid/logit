@@ -24,7 +24,7 @@ export const menuIndicatorItemClass = `${menuItemClass} pr-8`
 
 /** A group heading. */
 export const menuGroupLabelClass =
-  'text-label flex h-6 items-center px-2 text-xs font-medium select-none data-inset:pl-8'
+  'text-faint flex h-6 items-center px-2 text-xs font-medium select-none data-inset:pl-8'
 
 /** The hairline between two groups, edge to edge. */
 export const menuSeparatorClass = 'bg-border -mx-1 my-1 h-px shrink-0'

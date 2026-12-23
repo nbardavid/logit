@@ -21,8 +21,10 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { Segmented } from '@/components/ui/segmented'
 import { Arrive } from '@/lib/presence'
-import { cn } from '@/lib/utils'
 
 import type { HostList } from '../app/use-host'
 import type { Reports } from '../app/use-reports'
@@ -36,7 +38,7 @@ import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { reportedModel } from '../model/agents'
 import { ChatPane } from './chat'
 import { firstTab, shownName, workspaceTabs } from './model'
-import { Drawer, IconButton, Quiet } from './panels'
+import { Drawer, Quiet } from './panels'
 import { PrBar, usePr } from './pr'
 
 const NO_CHATS: HostList['chats'] = []
@@ -199,28 +201,41 @@ export function WorkspaceScreen({
     <div className="bg-background relative flex h-full flex-col overflow-hidden">
       <header className="pt-safe border-b">
         <div className="flex h-12 items-center gap-1 px-1">
-          <IconButton label="Menu" onClick={onMenu}>
-            <MenuIcon className="size-[22px]" strokeWidth={1.75} />
+          <IconButton label="Menu" size="icon-touch" variant="touch" tip={false} onClick={onMenu}>
+            <MenuIcon />
           </IconButton>
-          <button
-            type="button"
+          <Pressable
             aria-label={`${title}: actions`}
-            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5 text-left transition-colors duration-120"
+            className="active:bg-active flex min-w-0 flex-1 flex-col rounded-lg px-1 py-0.5"
             onClick={onActions}
           >
-            <span className="text-foreground flex max-w-full items-center gap-1 text-[16px] leading-5 font-semibold">
+            <span className="text-foreground flex max-w-full items-center gap-1 text-touch-lg leading-5 font-semibold">
               <span className="truncate">{title}</span>
-              <ChevronDownIcon className="text-label size-4 flex-none" strokeWidth={2} />
+              <ChevronDownIcon className="text-label size-4 flex-none" />
             </span>
-            <span className="text-label truncate text-[12px] leading-4">
+            <span className="text-label truncate text-touch-xs">
               {project.name} · {word}
             </span>
-          </button>
-          <IconButton label="New chat" disabled={away} onClick={onNewChat}>
-            <PlusIcon className="size-[22px]" strokeWidth={1.75} />
+          </Pressable>
+          <IconButton
+            label="New chat"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            disabled={away}
+            onClick={onNewChat}
+          >
+            <PlusIcon />
           </IconButton>
-          <IconButton label="Report" onClick={() => onSide(true)}>
-            <FileTextIcon className="size-[21px]" strokeWidth={1.75} />
+          <IconButton
+            label="Report"
+            size="icon-touch"
+            className="relative"
+            variant="touch"
+            tip={false}
+            onClick={() => onSide(true)}
+          >
+            <FileTextIcon />
             {(reports.has || pr.value !== null) && (
               <span className="bg-foreground absolute top-2.5 right-2.5 size-1.5 rounded-full" />
             )}
@@ -234,12 +249,7 @@ export function WorkspaceScreen({
           <Quiet>
             <span className="flex flex-col items-center gap-3">
               No chat here yet.
-              <Button
-                variant="outline"
-                className="h-10 rounded-lg px-4 text-[15px]"
-                disabled={away}
-                onClick={onNewChat}
-              >
+              <Button variant="outline" size="touch" disabled={away} onClick={onNewChat}>
                 New chat
               </Button>
             </span>
@@ -273,22 +283,22 @@ export function WorkspaceScreen({
         onClose={() => onSide(false)}
       >
         <div className="pt-safe flex h-12 flex-none items-center border-b pr-1 pl-4">
-          <span className="text-foreground flex-1 text-[16px] font-semibold">Report</span>
-          <IconButton label="Close" onClick={() => onSide(false)}>
-            <XIcon className="size-[21px]" strokeWidth={1.75} />
+          <span className="text-foreground flex-1 text-touch-lg font-semibold">Report</span>
+          <IconButton
+            label="Close"
+            size="icon-touch"
+            variant="touch"
+            tip={false}
+            onClick={() => onSide(false)}
+          >
+            <XIcon />
           </IconButton>
         </div>
         {pr.value === null ? (
           <div className="flex h-12 flex-none items-center gap-2.5 border-b px-4">
             <GitPullRequestIcon className="text-label size-4 flex-none" />
-            <span className="text-label flex-1 text-[14px]">No pull request</span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-lg px-3.5 text-[15px]"
-              disabled={away}
-              onClick={onAskPr}
-            >
+            <span className="text-label flex-1 text-touch">No pull request</span>
+            <Button variant="outline" size="touch" disabled={away} onClick={onAskPr}>
               Ask for PR
             </Button>
           </div>
@@ -318,26 +328,14 @@ function Tabs({
   onTab: (id: string) => void
 }) {
   return (
-    <div className="phone-scroll-x flex gap-1 overflow-x-auto px-4 pb-2.5" role="tablist">
-      <div className="bg-active flex min-w-full gap-0.5 rounded-[9px] p-0.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={t.id === tab}
-            className={cn(
-              'h-8 min-w-0 flex-1 truncate rounded-[7px] px-3 text-center text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-160',
-              t.id === tab
-                ? 'bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_0.5px_rgb(0_0_0/0.06)]'
-                : 'text-muted-foreground'
-            )}
-            onClick={() => onTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <div className="phone-scroll-x overflow-x-auto px-4 pb-2.5">
+      <Segmented
+        touch
+        label="Chats"
+        options={tabs.map((t) => ({ label: t.label, value: t.id }))}
+        value={tab}
+        onChange={onTab}
+      />
     </div>
   )
 }

@@ -4,6 +4,8 @@ import { GitMergeIcon, GitPullRequestIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ErrorLine } from '@/components/ui/error-line'
+import { Fold } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { Dot } from '../app/status-dot'
@@ -83,16 +85,16 @@ export function PrBar({
         ) : (
           <GitPullRequestIcon className="text-label size-4 flex-none" />
         )}
-        <span className="text-foreground flex-none text-[15px] font-medium tabular-nums">
+        <span className="text-foreground flex-none text-touch font-medium tabular-nums">
           #{pr.number}
         </span>
-        <span className={cn('min-w-0 flex-1 truncate text-[14px]', PR_INK[head.tone])}>
+        <span className={cn('min-w-0 flex-1 truncate text-touch', PR_INK[head.tone])}>
           {asking ? `Into ${pr.base}${failing ? ', checks failing' : ''}?` : head.label}
         </span>
         {head.action === 'merge' && !asking && (
           <Button
-            size="sm"
-            className="bg-merge hover:bg-merge h-9 rounded-lg px-4 text-[15px] text-white"
+            size="touch"
+            variant="merge"
             disabled={!online || step === 'merging'}
             onClick={() => setStep('ask')}
           >
@@ -101,20 +103,12 @@ export function PrBar({
         )}
         {asking && (
           <span className="animate-in fade-in flex flex-none gap-2 duration-120">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-lg px-3.5 text-[15px]"
-              onClick={() => setStep('idle')}
-            >
+            <Button variant="outline" size="touch" onClick={() => setStep('idle')}>
               No
             </Button>
             <Button
-              size="sm"
-              className={cn(
-                'h-9 rounded-lg px-4 text-[15px] text-white',
-                failing ? 'bg-destructive hover:bg-destructive' : 'bg-merge hover:bg-merge'
-              )}
+              size="touch"
+              variant={failing ? 'destructive' : 'merge'}
               disabled={!online}
               onClick={() => void merge()}
             >
@@ -123,11 +117,13 @@ export function PrBar({
           </span>
         )}
       </div>
-      {typeof step === 'object' && (
-        <p className="text-critical-ink -mt-1 pb-2.5 text-[13px] break-words">
-          Couldn&rsquo;t merge: {step.error}
-        </p>
-      )}
+      <Fold>
+        {typeof step === 'object' && (
+          <ErrorLine touch className="-mt-1 pb-2.5">
+            Couldn&rsquo;t merge: {step.error}
+          </ErrorLine>
+        )}
+      </Fold>
     </div>
   )
 }

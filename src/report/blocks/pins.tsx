@@ -2,6 +2,9 @@
 import { Trash2Icon } from 'lucide-react'
 import { type RefObject, useLayoutEffect, useState } from 'react'
 
+import { IconButton } from '@/components/ui/icon-button'
+import { Pressable } from '@/components/ui/pressable'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 /** A note at a point of the picture, as fractions of its width and height. */
@@ -69,8 +72,7 @@ export function Pins({
   }
   return (
     <div className="absolute" style={box}>
-      <button
-        type="button"
+      <Pressable
         aria-label="Add a note where you click"
         // The mouse says where; the keyboard has no place to give, so it is not a tab stop.
         tabIndex={-1}
@@ -90,8 +92,7 @@ export function Pins({
         }}
       />
       {pins.map((p, i) => (
-        <button
-          type="button"
+        <Pressable
           // oxlint-disable-next-line no-array-index-key -- a pin is its number
           key={i}
           aria-label={`Note ${i + 1}: ${p.text}`}
@@ -105,7 +106,7 @@ export function Pins({
           }}
         >
           {i + 1}
-        </button>
+        </Pressable>
       ))}
       {open !== undefined && editing !== null && (
         <div
@@ -121,7 +122,8 @@ export function Pins({
               open.y > 0.5 ? 'bottom-3' : 'top-3'
             )}
           >
-            <textarea
+            <Textarea
+              look="bare"
               // The note is what the click asked for: it takes the keys at once.
               // oxlint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
@@ -129,7 +131,7 @@ export function Pins({
               value={open.text}
               placeholder="What should change here?"
               aria-label={`Note ${editing + 1}`}
-              className="placeholder:text-label caret-tan field-sizing-content max-h-32 min-h-6 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-0.5 text-sm leading-5 outline-none"
+              className="caret-tan field-sizing-content max-h-32 min-h-6 px-1.5 py-0.5 leading-5"
               onChange={(e) =>
                 onChange(pins.map((p, i) => (i === editing ? { ...p, text: e.target.value } : p)))
               }
@@ -144,17 +146,16 @@ export function Pins({
                 }
               }}
             />
-            <button
-              type="button"
-              aria-label="Remove this note"
-              className="text-faint hover:bg-hover hover:text-foreground grid size-6 flex-none place-items-center rounded-md transition-colors duration-120 ease-out"
+            <IconButton
+              label="Remove this note"
+              tip={false}
               onClick={() => {
                 onChange(pins.filter((_, i) => i !== editing))
                 onEdit(null)
               }}
             >
-              <Trash2Icon className="size-3.5" strokeWidth={1.75} />
-            </button>
+              <Trash2Icon />
+            </IconButton>
           </div>
         </div>
       )}

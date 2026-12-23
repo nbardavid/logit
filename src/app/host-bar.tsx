@@ -32,7 +32,6 @@ export function HostBar({
     >
       <span className="min-w-0 flex-1">{error ?? said}</span>
       <Button
-        className="h-7 px-2.5 text-xs"
         disabled={busy}
         onClick={() => {
           setBusy(true)

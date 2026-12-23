@@ -1,8 +1,12 @@
-import { ChevronRightIcon, GitBranchIcon, MessageCircleIcon, SearchIcon } from 'lucide-react'
+import { ChevronRightIcon, GitBranchIcon, MessageCircleIcon } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent } from '@/components/ui/popover'
+import { Pressable } from '@/components/ui/pressable'
+import { NoMatch, SearchRow } from '@/components/ui/search-row'
+import { SectionLabel } from '@/components/ui/section-label'
 import { cn } from '@/lib/utils'
 
 import type { Signal } from '../model/catalog'
@@ -153,48 +157,36 @@ export function Picker({
     <div ref={root} className="contents" onKeyDown={onKeyDown}>
       {!menu && !filterable && <div className="px-4 pt-4 text-base font-semibold">{title}</div>}
       {filterable && (
-        <label
-          className={cn(
-            'text-faint flex items-center',
-            menu
-              ? 'border-border bg-chrome focus-within:border-line-strong focus-within:bg-background m-1 mb-0 h-8 gap-2 rounded-md border px-2'
-              : 'border-border h-12 gap-2.5 border-b px-4 text-md'
-          )}
-        >
-          <SearchIcon className={cn('flex-none', menu ? 'size-3.5' : 'size-4')} />
-          <input
-            className="text-foreground placeholder:text-label flex-1 border-0 bg-transparent p-0 outline-none"
+        <SearchRow size={menu ? 'default' : 'lg'}>
+          <Input
+            look="bare"
             aria-label={title}
             placeholder={title}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-        </label>
+        </SearchRow>
       )}
       <div className={cn('max-h-[360px] overflow-auto', menu ? 'p-1' : 'p-1.5')} role="listbox">
         {shown.map((item, i) => [
           q === '' && item.section !== undefined && item.section !== shown[i - 1]?.section && (
-            <div
+            <SectionLabel
               key={`section:${item.section}`}
-              className={cn(
-                'text-label flex h-7 items-center px-2.5 text-xs font-medium',
-                i > 0 && 'mt-1'
-              )}
+              className={cn('px-2.5', i > 0 && 'mt-1')}
               role="presentation"
             >
               {item.section}
-            </div>
+            </SectionLabel>
           ),
-          <button
-            type="button"
+          <Pressable
+            look="option"
             key={item.key}
             role="option"
             aria-selected={i === hot}
+            data-hot={i === hot ? '' : undefined}
             className={cn(
-              'flex w-full items-center rounded-md',
-              menu ? 'h-7 gap-2 px-2' : 'gap-2.5 px-2.5',
-              !menu && (item.sub === undefined ? 'h-9' : 'h-12'),
-              i === hot && 'bg-accent'
+              menu ? 'h-7 px-2' : 'gap-2.5',
+              !menu && (item.sub === undefined ? 'h-9' : 'h-12')
             )}
             onMouseMove={(e) => pointerMoved(e) && setHot(i)}
             onClick={() => onPick(item.key)}
@@ -226,12 +218,10 @@ export function Picker({
                 {item.meta}
               </span>
             )}
-          </button>,
+          </Pressable>,
         ])}
         {shown.length === 0 && (
-          <div className="text-faint flex h-12 items-center px-2.5 text-sm">
-            {items.length === 0 && empty !== undefined ? empty : `No match for “${query}”`}
-          </div>
+          <NoMatch query={query} empty={items.length === 0 ? empty : undefined} />
         )}
       </div>
       {!menu && (
