@@ -53,6 +53,20 @@
         padding: 11px 13px;
         margin-top: 10px;
       }
+      label {
+        display: block;
+        margin-bottom: 14px;
+      }
+      input,
+      select {
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        font: inherit;
+        color: inherit;
+        background: #fff;
+        appearance: none;
+      }
       button {
         font: 600 16px/24px inherit;
         font-family: inherit;
@@ -96,6 +110,16 @@
       <div class="line total"><span>Total</span><span>$48</span></div>
     </section>
     <section>
+      <label
+        >Email<input class="field" type="email" name="email" placeholder="you@example.com"
+      /></label>
+      <label
+        >Delivery<select class="field" name="delivery">
+          <option>Standard</option>
+          <option selected>Express</option>
+          <option>Pickup</option>
+        </select></label
+      >
       <strong>Card</strong>
       <div class="field muted">4242 4242 4242 4242</div>
       <div class="field muted">12 / 29 &nbsp;&nbsp; 123</div>

@@ -5,6 +5,7 @@ import type { FileChange } from '../app/use-git'
 import type { Question } from '../chat/model'
 import type { Catalog } from '../model/catalog'
 
+import { splitGrabs } from '../chat/grab'
 import { claudeSnapshot, type QuotaCache } from '../model/quota'
 import { AGENT_RUNNING_LINES, NOTES_WORK } from './agents'
 import INIT from './claude-init.json'
@@ -579,7 +580,7 @@ export function streamedReply(id: string, text: string): string[] {
 }
 
 export const previewAnswer = (prompt: string) =>
-  `(Preview) No Claude runs in the browser; this stands in for the answer to “${prompt}”. ` +
+  `(Preview) No Claude runs in the browser; this stands in for the answer to “${splitGrabs(prompt).text}”. ` +
   'It streams in word by word, so the caret, the shimmer and Esc can be tried out.'
 
 /** A tool the preview's Claude asks to run, and the permission it waits for. */

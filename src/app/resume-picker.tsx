@@ -24,8 +24,8 @@ interface Props {
   currentPath: string
   /** The session of the chat `/resume` was typed in. */
   currentSession: string | null
-  /** Sessions open in a tab, with the tab's title: picking one goes to it. */
-  openSessions: Record<string, string>
+  /** The open tabs: picking a session open in one goes to it. */
+  chats: readonly { record: { sessionId: string | null; title: string } }[]
   initialQuery: string
   onPick: (session: Session) => void
   onClose: () => void
@@ -55,14 +55,19 @@ export function ResumePicker(props: Props) {
       .catch((error_: unknown) => setError(String(error_)))
   }, [projectId])
 
+  const openSessions: Partial<Record<string, string>> = Object.fromEntries(
+    props.chats.flatMap(({ record }) =>
+      record.sessionId === null ? [] : [[record.sessionId, record.title]]
+    )
+  )
   // An open session says so in place of its age: it is live, and picking it goes to its tab.
   const when = (s: Session) => {
     if (s.id === props.currentSession) return 'this chat'
-    return props.openSessions[s.id] === undefined ? age(s.updatedAt) : 'open in tab'
+    return openSessions[s.id] === undefined ? age(s.updatedAt) : 'open in tab'
   }
   // A session open in a tab goes by the tab's title, as the tab bar shows it.
   const items: PickerItem[] = (sessions ?? []).map((s) => {
-    const label = props.openSessions[s.id] ?? (s.title || s.firstPrompt)
+    const label = openSessions[s.id] ?? (s.title || s.firstPrompt)
     return {
       key: s.id,
       label,

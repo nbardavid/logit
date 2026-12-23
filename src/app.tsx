@@ -14,6 +14,7 @@ import { ChatView, LiveChatView } from './app/chat-view'
 import { cleanupOf, useCardCleanup } from './app/cleanup-effect'
 import { ContextMenu, type MenuState, useNoBrowserMenu } from './app/context-menu'
 import { Dock } from './app/dock'
+import { addGrab } from './app/drafts'
 import { DraftIntro, NoProject, NoWorkspace, QUIET, SPLASH } from './app/empty-states'
 import { leaveInPieces, useLeaving, withoutLeaving } from './app/explode'
 import { GitMode } from './app/git-mode'
@@ -383,8 +384,8 @@ export function App() {
 
   /** "Ask for PR": the chat on screen asks, else the workspace's newest, else a new one. */
   const askForPr = (w: Workspace) => {
-    const own = chats.chats.filter((c) => c.record.workspaceId === w.id)
-    const id = ((w.id === ws?.id ? chat : undefined) ?? own.at(-1))?.record.id ?? newChat(w)
+    const own = chats.chats.findLast((c) => c.record.workspaceId === w.id)
+    const id = ((w.id === ws?.id ? chat : undefined) ?? own)?.record.id ?? newChat(w)
     if (w.id !== ws?.id) store.select(w.projectId, w.id)
     selectTab(w.id, id)
     void chats.send(id, PR_PROMPT)
@@ -982,6 +983,12 @@ export function App() {
                   layout={layout}
                   update={update}
                   artifacts={artifacts}
+                  onGrab={(grab) => {
+                    // For the chat on screen, else the newest, else a new one.
+                    const id = (chat ?? wsChats.at(-1))?.record.id ?? (active && ws && newChat(ws))
+                    if (id !== undefined && ws) selectTab(ws.id, id)
+                    addGrab(id ?? `draft:${ws?.id}`, grab)
+                  }}
                   panel={
                     ws && {
                       branch: git.branch,
@@ -1083,11 +1090,7 @@ export function App() {
             workspaces={workspaces[project.id] ?? []}
             currentPath={ws.path}
             currentSession={pickFor?.record.sessionId ?? null}
-            openSessions={Object.fromEntries(
-              chats.chats.flatMap((c) =>
-                c.record.sessionId === null ? [] : [[c.record.sessionId, c.record.title]]
-              )
-            )}
+            chats={chats.chats}
             initialQuery={commandPick.args}
             onPick={resume}
             onClose={() => setCommandPick(null)}

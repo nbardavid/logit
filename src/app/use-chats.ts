@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import type { ChatRecord, Signal } from '../model/catalog'
 
 import { parseCommand } from '../chat/commands'
+import { grabLabel, splitGrabs } from '../chat/grab'
 import { handoffText } from '../chat/handoff'
 import { MCP, mcpAnswer, mcpLine, type McpRequest } from '../chat/mcp'
 import {
@@ -101,7 +102,8 @@ const oneLine = (text: string) => text.replaceAll(/\s+/g, ' ').trim()
 
 /** A first prompt as a tab title: cut at a word before 40 characters, with an ellipsis. */
 export function titleOf(text: string): string {
-  const flat = oneLine(text)
+  const { grabs, text: words } = splitGrabs(text)
+  const flat = oneLine(words) || grabs.map(grabLabel).join(', ')
   if (flat.length <= TITLE_LENGTH) return flat
   const cut = flat.slice(0, TITLE_LENGTH - 1)
   const word = cut.lastIndexOf(' ')

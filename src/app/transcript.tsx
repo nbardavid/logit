@@ -1,4 +1,10 @@
-import { FileImageIcon, LightbulbIcon, PencilIcon, XIcon } from 'lucide-react'
+import {
+  FileImageIcon,
+  LightbulbIcon,
+  PencilIcon,
+  SquareDashedMousePointerIcon,
+  XIcon,
+} from 'lucide-react'
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -17,6 +23,7 @@ import type { PrRef } from '../git/pr-link'
 
 import { PrCards } from '../cards/pr-card'
 import { isPointCall } from '../chat/agent-browser'
+import { grabLabel, grabsOf } from '../chat/grab'
 import { keepExchanges } from '../chat/keep-exchanges'
 import {
   agentRunIn,
@@ -48,6 +55,7 @@ import { BrailleSpinner } from './braille-spinner'
 import { EnterScope, In, useEnter } from './enter'
 import { useExchangeCards } from './exchange-cards'
 import { FileChip } from './file-chip'
+import { GrabChips } from './grab-chips'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
 import { useLoaderChoice } from './loader-choice'
@@ -454,8 +462,11 @@ export function promptText(turn: Turn): string {
   const first = turn.blocks[0]
   if (first?.kind === 'command') return `/${first.name}${first.args === '' ? '' : ` ${first.args}`}`
   const text = turn.blocks.map((b) => (b.kind === 'text' ? b.text : '')).join('')
+  if (text !== '') return text
+  const grabs = grabsOf(turn)
+  if (grabs.length > 0) return grabs.map(grabLabel).join(', ')
   const images = imagesIn(turn).length
-  if (text !== '' || images === 0) return text
+  if (images === 0) return text
   return images === 1 ? 'An image' : `${images} images`
 }
 
@@ -500,19 +511,24 @@ function UserTurn({ turn }: { turn: Turn }) {
   const enter = useEnter()
   const first = turn.blocks[0]
   if (first?.kind === 'shell') return <ShellTurn block={first} />
+  const pointed = <GrabChips grabs={grabsOf(turn)} className="max-w-[80%] justify-end self-end" />
   if (first?.kind === 'command') {
     return (
-      <div className={cn(USER, 'text-mono font-mono', enter && ENTER)}>
-        <span className="text-foreground font-semibold">/{first.name}</span>
-        {first.args !== '' && ` ${first.args}`}
+      <div className={cn('flex flex-col gap-2', enter && ENTER)}>
+        {pointed}
+        <div className={cn(USER, 'text-mono font-mono')}>
+          <span className="text-foreground font-semibold">/{first.name}</span>
+          {first.args !== '' && ` ${first.args}`}
+        </div>
       </div>
     )
   }
-  // The ruler marks the images and the words as one prompt.
+  // The ruler marks the images, the chips and the words as one prompt.
   return (
     <div className={cn('flex flex-col gap-2', enter && ENTER)}>
       {turn.blocks.some((b) => b.kind === 'image') && <PromptImages turn={turn} />}
-      {(turn.blocks.some((b) => b.kind === 'text') || imagesIn(turn).length === 0) && (
+      {pointed}
+      {(turn.blocks.some((b) => b.kind === 'text') || turn.blocks.length === 0) && (
         <div className={USER}>{promptText(turn)}</div>
       )}
     </div>
@@ -539,9 +555,8 @@ export function QueuedPrompts({
   const groups = [texts, ...turns.filter(command).map((t) => [t])].filter((g) => g.length > 0)
   return groups.map((group) => {
     const images = group.reduce((n, t) => n + imagesIn(t).length, 0)
-    const words = group
-      .filter((t) => t.blocks.some((b) => b.kind === 'text' || b.kind === 'command'))
-      .map(promptText)
+    const pointed = group.flatMap(grabsOf).length
+    const words = group.filter((t) => t.blocks.some((b) => b.kind !== 'image')).map(promptText)
     return (
       <div
         key={group[0]?.id}
@@ -557,6 +572,12 @@ export function QueuedPrompts({
           <span className="text-faint flex flex-none items-center gap-1 text-xs">
             <FileImageIcon className="size-3.5" />
             {images}
+          </span>
+        )}
+        {pointed > 0 && (
+          <span className="text-faint flex flex-none items-center gap-1 text-xs">
+            <SquareDashedMousePointerIcon className="size-3.5" />
+            {pointed}
           </span>
         )}
         <span className="min-w-0 flex-1 truncate">{words.join(' · ')}</span>

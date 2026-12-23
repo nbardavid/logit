@@ -57,7 +57,8 @@
 //   `?browser` adds amber a chat "Check the pay button" whose agent works by itself in the
 //   Browser (src/dev/agent-browser.ts): it opens a page, reads, clicks and points;
 //   `&chrome` draws that page as Chrome sends it, `&chrome=fail` when it does not open
-//   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there);
+//   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there), where
+//   ⌘ or the bar's button takes an element into the prompt;
 //   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
 //   (pairing shows a code, a phone scans it 8 s later), a relay and two phones (src/dev/mobile.ts);
 // - `?gallery` shows the UI primitives and `?blocks` every report block (src/dev/blocks.tsx)

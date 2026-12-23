@@ -1,7 +1,6 @@
 // Shows the user what an agent points at inside a page: dims the rest and says the agent's
 // sentence beside it. The ring follows the thing as the page scrolls or moves; a click or Esc
-// puts the page back. `find: null` only puts it back. Styles are set from script (a page's CSP
-// blocks <style>), and their sizes undo the page's zoom.
+// puts the page back. `find: null` only puts it back. Sizes undo the page's zoom.
 const point = (find, note) => {
   const HOST = 'logit-point'
   const old = document.querySelector(HOST)
@@ -14,37 +13,12 @@ const point = (find, note) => {
   old?.remove()
 
   const u = life()
-  const make = (style) => {
-    const el = document.createElement('div')
-    Object.assign(el.style, style)
-    return el
-  }
-  const host = document.createElement(HOST)
-  Object.assign(host.style, {
-    all: 'initial',
-    inset: '0',
-    pointerEvents: 'none',
-    position: 'fixed',
-    zIndex: '2147483647',
-  })
-  // The top layer, so nothing of the page (a dialog, a sticky bar) covers it.
-  host.setAttribute('popover', 'manual')
-  Object.assign(host.style, {
-    background: 'none',
-    border: '0',
-    height: '100%',
-    margin: '0',
-    overflow: 'hidden',
-    padding: '0',
-    width: '100%',
-  })
-  const root = host.attachShadow({ mode: 'closed' })
-  const ring = make({
+  const ring = mark({
     borderRadius: `${10 * u}px`,
     boxShadow: `0 0 0 ${2 * u}px #fff, 0 0 0 ${4.5 * u}px #1d1c1a, 0 0 0 9999px rgb(29 28 26 / 0.34)`,
     position: 'absolute',
   })
-  const bubble = make({
+  const bubble = mark({
     background: '#1d1c1a',
     borderRadius: `${10 * u}px`,
     boxShadow: `0 ${12 * u}px ${32 * u}px ${-12 * u}px rgb(29 28 26 / 0.5)`,
@@ -57,9 +31,7 @@ const point = (find, note) => {
     width: 'max-content',
   })
   bubble.textContent = flat(note)
-  root.append(ring, bubble)
-  document.documentElement.append(host)
-  host.showPopover?.()
+  const host = sheet(HOST, ring, bubble)
 
   const PAD = 6 * u
   const EDGE = 8 * u

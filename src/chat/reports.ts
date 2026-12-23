@@ -1,4 +1,5 @@
 // The reports a chat wrote: calls of logit's MCP `report` tool that succeeded.
+import { sayGrabs } from './grab'
 import { type Block, type ChatState, type Question, questionsOf } from './model'
 
 /** logit's MCP server's `report` tool, as Claude Code names it in the stream. */
@@ -31,7 +32,7 @@ export type ReportAsk =
 /** `"question"="answer"` pairs, as Claude Code words AskUserQuestion's result. */
 export function answersOf(text: string): Record<string, string> {
   const answers: Record<string, string> = {}
-  for (const m of text.matchAll(/"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"/g)) {
+  for (const m of sayGrabs(text).matchAll(/"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"/g)) {
     answers[m[1] ?? ''] = m[2] ?? ''
   }
   return answers
