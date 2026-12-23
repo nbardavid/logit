@@ -83,6 +83,10 @@ branding.
   enlarged screenshot, in the chat or the Report, takes numbered notes that go to the composer,
   never sent directly. A screen can be a short clip (mp4, mov, webm). A sound file plays right in
   the chat (`show`'s audio block), its waveform the bar to move in.
+- **What Claude looks at is in the chat.** Every image a tool gives it (a screenshot, a picture
+  it reads) shows by itself under its line of work, folded or not, without a call: one line of
+  small tiles per run of work, `+4` for the rest. `show` stays for what it wants the user to
+  see, large. The host keeps each once in the profile's `seen/` folder (`seen.rs`), 30 days.
 - **The sidebar says who needs the user.** No separate mode: each row says its page's stop in
   one quiet word (Question, To review, PR ready, Blocked) before the colour word. Only what is
   unread asks: the amber tint and the bold title last until the user opens that workspace,

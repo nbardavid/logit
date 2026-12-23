@@ -805,7 +805,8 @@ fn chat_open(
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 if !line.trim().is_empty() {
-                    chat_out(&st, &cid, serial, line, true);
+                    // Out of the lock: a screenshot is decoded and written there.
+                    chat_out(&st, &cid, serial, crate::seen::offload(line), true);
                 }
             }
             chat_exit(&st, &cid, serial);

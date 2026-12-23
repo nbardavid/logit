@@ -7,6 +7,7 @@ import { parseCommand } from './commands'
 import { type ContextUsage, parseUsage, USAGE } from './context-usage'
 import { type Image, imagesOf } from './images'
 import { isQuestionCall } from './questions'
+import { imagesOf, seenIn } from './seen'
 import { addShellTurn, BASH_IN, BASH_OUT, unescapeRow, withShellOutput } from './shell'
 import { isShown, SHOW_TOOL } from './shown'
 import { type Task, withTaskEvent } from './tasks'
@@ -40,7 +41,8 @@ export type Block =
       name: string
       input: Record<string, unknown>
       json: string
-      result?: { text: string; isError: boolean }
+      /** `images`: what it gave Claude to look at (`seen.ts`). */
+      result?: { text: string; isError: boolean; images?: string[] }
       /** The turn ended (stopped, failed, or the session closed) before its result came. */
       stopped?: boolean
     }
@@ -368,6 +370,7 @@ function onUser(state: ChatState, message: Json): ChatState {
     const result = {
       isError: part.is_error === true,
       text: resultText(part.content, num(part.logitMore)),
+      ...seenIn(part.logitSeen, imagesOf(part.content)),
     }
     next = editTool(next, str(part.tool_use_id), (b) => ({ ...b, result }))
   }

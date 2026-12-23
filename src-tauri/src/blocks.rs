@@ -736,6 +736,10 @@ pub fn check_shown(worktree: &Path, args: &Value) -> Result<usize, String> {
 /// The file of a screen or a sound `show` named: only inside one of the app's workspaces (`cwd` must be
 /// one) or copied from its Boat sandbox, with an allowed extension, under the size limit.
 fn shown_file(cwd: &str, path: &str) -> Result<PathBuf, String> {
+    // An image a tool gave Claude: the app's own copy, not a file of the worktree.
+    if let Some(name) = path.strip_prefix(crate::seen::PREFIX) {
+        return crate::seen::file(name);
+    }
     let catalog = crate::store::saved_catalog();
     let Some(w) = catalog.workspaces.iter().find(|w| w.path == cwd) else {
         return Err(format!("{cwd} is not a workspace"));

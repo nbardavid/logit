@@ -41,6 +41,7 @@ import {
   type TurnEnd,
 } from '../chat/model'
 import { cardSpot } from '../chat/pr-cards'
+import { seenImages } from '../chat/seen'
 import { isShown } from '../chat/shown'
 import { AgentCard } from './agents'
 import { BrailleSpinner } from './braille-spinner'
@@ -53,6 +54,7 @@ import { useLoaderChoice } from './loader-choice'
 import { MentionCode, MentionLink, PointLine } from './mentions'
 import { AskedRecord, askedText, QuestionBar, useInView } from './question-line'
 import { LatestButton, useLeftSpot, useScrollMemory } from './scroll-memory'
+import { SeenImages } from './seen-images'
 import { ShownBlocks } from './shown-blocks'
 import { useSmoothText } from './smooth-text'
 import { Dot } from './status-dot'
@@ -267,7 +269,7 @@ function ToolBody({ block }: { block: Block & { kind: 'tool' } }) {
   else if (name === 'Grep' || name === 'Glob') {
     const where = str(input.path) || str(input.glob)
     asked = where === '' ? str(input.pattern) : `${str(input.pattern)}  in ${where}`
-  } else if (name === 'Read') asked = null
+  } else if (name === 'Read') asked = result?.images ? str(input.file_path) : null
   const { body, code } = failed ? exitCode(text) : { body: text, code: null }
   return (
     <pre className={cn(TOOL_OUT, failed && 'bg-critical/5')}>
@@ -390,12 +392,23 @@ const FoldedBlock = memo(function FoldedBlock({ block, cwd }: { block: Block; cw
   return null
 })
 
-/** One grey row for a run of work; open, the run under it. Its last `shown` rows stay out. */
+/**
+ * One grey row for a run of work; open, the run under it. Its last `shown` rows stay out, and
+ * so do the images its tools gave Claude.
+ */
 function ToolGroup({ blocks, cwd, shown }: { blocks: Keyed[]; cwd: string; shown: number }) {
   const [open, setOpen] = useState(false)
   // Its rows are drawn from the first opening on (a long chat folds thousands of them).
   const [opened, setOpened] = useState(false)
   const { failed, label } = groupSummary(blocks.map((k) => k.block))
+  const seen = useMemo(
+    () =>
+      seenImages(
+        blocks.map((k) => k.block),
+        cwd
+      ),
+    [blocks, cwd]
+  )
   return (
     <div className="flex flex-col">
       <Pressable
@@ -427,6 +440,8 @@ function ToolGroup({ blocks, cwd, shown }: { blocks: Keyed[]; cwd: string; shown
           )
         })}
       </div>
+      {/* Folded or not, what Claude looked at stays in the conversation. */}
+      <SeenImages images={seen} cwd={cwd} />
     </div>
   )
 }
