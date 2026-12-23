@@ -1,5 +1,5 @@
 import { Slider as SliderPrimitive } from '@base-ui/react/slider'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 
@@ -64,5 +64,54 @@ export function Slider({
         {format(live)}
       </span>
     </div>
+  )
+}
+
+/**
+ * A bar to move in along something that runs (a sound): 32px tall, its drawing the caller's
+ * (`children`, laid over the track). The hairline shows where it stands under the pointer or
+ * from the keyboard. It moves as it is dragged; `max` at 0, there is nowhere to go yet.
+ */
+export function SeekBar({
+  children,
+  format,
+  label,
+  max,
+  onSeek,
+  value,
+}: {
+  value: number
+  max: number
+  label: string
+  /** The position, said to a screen reader. */
+  format: (v: number) => string
+  onSeek: (v: number) => void
+  children: ReactNode
+}) {
+  const still = max === 0
+  return (
+    <SliderPrimitive.Root
+      value={Math.min(value, max)}
+      min={0}
+      max={max || 1}
+      step={0.01}
+      disabled={still}
+      onValueChange={onSeek}
+    >
+      <SliderPrimitive.Control className="group/bar flex cursor-pointer touch-none select-none data-disabled:cursor-default">
+        <SliderPrimitive.Track className="h-8 w-full">
+          {children}
+          <SliderPrimitive.Thumb
+            aria-label={label}
+            getAriaValueText={(_, v) => format(v)}
+            className={cn(
+              'bg-foreground h-8 w-0.5 rounded-full opacity-0 transition-opacity duration-120 ease-out outline-none',
+              'group-hover/bar:opacity-100 has-focus-visible:opacity-100 has-focus-visible:ring-3 has-focus-visible:ring-ring/45',
+              still && 'hidden'
+            )}
+          />
+        </SliderPrimitive.Track>
+      </SliderPrimitive.Control>
+    </SliderPrimitive.Root>
   )
 }

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { type Block, exchanges, initialChat, liveStep, toolSummary, type Turn } from './model'
 import { cardSpot, chatPrCards } from './pr-cards'
-import { isShown, SHOW_TOOL, shownBlocks, shownImages, shownPrLinks } from './shown'
+import { isShown, SHOW_TOOL, shownBlocks, shownFiles, shownPrLinks } from './shown'
 
 const PR = 'https://github.com/o/r/pull/7'
 
@@ -27,6 +27,7 @@ test('the kinds an agent may send map onto blocks; anything else is left out', (
       { items: [{ setAside: 'Click', text: 'Hover' }], kind: 'decisions' },
       { kind: 'screens', steps: [{ after: 'shots/a.png', caption: 'Menu' }, { caption: 'none' }] },
       { items: ['Merge'], kind: 'left' },
+      { items: [{ caption: ' Take 1 ', file: 'a.mp3' }, { caption: 'x' }], kind: 'audio' },
       { kind: 'question', question: '?' },
       { kind: 'pr', url: PR },
       { feature: 'x', kind: 'context' },
@@ -49,8 +50,9 @@ test('the kinds an agent may send map onto blocks; anything else is left out', (
     { items: [{ setAside: 'Click', text: 'Hover' }], kind: 'decisions' },
     { kind: 'screens', steps: [{ after: 'shots/a.png', caption: 'Menu' }] },
     { items: ['Merge'], kind: 'left' },
+    { items: [{ caption: 'Take 1', file: 'a.mp3' }], kind: 'audio' },
   ])
-  expect(shownImages(blocks)).toEqual(['shots/a.png'])
+  expect(shownFiles(blocks)).toEqual(['shots/a.png', 'a.mp3'])
   expect(shownBlocks({ blocks: 'nope' })).toEqual([])
 })
 

@@ -37,6 +37,8 @@ pub enum Block {
     Decisions(Decisions),
     Screens(Screens),
     Left(Left),
+    /// Sounds to play, in the conversation only: a page carries its files inline.
+    Audio(Audio),
     /// Why the work exists, from a report written before pages (`feature` and `problem`).
     /// Logit's own: an agent never sends it.
     Context(Context),
@@ -129,6 +131,20 @@ pub struct Left {
     pub items: Vec<String>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Audio {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub title: Option<String>,
+    pub items: Vec<Sound>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Sound {
+    pub file: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub caption: Option<String>,
+}
+
 /// Which tool the blocks came through: what an error tells the agent to do instead.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tool {
@@ -137,7 +153,7 @@ pub enum Tool {
 }
 
 /// Each kind an agent may send: its fields, and its shape as an error says it.
-const SHAPES: [(&str, &[&str], &str); 7] = [
+const SHAPES: [(&str, &[&str], &str); 8] = [
     (
         "text",
         &["kind", "title", "paragraphs", "links"],
@@ -173,14 +189,19 @@ const SHAPES: [(&str, &[&str], &str); 7] = [
         &["kind", "title", "items"],
         "{kind: \"left\", title?, items: [string]}",
     ),
+    (
+        "audio",
+        &["kind", "title", "items"],
+        "{kind: \"audio\", title?, items: [{file, caption?}]}",
+    ),
 ];
 
-/// The `blocks` property's schema, shared by `report` and `show`.
-pub fn schema(description: &str) -> Value {
+/// The `blocks` property's schema, shared by `report` and `show` (which alone takes sounds).
+pub fn schema(description: &str, tool: Tool) -> Value {
     let title = json!({ "type": "string", "maxLength": MAX_TITLE });
     let line = json!({ "type": "string", "maxLength": MAX_LINE });
     let kind = |k: &str| json!({ "const": k });
-    json!({
+    let mut schema = json!({
         "type": "array",
         "minItems": 1,
         "maxItems": MAX_BLOCKS,
@@ -226,7 +247,16 @@ pub fn schema(description: &str) -> Value {
                 "items": { "type": "array", "minItems": 1, "maxItems": MAX_ITEMS, "items": line },
             }, "required": ["kind", "items"] },
         ] },
-    })
+    });
+    if let (Tool::Show, Some(kinds)) = (tool, schema["items"]["anyOf"].as_array_mut()) {
+        kinds.push(json!({ "type": "object", "description": "Sounds the user plays right there, each with its own player: a voice, a jingle, a recording. File paths (mp3, m4a, m4b, aac, wav, aif, aiff, caf, flac, ogg, oga, opus, 20 MB each), absolute or relative to the worktree. The caption names the sound; without one, its file name does.", "properties": {
+            "kind": kind("audio"), "title": title,
+            "items": { "type": "array", "minItems": 1, "maxItems": MAX_ITEMS, "items": { "type": "object", "properties": {
+                "file": { "type": "string" }, "caption": line,
+            }, "required": ["file"] } },
+        }, "required": ["kind", "items"] }));
+    }
+    schema
 }
 
 /// Checks the agent's `blocks` and returns them trimmed, or an error saying how to fix the call.
@@ -278,13 +308,20 @@ fn block(at: &str, v: &Value, tool: Tool) -> Result<Block, String> {
             "say what the screen is for and the problem in a text block of `sections.understood`",
         ),
         ("context", Tool::Show) => Some("say it in your message"),
+        ("audio", Tool::Report) => {
+            Some("a sound plays in the conversation: send it with the `show` tool")
+        }
         _ => None,
     };
     if let Some(instead) = instead {
         return Err(format!("{at}: no `{kind}` block: {instead}"));
     }
     let Some((_, fields, shape)) = SHAPES.iter().find(|(k, ..)| *k == kind) else {
-        let kinds: Vec<&str> = SHAPES.iter().map(|s| s.0).collect();
+        let kinds: Vec<&str> = SHAPES
+            .iter()
+            .map(|s| s.0)
+            .filter(|k| tool == Tool::Show || *k != "audio")
+            .collect();
         return Err(format!(
             "{at}.kind must be one of {}, not {}",
             kinds.join(", "),
@@ -548,6 +585,27 @@ fn check(at: &str, b: Block) -> Result<Block, String> {
                 items,
             })
         }
+        Block::Audio(a) => {
+            count(a.items.len(), "items", 1, MAX_ITEMS)?;
+            let mut items = Vec::new();
+            for (j, s) in a.items.iter().enumerate() {
+                let file = s.file.trim().to_string();
+                if file.is_empty() {
+                    return Err(format!("`{at}.items[{j}].file` must not be empty"));
+                }
+                let caption = s
+                    .caption
+                    .as_deref()
+                    .filter(|c| !c.trim().is_empty())
+                    .map(|c| line(c, format!("{at}.items[{j}].caption")))
+                    .transpose()?;
+                items.push(Sound { file, caption });
+            }
+            Block::Audio(Audio {
+                title: title(a.title)?,
+                items,
+            })
+        }
         // Never parsed from an agent: `block` finds no shape for it.
         Block::Context(c) => Block::Context(c),
     })
@@ -617,6 +675,17 @@ pub fn image_count(blocks: &mut [Block]) -> usize {
 /// sandbox (`boat::pull_screens`).
 pub fn image_in(worktree: &Path, path: &str, what: &str) -> Result<PathBuf, String> {
     let (p, _) = crate::report::image(worktree, path, what)?;
+    inside(worktree, &p, what)
+}
+
+/// A sound the window may read from a worktree, held to the same rules.
+fn sound_in(worktree: &Path, path: &str, what: &str) -> Result<PathBuf, String> {
+    let (p, _) = crate::report::sound(worktree, path, what)?;
+    inside(worktree, &p, what)
+}
+
+/// `p` resolved, refused outside the worktree and the Boat copies.
+fn inside(worktree: &Path, p: &Path, what: &str) -> Result<PathBuf, String> {
     let root = worktree
         .canonicalize()
         .map_err(|e| format!("{}: {e}", worktree.display()))?;
@@ -628,7 +697,7 @@ pub fn image_in(worktree: &Path, path: &str, what: &str) -> Result<PathBuf, Stri
         .is_ok_and(|boat| real.starts_with(boat));
     if !real.starts_with(&root) && !from_boat {
         return Err(format!(
-            "{what}: {} is outside this worktree ({}): save the screenshot inside it so the window can show it",
+            "{what}: {} is outside this worktree ({}): save the file inside it so the window can show it",
             p.display(),
             root.display()
         ));
@@ -654,10 +723,17 @@ pub fn check_shown(worktree: &Path, args: &Value) -> Result<usize, String> {
             image_in(worktree, path, &slot.field())?;
         }
     }
+    for (i, b) in blocks.iter().enumerate() {
+        if let Block::Audio(a) = b {
+            for (j, s) in a.items.iter().enumerate() {
+                sound_in(worktree, &s.file, &format!("blocks[{i}].items[{j}].file"))?;
+            }
+        }
+    }
     Ok(blocks.len())
 }
 
-/// The file of a screen `show` named: only inside one of the app's workspaces (`cwd` must be
+/// The file of a screen or a sound `show` named: only inside one of the app's workspaces (`cwd` must be
 /// one) or copied from its Boat sandbox, with an allowed extension, under the size limit.
 fn shown_file(cwd: &str, path: &str) -> Result<PathBuf, String> {
     let catalog = crate::store::saved_catalog();
@@ -672,10 +748,15 @@ fn shown_file(cwd: &str, path: &str) -> Result<PathBuf, String> {
     let path = local
         .as_deref()
         .map_or(path.into(), |l| l.to_string_lossy());
-    image_in(Path::new(cwd), &path, "image")
+    let is_sound = crate::report::mime(Path::new(&*path)).is_some_and(|m| m.starts_with("audio/"));
+    if is_sound {
+        sound_in(Path::new(cwd), &path, "sound")
+    } else {
+        image_in(Path::new(cwd), &path, "image")
+    }
 }
 
-/// A screen `show` named, as a `data:` URL: what the mobile app and the error path read.
+/// A screen or a sound `show` named, as a `data:` URL: what the mobile app and the error path read.
 #[tauri::command(async)]
 pub fn shown_image(cwd: String, path: String) -> Result<String, String> {
     let file = shown_file(&cwd, &path)?;
@@ -685,7 +766,13 @@ pub fn shown_image(cwd: String, path: String) -> Result<String, String> {
 /// The `shot:` scheme the window's `<img>` loads screens from (`shot://localhost/?cwd=…&path=…`),
 /// read on a thread of its own: no queue behind slow commands, no base64 over IPC. A clip is
 /// read piece by piece (`range`, the request's header), as the window's player asks for it.
-pub fn shot_response(uri: &str, range: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+/// `origin`: who asks. Only the app's own page may read the bytes from script (a sound's
+/// waveform), never a site open in the Browser.
+pub fn shot_response(
+    uri: &str,
+    range: Option<&str>,
+    origin: Option<&str>,
+) -> tauri::http::Response<Vec<u8>> {
     let query = uri.split_once('?').map_or("", |(_, q)| q);
     let (mut cwd, mut path) = (String::new(), String::new());
     for (k, v) in tauri::Url::parse(&format!("shot://localhost/?{query}"))
@@ -704,7 +791,10 @@ pub fn shot_response(uri: &str, range: Option<&str>) -> tauri::http::Response<Ve
             .map(|(bytes, part)| (mime, bytes, part))
             .map_err(|e| format!("could not read {}: {e}", file.display()))
     });
-    let builder = tauri::http::Response::builder().header("Cache-Control", "no-cache");
+    let mut builder = tauri::http::Response::builder().header("Cache-Control", "no-cache");
+    if let Some(origin) = origin.filter(|o| own_page(o)) {
+        builder = builder.header("Access-Control-Allow-Origin", origin);
+    }
     match answer {
         Ok((mime, bytes, part)) => {
             let builder = builder
@@ -722,6 +812,11 @@ pub fn shot_response(uri: &str, range: Option<&str>) -> tauri::http::Response<Ve
             .body(reason.into_bytes()),
     }
     .unwrap_or_default()
+}
+
+/// Whether `origin` is the app's window (or, in a dev build, the dev server it loads).
+fn own_page(origin: &str) -> bool {
+    origin == "tauri://localhost" || (cfg!(debug_assertions) && origin == "http://localhost:1420")
 }
 
 /// A file's bytes, or the part a `bytes=a-b` range asks for with its `Content-Range`. A range
@@ -957,11 +1052,52 @@ mod tests {
         let r = shot_response(
             "shot://localhost/?cwd=%2Fnot%20a%2Fworkspace&path=shots%2Fa.png",
             None,
+            None,
         );
         assert_eq!(r.status(), 404);
         let body = String::from_utf8(r.body().clone()).unwrap();
         assert_eq!(body, "/not a/workspace is not a workspace");
-        assert_eq!(shot_response("shot://localhost/", None).status(), 404);
+        assert_eq!(shot_response("shot://localhost/", None, None).status(), 404);
+    }
+
+    #[test]
+    fn only_the_apps_own_page_reads_a_shot_from_script() {
+        let allowed = |origin: Option<&str>| {
+            let r = shot_response("shot://localhost/", None, origin);
+            r.headers().contains_key("Access-Control-Allow-Origin")
+        };
+        assert!(allowed(Some("tauri://localhost")));
+        assert!(!allowed(Some("https://example.com")));
+        assert!(!allowed(None));
+    }
+
+    #[test]
+    fn a_sound_is_shown_in_the_conversation_only_and_never_as_a_screen() {
+        let wt = temp("sounds");
+        std::fs::write(wt.join("voice.MP3"), b"mp3!").unwrap();
+        std::fs::write(wt.join("a.png"), b"png!").unwrap();
+        std::fs::write(wt.join("big.wav"), vec![0u8; 20 * 1024 * 1024 + 1]).unwrap();
+        let audio =
+            |file: &str| json!([{ "kind": "audio", "items": [{ "file": file, "caption": " " }] }]);
+        let show = |file: &str| check_shown(&wt, &json!({ "blocks": audio(file) }));
+        assert_eq!(show("voice.MP3").unwrap(), 1);
+        for (file, says) in [
+            ("a.png", "must be a mp3"),
+            ("none.mp3", "save the sound first"),
+            ("big.wav", "at most 20 MB (save it as an mp3"),
+            (" ", "must not be empty"),
+        ] {
+            let e = show(file).unwrap_err();
+            assert!(
+                e.contains(says) && e.contains("items[0].file"),
+                "{file} -> {e}"
+            );
+        }
+        let e = parse(&audio("voice.MP3"), Tool::Report).unwrap_err();
+        assert!(e.contains("`show` tool"), "{e}");
+        assert!(image_in(&wt, "voice.MP3", "after").is_err());
+        let kinds = |tool| schema("", tool)["items"]["anyOf"].as_array().unwrap().len();
+        assert_eq!((kinds(Tool::Report), kinds(Tool::Show)), (7, 8));
     }
 
     #[test]

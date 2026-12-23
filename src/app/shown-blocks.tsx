@@ -7,7 +7,7 @@ import { Presence } from '@/lib/presence'
 import type { Block } from '../chat/model'
 
 import { PrCards } from '../cards/pr-card'
-import { shownBlocks, shownImages } from '../chat/shown'
+import { shownBlocks, shownFiles } from '../chat/shown'
 import { prRef, type PrRef } from '../git/pr-link'
 import { Blocks, type ReportBlock, type Zoom, ZoomedShot } from '../report/blocks'
 import { useAnnotate } from './annotate'
@@ -34,7 +34,7 @@ export function ShownBlocks({
   cwd: string
 }) {
   const blocks = useMemo(() => shownBlocks(block.input), [block.input])
-  const paths = useMemo(() => shownImages(blocks), [blocks])
+  const paths = useMemo(() => shownFiles(blocks), [blocks])
   const shots = useShots(cwd, paths)
   const annotate = useAnnotate()
 

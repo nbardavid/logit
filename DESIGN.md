@@ -287,34 +287,34 @@ When a screen needs something, in this order:
 
 Every file is in `src/components/ui/`.
 
-| Component                     | File                | Use it for                                                                                                                                                                                            |
-| ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                      | `button.tsx`        | An action in words. `default` ink, the one that matters; `secondary`; `outline`; `ghost`; `destructive`; `merge`, for Merge alone; `quiet`, words alone (Skip, Stage all); `touch`, the phone's bars. |
-| `IconButton`                  | `icon-button.tsx`   | An action that is an icon alone. Its `label` is its name and its tip. 28, 24 or 20px; `icon-dot` on a picture's corner; `icon-touch` and `icon-send` on the phone.                                    |
-| `Pressable`                   | `pressable.tsx`     | What is clicked and is not a button: a `row`, an `option` the arrows drive, a transcript `line`, a `chip`, a `picture`, the phone's `touch-row`.                                                      |
-| `TextLink`                    | `text-link.tsx`     | Words that open something. `quiet`: underlined under the pointer only (a title, an address).                                                                                                          |
-| `CopyButton`                  | `copy-button.tsx`   | Copies and shows a check for 1.2s. `useCopy` and `CopyMark` for one with words.                                                                                                                       |
-| `Input`                       | `input.tsx`         | One line of text. `bare` inside a surface that is the field; `touch` on the phone.                                                                                                                    |
-| `Textarea`                    | `textarea.tsx`      | Several lines, the same three looks.                                                                                                                                                                  |
-| `SearchRow`, `NoMatch`        | `search-row.tsx`    | The search at the top of a list, and what the list says when nothing matches.                                                                                                                         |
-| `Switch`                      | `switch.tsx`        | On or off, applied at once.                                                                                                                                                                           |
-| `Slider`                      | `slider.tsx`        | A value by feel.                                                                                                                                                                                      |
-| `Stepper`                     | `stepper.tsx`       | An exact number.                                                                                                                                                                                      |
-| `Segmented`                   | `segmented.tsx`     | Two to five short values, side by side; `touch` on the phone.                                                                                                                                         |
-| `SelectMenu`                  | `select-menu.tsx`   | One of a list of values.                                                                                                                                                                              |
-| `NativeSelect`                | `native-select.tsx` | The same on the phone, with the system's wheel.                                                                                                                                                       |
-| `RadioGroup`, `Radio`         | `radio-group.tsx`   | One choice among tiles or swatches: one tab stop, the arrows, no look of its own.                                                                                                                     |
-| `Combobox`                    | `combobox.tsx`      | A list to search. In the app, through `Combo` (`app/combo.tsx`).                                                                                                                                      |
-| `Menu`                        | `menu.tsx`          | Actions under a button. A right-click opens `app/context-menu.tsx`, the same look.                                                                                                                    |
-| `Popover`                     | `popover.tsx`       | A small panel under a button.                                                                                                                                                                         |
-| `Dialog`                      | `dialog.tsx`        | The composer, ⌘P, Settings, a zoomed screen. Nothing quick.                                                                                                                                           |
-| `Tooltip`                     | `tooltip.tsx`       | A tip where `data-tip` would be clipped by what scrolls.                                                                                                                                              |
-| `Tab`, `TabClose`, `tabFrame` | `tab.tsx`           | A tab and its ×: over the chat, the right panel, the dock.                                                                                                                                            |
-| `Collapse`                    | `collapse.tsx`      | What folds in place. `Fold` (`lib/presence.tsx`) is the one for what comes and goes.                                                                                                                  |
-| `Chevron`                     | `chevron.tsx`       | The mark of what folds, 14px, turned down while open.                                                                                                                                                 |
-| `SectionLabel`                | `section-label.tsx` | A group's name over its rows, with its count and its action. `labelClass` is its ink alone.                                                                                                           |
-| `ErrorLine`                   | `error-line.tsx`    | What failed, under what was tried.                                                                                                                                                                    |
-| `Kbd`                         | `kbd.tsx`           | A shortcut.                                                                                                                                                                                           |
+| Component                     | File                | Use it for                                                                                                                                                                                              |
+| ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                      | `button.tsx`        | An action in words. `default` ink, the one that matters; `secondary`; `outline`; `ghost`; `destructive`; `merge`, for Merge alone; `quiet`, words alone (Skip, Stage all); `touch`, the phone's bars.   |
+| `IconButton`                  | `icon-button.tsx`   | An action that is an icon alone. Its `label` is its name and its tip. 28, 24 or 20px, 32 (`icon-lg`) beside a sound's bar; `icon-dot` on a picture's corner; `icon-touch` and `icon-send` on the phone. |
+| `Pressable`                   | `pressable.tsx`     | What is clicked and is not a button: a `row`, an `option` the arrows drive, a transcript `line`, a `chip`, a `picture`, the phone's `touch-row`.                                                        |
+| `TextLink`                    | `text-link.tsx`     | Words that open something. `quiet`: underlined under the pointer only (a title, an address).                                                                                                            |
+| `CopyButton`                  | `copy-button.tsx`   | Copies and shows a check for 1.2s. `useCopy` and `CopyMark` for one with words.                                                                                                                         |
+| `Input`                       | `input.tsx`         | One line of text. `bare` inside a surface that is the field; `touch` on the phone.                                                                                                                      |
+| `Textarea`                    | `textarea.tsx`      | Several lines, the same three looks.                                                                                                                                                                    |
+| `SearchRow`, `NoMatch`        | `search-row.tsx`    | The search at the top of a list, and what the list says when nothing matches.                                                                                                                           |
+| `Switch`                      | `switch.tsx`        | On or off, applied at once.                                                                                                                                                                             |
+| `Slider`                      | `slider.tsx`        | A value by feel. `SeekBar`: the bar to move in along a sound, drawn by its caller.                                                                                                                      |
+| `Stepper`                     | `stepper.tsx`       | An exact number.                                                                                                                                                                                        |
+| `Segmented`                   | `segmented.tsx`     | Two to five short values, side by side; `touch` on the phone.                                                                                                                                           |
+| `SelectMenu`                  | `select-menu.tsx`   | One of a list of values.                                                                                                                                                                                |
+| `NativeSelect`                | `native-select.tsx` | The same on the phone, with the system's wheel.                                                                                                                                                         |
+| `RadioGroup`, `Radio`         | `radio-group.tsx`   | One choice among tiles or swatches: one tab stop, the arrows, no look of its own.                                                                                                                       |
+| `Combobox`                    | `combobox.tsx`      | A list to search. In the app, through `Combo` (`app/combo.tsx`).                                                                                                                                        |
+| `Menu`                        | `menu.tsx`          | Actions under a button. A right-click opens `app/context-menu.tsx`, the same look.                                                                                                                      |
+| `Popover`                     | `popover.tsx`       | A small panel under a button.                                                                                                                                                                           |
+| `Dialog`                      | `dialog.tsx`        | The composer, ⌘P, Settings, a zoomed screen. Nothing quick.                                                                                                                                             |
+| `Tooltip`                     | `tooltip.tsx`       | A tip where `data-tip` would be clipped by what scrolls.                                                                                                                                                |
+| `Tab`, `TabClose`, `tabFrame` | `tab.tsx`           | A tab and its ×: over the chat, the right panel, the dock.                                                                                                                                              |
+| `Collapse`                    | `collapse.tsx`      | What folds in place. `Fold` (`lib/presence.tsx`) is the one for what comes and goes.                                                                                                                    |
+| `Chevron`                     | `chevron.tsx`       | The mark of what folds, 14px, turned down while open.                                                                                                                                                   |
+| `SectionLabel`                | `section-label.tsx` | A group's name over its rows, with its count and its action. `labelClass` is its ink alone.                                                                                                             |
+| `ErrorLine`                   | `error-line.tsx`    | What failed, under what was tried.                                                                                                                                                                      |
+| `Kbd`                         | `kbd.tsx`           | A shortcut.                                                                                                                                                                                             |
 
 ### Primitives
 
@@ -522,7 +522,8 @@ page reads from 340px up: below 560px its section labels go above their content.
 A section is a column of blocks (`report/blocks/`), and `show` draws the same blocks inline
 in a chat. One set of components serves the Report tab and the chat.
 
-- **Kinds an agent may send**: text, callout, steps, table, decisions, screens and left.
+- **Kinds an agent may send**: text, callout, steps, table, decisions, screens and left, and
+  in a chat only, audio.
   The others belong to logit. A question goes through AskUserQuestion, a PR is a link that
   becomes its card, and context (the feature and the problem side by side) is how a page
   written before sections shows its old fields. Each kind does one job:
@@ -532,7 +533,8 @@ in a chat. One set of components serves the Report tab and the chat.
   - table: a comparison;
   - decisions: choices already made, each with what was set aside;
   - screens: a before/after pair, one screen, or a numbered flow; each an image or a clip;
-  - left: what the user still has to do.
+  - left: what the user still has to do;
+  - audio: sounds to listen to, each with its player.
 
   No new kinds without the owner.
 
@@ -552,6 +554,15 @@ in a chat. One set of components serves the Report tab and the chat.
 - **Clips** (mp4, mov, webm, 8 MB) loop without sound, only while in view, with a small "Clip"
   mark. Under reduced motion the first frame stands. Enlarged, a clip has its controls and
   Space plays or pauses it. It takes no notes.
+- **Sounds** (any audio file, 20 MB) sit in one card, a hairline between them. Each has its
+  name (the caption, else the file's) with the time at the right, and under them a 32px ink
+  Play / Pause beside the sound's own shape as the bar, both 32px tall. Two edges hold it all:
+  the name and the button at the left, the time and the last bar at the right. The bars are
+  2px, about every 4px, `label` at 60 % turning ink as it plays; a click or a drag goes
+  anywhere. Until the shape is read, or when it can't be, the same bar is a line of dots. ← →
+  move by 5 s, Space plays from the bar. One sound plays at a time and never by itself; at its
+  end it is back at the start. No volume: the Mac has one. A file that is gone or can't be
+  played says so in its row.
 - **Notes on a screen**: enlarged, Comment (C) turns the picture into a place to click. Each
   click drops a numbered ink pin with its field beside it. "Add the note to the chat" (⌘↩)
   puts the picture with its pins and the numbered list in the composer; nothing is sent. While

@@ -10,6 +10,7 @@ import type { ReportBlock } from './types'
 import { In } from '../../app/enter'
 import { PrCards } from '../../cards/pr-card'
 import { placePrCards } from '../pr-cards'
+import { Audio } from './audio'
 import { Callout } from './callout'
 import { Context } from './context'
 import { Decisions } from './decisions'
@@ -49,6 +50,8 @@ export function Block({ block }: { block: ReportBlock }): ReactNode {
       return <PullRequest {...block} />
     case 'left':
       return <Left {...block} />
+    case 'audio':
+      return <Audio {...block} />
     default:
       return null
   }

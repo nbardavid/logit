@@ -42,19 +42,41 @@ const TYPES: [(&str, &str); 7] = [
     ("mov", "video/quicktime"),
     ("webm", "video/webm"),
 ];
+/// What a sound may be, by its extension: what WebKit on a Mac plays.
+const SOUNDS: [(&str, &str); 12] = [
+    ("mp3", "audio/mpeg"),
+    ("m4a", "audio/mp4"),
+    ("m4b", "audio/mp4"),
+    ("aac", "audio/aac"),
+    ("wav", "audio/wav"),
+    ("aif", "audio/aiff"),
+    ("aiff", "audio/aiff"),
+    ("caf", "audio/x-caf"),
+    ("flac", "audio/flac"),
+    ("ogg", "audio/ogg"),
+    ("oga", "audio/ogg"),
+    ("opus", "audio/ogg"),
+];
+const MAX_SOUND_BYTES: u64 = 20 * 1024 * 1024;
 /// A clip is a few seconds of a screen in motion; a page carries it inline.
 const MAX_CLIP_BYTES: u64 = 8 * 1024 * 1024;
 
-/// The media type of a screen file, None when it may not be one.
+/// The media type of a screen or a sound file, None when it is neither.
 pub(crate) fn mime(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_string_lossy().to_lowercase();
-    TYPES.iter().find(|(e, _)| *e == ext).map(|(_, m)| *m)
+    TYPES
+        .iter()
+        .chain(&SOUNDS)
+        .find(|(e, _)| *e == ext)
+        .map(|(_, m)| *m)
 }
 
-/// The size a screen file of this type may have.
+/// The size a screen or sound file of this type may have.
 pub(crate) fn max_bytes(mime: &str) -> u64 {
     if mime.starts_with("video/") {
         MAX_CLIP_BYTES
+    } else if mime.starts_with("audio/") {
+        MAX_SOUND_BYTES
     } else {
         MAX_IMAGE_BYTES
     }
@@ -430,6 +452,21 @@ pub(crate) fn web_url(url: &str) -> bool {
 
 /// An image the agent named: resolved against the worktree, checked, its extension.
 pub(crate) fn image(worktree: &Path, path: &str, what: &str) -> Result<(PathBuf, String), String> {
+    media(worktree, path, what, &TYPES, "take the screenshot first")
+}
+
+/// A sound the agent named, checked the same way.
+pub(crate) fn sound(worktree: &Path, path: &str, what: &str) -> Result<(PathBuf, String), String> {
+    media(worktree, path, what, &SOUNDS, "save the sound first")
+}
+
+fn media(
+    worktree: &Path,
+    path: &str,
+    what: &str,
+    types: &[(&str, &str)],
+    first: &str,
+) -> Result<(PathBuf, String), String> {
     let p = Path::new(path.trim());
     let p = if p.is_absolute() {
         p.to_path_buf()
@@ -440,16 +477,16 @@ pub(crate) fn image(worktree: &Path, path: &str, what: &str) -> Result<(PathBuf,
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    let Some(mime) = mime(&p) else {
+    let Some((_, mime)) = types.iter().find(|(e, _)| *e == ext) else {
         return Err(format!(
             "{what}: {} must be a {} file",
             p.display(),
-            TYPES.map(|(e, _)| e).join(", ")
+            types.iter().map(|(e, _)| *e).collect::<Vec<_>>().join(", ")
         ));
     };
     let meta = std::fs::metadata(&p).map_err(|_| {
         format!(
-            "{what}: no file at {} (take the screenshot first, or fix the path)",
+            "{what}: no file at {} ({first}, or fix the path)",
             p.display()
         )
     })?;
@@ -465,6 +502,8 @@ pub(crate) fn image(worktree: &Path, path: &str, what: &str) -> Result<(PathBuf,
             limit / 1024 / 1024,
             if mime.starts_with("video/") {
                 "cut it to the few seconds that matter, or lower its size"
+            } else if mime.starts_with("audio/") {
+                "save it as an mp3 or m4a, or cut it"
             } else {
                 "crop it or save a jpg"
             }

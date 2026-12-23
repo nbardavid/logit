@@ -95,6 +95,15 @@ function blockOf(raw: unknown): ReportBlock | null {
       const items = strings(b.items)
       return items.length === 0 ? null : withTitle({ items, kind: 'left' as const })
     }
+    case 'audio': {
+      const items = list(b.items).flatMap((raw) => {
+        const file = str(obj(raw).file)
+        const caption = opt(obj(raw).caption)
+        if (file === '') return []
+        return [caption === undefined ? { file } : { caption, file }]
+      })
+      return items.length === 0 ? null : withTitle({ items, kind: 'audio' as const })
+    }
     default:
       return null
   }
@@ -123,11 +132,11 @@ export function shownPrLinks(blocks: readonly ReportBlock[]): PrRef[] {
   return refs.filter((r, i) => refs.findIndex((o) => o.key === r.key) === i)
 }
 
-/** Every image a shown block names, in order. */
-export function shownImages(blocks: readonly ReportBlock[]): string[] {
-  return blocks.flatMap((b) =>
-    b.kind === 'screens'
-      ? b.steps.flatMap((s) => [s.before, s.after].filter((p) => p !== undefined))
-      : []
-  )
+/** Every file (image, clip, sound) a shown block names, in order. */
+export function shownFiles(blocks: readonly ReportBlock[]): string[] {
+  return blocks.flatMap((b) => {
+    if (b.kind === 'audio') return b.items.map((s) => s.file)
+    if (b.kind !== 'screens') return []
+    return b.steps.flatMap((s) => [s.before, s.after].filter((p) => p !== undefined))
+  })
 }

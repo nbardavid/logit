@@ -156,8 +156,8 @@ pub fn screens_root(root: &Path) -> PathBuf {
     root.join("boat").join("screens")
 }
 
-/// Calls `f` on each image a `report` or `show` call names (each `before`/`after` of a
-/// `screens` block, wherever the blocks sit in `args`).
+/// Calls `f` on each file a `report` or `show` call names (each `before`/`after` of a
+/// `screens` block, each `file` of an `audio` one, wherever the blocks sit in `args`).
 fn each_screen(
     args: &mut Value,
     f: &mut impl FnMut(&mut Value) -> Result<(), String>,
@@ -171,6 +171,19 @@ fn each_screen(
                             f(v)?;
                         }
                     }
+                }
+            }
+            Ok(())
+        }
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some("audio") => {
+            for item in map
+                .get_mut("items")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(v) = item.get_mut("file").filter(|v| v.is_string()) {
+                    f(v)?;
                 }
             }
             Ok(())
@@ -214,7 +227,7 @@ pub fn local_screen(workspace: &str, path: &str) -> Option<PathBuf> {
 
 /// For a workspace on Boat, copies each image a `report` or `show` call names from the
 /// sandbox to this Mac and points the call at the copy, so the rest goes as for a local
-/// chat. Only image files are read, at most a little over the size limit (the usual checks
+/// chat. Only image and sound files are read, at most a little over the size limit (the usual checks
 /// then refuse it). `fetch` reads one sandbox file (`boat ssh … head -c`).
 pub fn pull_screens_with(
     root: &Path,
@@ -259,7 +272,7 @@ pub fn pull_screens(workspace: &str, args: &mut Value) -> Result<(), String> {
             Ok(output.stdout)
         } else {
             Err(format!(
-                "no file at {remote} in the sandbox (take the screenshot first, or fix the path)"
+                "no file at {remote} in the sandbox (save the file first, or fix the path)"
             ))
         }
     })
@@ -1127,7 +1140,8 @@ mod tests {
                 { "kind": "screens", "steps": [
                     { "caption": "a", "before": "shots/before.png", "after": "/home/user/after.jpg" },
                     { "caption": "b", "after": "notes.txt" }
-                ]}
+                ]},
+                { "kind": "audio", "items": [{ "file": "voice.mp3" }] }
             ]}
         });
         let asked = std::cell::RefCell::new(Vec::new());
@@ -1138,7 +1152,11 @@ mod tests {
         .unwrap();
         assert_eq!(
             *asked.borrow(),
-            ["/home/user/repo/shots/before.png", "/home/user/after.jpg"]
+            [
+                "/home/user/repo/shots/before.png",
+                "/home/user/after.jpg",
+                "/home/user/repo/voice.mp3"
+            ]
         );
         let steps = &args["sections"]["result"][1]["steps"];
         let before = steps[0]["before"].as_str().unwrap();

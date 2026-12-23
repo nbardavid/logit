@@ -95,6 +95,14 @@ export interface LeftBlock {
   items: string[]
 }
 
+/** Sounds to play, each with its own player; in a chat only. */
+export interface AudioBlock {
+  kind: 'audio'
+  title?: string
+  /** `file`: a path in the worktree, or a URL. Without a caption, its name stands. */
+  items: { file: string; caption?: string }[]
+}
+
 export type ReportBlock =
   | TextBlock
   | ContextBlock
@@ -106,5 +114,6 @@ export type ReportBlock =
   | TableBlock
   | PullRequestBlock
   | LeftBlock
+  | AudioBlock
 
 export type BlockKind = ReportBlock['kind']
