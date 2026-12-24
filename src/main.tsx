@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app'
 import { migrateLegacyStorage } from './app/legacy-storage'
 import { reveal } from './app/reveal'
-import { AppWallpaper } from './app/wallpaper'
 import { freeAnimations } from './lib/free-animations'
 import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
@@ -34,8 +33,6 @@ async function start() {
       <StrictMode>
         {/* Every icon in the app's one stroke. */}
         <LucideProvider strokeWidth={1.5}>
-          {/* The chat background, behind the whole window. */}
-          {!gallery && !blocks && <AppWallpaper />}
           <Root />
         </LucideProvider>
       </StrictMode>

@@ -11,15 +11,10 @@ setTimeout(() => {
   void readSettings().catch(() => {})
 }, 3000)
 
-/** Settings, closed before a prompt it hands to a new chat. */
 export function SettingsView(props: ComponentProps<typeof Lazy>) {
-  const onAsk = (prompt: string) => {
-    props.onClose()
-    props.onAsk(prompt)
-  }
   return (
     <Suspense fallback={null}>
-      <Lazy {...props} onAsk={onAsk} />
+      <Lazy {...props} />
     </Suspense>
   )
 }

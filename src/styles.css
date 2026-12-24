@@ -781,27 +781,8 @@ body.resizing * {
   }
 }
 
-/* A chat background's veil: the scene stays sharp at the sides and goes to frost behind the
-   column the text runs in, fading in and out smoothly so there is no edge. */
-.wallpaper-veil {
-  --veil-mask: linear-gradient(
-    90deg,
-    transparent calc(50% - 500px),
-    rgb(0 0 0 / 0.35) calc(50% - 420px),
-    #000 calc(50% - 330px),
-    #000 calc(50% + 330px),
-    rgb(0 0 0 / 0.35) calc(50% + 420px),
-    transparent calc(50% + 500px)
-  );
-  background-color: color-mix(in srgb, var(--background) var(--veil-white, 40%), transparent);
-  -webkit-backdrop-filter: blur(var(--veil-blur, 28px)) saturate(1.4);
-  backdrop-filter: blur(var(--veil-blur, 28px)) saturate(1.4);
-  -webkit-mask-image: var(--veil-mask);
-  mask-image: var(--veil-mask);
-}
-
 /* The grain: a fixed tile under every surface (z -1 sits under the page, over its paint), so
-   only the ground wears it. Sheets are opaque and cover it; a chat background hides it. */
+   only the ground wears it. Sheets are opaque and cover it. */
 body::before {
   content: '';
   position: fixed;
@@ -812,13 +793,9 @@ body::before {
   opacity: var(--grain);
 }
 
-:root[data-wallpaper] body::before {
-  display: none;
-}
-
 /* A picked ground: the sidebar (and its peek) take inks worked out from it, light on a dark
    ground, each kept readable over the worst desktop that can show through (ground.ts). */
-:root[data-ground]:not([data-wallpaper]) .ground-inks {
+:root[data-ground] .ground-inks {
   --foreground: var(--gi-foreground);
   --sidebar-accent-foreground: var(--gi-sidebar-accent-foreground);
   --ink-soft: var(--gi-ink-soft);
@@ -830,14 +807,14 @@ body::before {
 }
 
 /* On a dark ground the state words (PR ready, Blocked, To review) take their light inks. */
-:root[data-ground='dark']:not([data-wallpaper]) .ground-inks {
+:root[data-ground='dark'] .ground-inks {
   --good-ink: #8fd6a4;
   --warn-ink: #f2c55e;
   --critical-ink: #ff9a8c;
 }
 
 /* The picked row stays a white pill, a sheet: it keeps the app's own inks (as in :root). */
-:root[data-ground]:not([data-wallpaper]) .ground-inks .bg-background {
+:root[data-ground] .ground-inks .bg-background {
   --foreground: #1d1c1a;
   --sidebar-accent-foreground: #111110;
   --ink-soft: #2e2c2a;
@@ -850,45 +827,10 @@ body::before {
   --critical-ink: #b8463a;
 }
 
-/* Glass: with a chat background on, everything around the chat (sidebar, bars, panels,
-   pages) sits on the scene, frosted. Inside, fills go translucent and hairlines go ink. */
-:root[data-wallpaper] .glass {
-  --background: rgb(255 255 255 / 0.5);
-  --chrome: rgb(255 255 255 / 0.35);
-  --sidebar: transparent;
-  --ground-paint: transparent;
-  --ground-tint: transparent;
-  --ground-layer: none;
-  --well: transparent;
-  --border: rgb(40 39 37 / 0.08);
-  --sidebar-border: rgb(40 39 37 / 0.08);
-  /* A picked or hovered row: the scene a shade darker through it, not a white card. */
-  --hover: rgb(40 39 37 / 0.05);
-  --active: rgb(40 39 37 / 0.09);
-  background-color: rgb(255 255 255 / 0.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.8);
-  backdrop-filter: blur(24px) saturate(1.8);
-}
-
-/* The background is already blurred (Settings › Appearance › Blur): one blur, not two. The
-   glass keeps its tint and its saturation. */
-:root[data-wallpaper][data-wallpaper-blur] .glass {
-  -webkit-backdrop-filter: saturate(1.8);
-  backdrop-filter: saturate(1.8);
-}
-
-/* Over a chat background or a picked ground a sidebar row's hover tools have no fill to hide
-   what is under them:
+/* Over a picked ground a sidebar row's hover tools have no fill to hide what is under them:
    the row's meta line fades out while they show. */
-:root:is([data-wallpaper], [data-ground]) .group\/row:is(:hover, :focus-within) .row-meta {
+:root[data-ground] .group\/row:is(:hover, :focus-within) .row-meta {
   opacity: 0;
-}
-
-/* Glass in glass (the peeking sidebar's list) takes no second frost. */
-:root[data-wallpaper] .glass .glass {
-  background-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* Reduced motion keeps the fades and drops the movement: tw-animate's slides and zooms go

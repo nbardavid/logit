@@ -69,7 +69,6 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Sidebar row finishes / waits (flash)            | 1.2s      | ease-out    | opacity only: swell, hold, fade back to nothing         |
 | Inline confirmations (⌘W twice, discard, merge) | 120ms     | ease-out    | label cross-fade in place, no layout shift              |
 | Clean up (a merged workspace leaves)            | 340–760ms | per style   | Dust, Brush or Glint (Settings › Appearance)            |
-| Chat background (picked, or changed)            | 300ms     | ease-out    | fade in; the scene then plays at 24 fps, cell by cell   |
 | What comes beside the chat, by itself           | 350ms     | glide       | as panels do; the chat's text slides, no reflow midway  |
 | Sidebar: Parked group folds / unfolds           | 180ms     | ease-in-out | grid rows and fade, the chevron turns                   |
 | "Needs you": ⌘0 finds nothing                   | 160ms     | ease-out    | label cross-fades to "Nothing needs you", 1.6s, back    |
@@ -86,8 +85,8 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
   `ease-out` (soft out), `ease-in-out`, `ease-settle`, `ease-glide`.
 - Animate `opacity` and `transform`; animate size only where the layout must move.
 - Nothing above 300ms, except Clean up's send-off, which plays once the worktree is gone and
-  blocks nothing, a sidebar row's flash, a notification that moves nothing, and the chat
-  background, a scene the user chose that plays behind everything and stops when motion is reduced. Nothing that delays an action the user already took.
+  blocks nothing, and a sidebar row's flash, a notification that moves nothing. Nothing that
+  delays an action the user already took.
 - Respect `prefers-reduced-motion`: keep fades, drop movement.
 - Messages, blocks and cards rise only when they are new (`EnterScope` and `In`,
   `app/enter.tsx`): a chat switched back to does not replay its transcript. Navigation is
@@ -184,12 +183,6 @@ below 100 % opacity the desktop shows through, and Blur puts a native material b
 window (`window_ground`, NSVisualEffectView, behind-window, always active): None is plain
 transparency, Soft the light `sidebar` material, Strong Yab's darker `hudWindow`. macOS gives
 materials, not a blur radius. The preview fakes a wallpaper behind the page (`src/dev/desktop.ts`).
-
-**Surfaces are layers over the scene.** With a chat background on, the scene fills the window
-and every pane sits on it. Panes around the chat take `glass` (`styles.css`): white at 50 %,
-blurred 24px, and inside them `background`, `chrome` and `sidebar` turn translucent and
-hairlines become ink at 8 %. The chat pane stays open, with a veil behind its column. Popups,
-menus and dialogs stay opaque. A new pane is designed as a layer: glass, or open.
 
 ### Type
 
@@ -353,7 +346,7 @@ Built from the bases below (Components):
   it has one. Popovers that list things (the inbox, the combobox) share the popup.
 - `Dialog`: a light veil (`foreground` at 12 %), `rounded-xl`, 180ms rise. ⌘P uses it with
   no veil and a 4px drop. Settings is an opaque sheet on a fainter veil (6 %), so it reads
-  anchored while a background picked still shows around it.
+  anchored while the app around it stays clear.
 - The right panel holds surfaces (`surface-tabs.tsx`): Git (the files), Pull
   request (the PR and its checks), Report, Browser, each with its letter (G, P, R, B). Open
   ones are tabs in its 44px bar: a 14px icon and the name, plain text, the current one a

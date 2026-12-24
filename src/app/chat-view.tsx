@@ -62,7 +62,6 @@ import { SignInCard } from './sign-in-card'
 import { Dot } from './status-dot'
 import { QueuedPrompts, Transcript } from './transcript'
 import { type LiveChats, useLiveChat } from './use-chats'
-import { ChatVeil } from './wallpaper'
 
 /** What the marks behind the prompt copy from it, to wrap its text at the same places. */
 const MIRRORED = [
@@ -748,8 +747,7 @@ export function ChatView({
     )
 
   return (
-    <div className="relative isolate flex min-h-0 flex-1 flex-col" ref={root}>
-      <ChatVeil />
+    <div className="flex min-h-0 flex-1 flex-col" ref={root}>
       <Arrive on={run?.call.id} className="flex min-h-0 flex-1 flex-col">
         {run ? (
           <>

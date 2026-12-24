@@ -79,8 +79,6 @@ import type { Catalog, Project, Workspace } from '../model/catalog'
 import type { Report } from '../model/report'
 import type { ReportBlock } from '../report/blocks/types'
 
-import kitesScene from '../../src-tauri/backgrounds/kites.js?raw'
-import koiScene from '../../src-tauri/backgrounds/koi.js?raw'
 import { KIDS_FOLDED_KEY } from '../app/sidebar'
 import { claudeSnapshot } from '../model/quota'
 import {
@@ -171,8 +169,6 @@ const flags = new URLSearchParams(location.search)
 const store: Catalog = flags.has('empty')
   ? { chats: [], projects: [], workspaces: [] }
   : withKids(flags.has('no-atlas') ? catalog() : withAtlas(catalog(), Date.now()), Date.now())
-// `?wallpaper=Kites` opens on that chat background.
-if (flags.has('wallpaper')) SETTINGS.settings['ui.wallpaper'] = flags.get('wallpaper')
 if (flags.has('merged'))
   for (const pr of Object.values(PRS)) if (pr.number === 128) pr.state = 'MERGED'
 if (flags.has('artifacts')) {
@@ -727,12 +723,6 @@ if (flags.has('report-live') || flags.has('report-live-ask')) {
   }
 }
 
-/** The backgrounds folder: the two seeded scenes, as the app writes them on first launch. */
-let scenes = [
-  { code: kitesScene, id: 'kites', name: 'Kites' },
-  { code: koiScene, id: 'koi', name: 'Koi' },
-]
-
 /** Settings › Accounts: the default one, then two added. */
 const ACCOUNTS = [
   { email: 'dev@example.com', id: 'default', plan: 'max_5x' },
@@ -889,14 +879,6 @@ function handle(cmd: string, args: Args): unknown {
       w.name = str(args.name).trim() || w.path.slice(w.path.lastIndexOf('/') + 1)
       return structuredClone(w)
     }
-    case 'backgrounds_list':
-      return {
-        dir: '/Users/you/.local/share/logit-dev/backgrounds',
-        scenes: structuredClone(scenes),
-      }
-    case 'background_delete':
-      scenes = scenes.filter((x) => x.id !== args.id)
-      return null
     case 'workspace_autoname': {
       // As Claude would: a title from the prompt's first words, a branch after it.
       const w = store.workspaces.find((x) => x.id === args.id)
