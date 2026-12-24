@@ -1021,7 +1021,6 @@ export function App() {
             onUpdateProject={(id, look) =>
               void store.updateProject(id, look).catch(fail("Couldn't save the project"))
             }
-            onAsk={(prompt) => createTab('chat', prompt)}
             update={appUpdate}
             onClose={() => setSettingsOpen(false)}
           />

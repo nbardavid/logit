@@ -1,6 +1,5 @@
 pub mod accounts;
 pub mod agent_browser;
-pub mod backgrounds;
 pub mod blocks;
 pub mod boat;
 pub mod browser;
@@ -204,8 +203,6 @@ pub fn run() {
             store::workspace_remove,
             store::workspace_rename,
             naming::workspace_autoname,
-            backgrounds::backgrounds_list,
-            backgrounds::background_delete,
             store::workspace_pause,
             store::chat_save,
             store::artifact_add,

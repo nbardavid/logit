@@ -2,13 +2,6 @@
 
 import { GROUND_SETTING } from '../app/ground'
 import { DEFAULT_LOADERS, LOADER_NAMES, LOADER_SETTINGS, STATUS_LOADERS } from '../app/loaders'
-import {
-  NO_WALLPAPER,
-  WALLPAPER_BLUR_SETTING,
-  WALLPAPER_SETTING,
-  WALLPAPER_TEXT_BLUR_SETTING,
-  WALLPAPER_VEIL_SETTING,
-} from '../app/wallpapers'
 
 export type SettingValue = boolean | number | string
 
@@ -27,11 +20,10 @@ export type Row =
       min: number
       max: number
       step: number
-      /** A slider for a feel (blur, volume), a stepper for an exact value (a font size). */
+      /** A slider for a feel (volume), a stepper for an exact value (a font size). */
       control: 'slider' | 'stepper'
-      /** How the value reads beside a slider: "35%", "12 px"; 0 reads "Off" with `zeroOff`. */
+      /** How the value reads beside a slider: "35%", "12 px". */
       unit?: string
-      zeroOff?: boolean
     })
   | (Base & { kind: 'text'; fallback: string; placeholder?: string; mono?: boolean })
   | (Base & {
@@ -69,49 +61,6 @@ export const SECTIONS: Section[] = [
             id: GROUND_SETTING,
             kind: 'text',
             label: 'Window colour',
-          },
-        ],
-      },
-      {
-        label: 'Background',
-        rows: [
-          // 'None' or the id of a file in the backgrounds folder: Background draws the tiles.
-          { fallback: NO_WALLPAPER, id: WALLPAPER_SETTING, kind: 'text', label: 'Background' },
-          {
-            control: 'slider',
-            fallback: 0,
-            id: WALLPAPER_BLUR_SETTING,
-            kind: 'number',
-            label: 'Blur',
-            max: 40,
-            min: 0,
-            step: 2,
-            unit: ' px',
-            zeroOff: true,
-          },
-          {
-            control: 'slider',
-            fallback: 28,
-            id: WALLPAPER_TEXT_BLUR_SETTING,
-            kind: 'number',
-            label: 'Behind the text',
-            max: 60,
-            min: 0,
-            step: 2,
-            unit: ' px',
-            zeroOff: true,
-          },
-          {
-            control: 'slider',
-            fallback: 40,
-            id: WALLPAPER_VEIL_SETTING,
-            kind: 'number',
-            label: 'White veil',
-            max: 90,
-            min: 0,
-            step: 5,
-            unit: '%',
-            zeroOff: true,
           },
         ],
       },

@@ -169,8 +169,7 @@ branding.
   Agents tab: in-chat sub-agents (Claude Code's Task) stay cards in the transcript.
 - **No modal for anything quick.** Use inline confirmation, right-click menus, in-place
   rename. Two dialogs only: the composer, and Settings (⌘,), a window with its sections down
-  its left side, over the app without a veil so a chat background and its blur show as they
-  are picked.
+  its left side, over the app without a veil.
 - **Closing the window loses nothing**: chats and terminals keep running in the host.
   After a reboot or a host restart, chats come back (reloaded from Claude Code's transcript
   and resumed); terminals don't.
@@ -199,19 +198,7 @@ branding.
   it started (its `desktop/` history is kept).
 - **The look**: light, flat, white surfaces (3D only for the few buttons that count, in the
   icon's style), system font, warm neutrals. Never a hatched or
-  decorative background, except the chat background the user picks in Settings › Appearance:
-  living scenes drawn in characters, None by default. Dark mode is not done yet.
-- **Backgrounds are the user's files**, not built in: each is a `.js` in the profile's
-  `backgrounds/` folder (`backgrounds.rs`), run in a sandboxed worker. As many as they like;
-  "Ask Claude…" opens a chat that writes a new one (its `README.md` is the guide), a
-  right-click changes or deletes one. Kites and Koi are seeded once, deletable like any other.
-  No imported pictures. The scene's elements live on the sides; the text column is frosted
-  (its blur and white are settings).
-- **Layers: the scene is behind everything.** With a background on, it covers the whole
-  window, and every surface sits on top of it: the chat pane is open to it (a light veil
-  behind the text), everything around (sidebar, bars, panels, pages, terminals) is frosted
-  glass (`.glass`). Any new surface is built as a layer on top: give it `glass`, or keep it
-  open where content reads on the scene. Popups stay opaque.
+  decorative background: the chat always sits on its plain surface. Dark mode is not done yet.
 - **Craft is the product.** Everything clean, square and aligned; every state change smooth,
   with short transitions. `DESIGN.md` holds the bar, the motion table and the states every
   surface needs; read it before any UI work and follow it.

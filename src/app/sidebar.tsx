@@ -217,16 +217,16 @@ const NAV = 'hover:bg-ground-hover text-ink-soft/85 h-7 whitespace-nowrap'
  */
 const ROW = 'flex h-7.5 w-full items-center gap-2 pr-2'
 const LINE = 'flex h-5 min-w-0 flex-1 items-center gap-2'
-/** The meta at the row's right. The hover tools' gradient covers it; over a chat background it
+/** The meta at the row's right. The hover tools' gradient covers it; over a picked ground it
  * fades out instead (`.row-meta`). */
 const META = 'row-meta'
 /**
  * The hover tools over a row's end: they fade in over a gradient of the row's own fill. Over a
- * chat background the fill is see-through and can't hide anything: no gradient, and what sits
+ * picked ground the fill is see-through and can't hide anything: no gradient, and what sits
  * under the tools fades out instead (`.row-meta`).
  */
 const HOVER_TOOLS =
-  'pointer-events-none absolute right-1 flex items-center bg-linear-to-r from-transparent to-(--row) to-30% pl-6 opacity-0 [:root[data-wallpaper]_&]:bg-none [:root[data-ground]_&]:bg-none transition-opacity duration-120 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100'
+  'pointer-events-none absolute right-1 flex items-center bg-linear-to-r from-transparent to-(--row) to-30% pl-6 opacity-0 [:root[data-ground]_&]:bg-none transition-opacity duration-120 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100'
 
 /** Where a menu opens: at the pointer for a right-click, under the button for a click. */
 function at(e: MouseEvent) {
@@ -329,7 +329,7 @@ export function Sidebar(props: Props) {
     // Shown again (⌘S, the peek), the rows draw as they are: only news cross-fades in.
     <EnterScope>
       <nav
-        className="ground-inks glass @container flex min-h-0 flex-none flex-col"
+        className="ground-inks @container flex min-h-0 flex-none flex-col"
         aria-label="Projects"
         style={{ width: props.width }}
       >
