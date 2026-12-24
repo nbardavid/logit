@@ -542,11 +542,11 @@ export const SETUP_RUN = [
 ]
 
 /** What a fresh chat's Claude says when the window writes to it: the answer, streamed. */
-export function streamedReply(id: string, text: string): string[] {
+export function streamedReply(id: string, text: string, pieces = 20): string[] {
   const event = (e: unknown) => line({ event: e, type: 'stream_event' })
-  // Words, a few at a time: about twenty deltas.
+  // Words, a few at a time: about `pieces` deltas.
   const words = text.split(/(?<= )/)
-  const step = Math.max(1, Math.ceil(words.length / 20))
+  const step = Math.max(1, Math.ceil(words.length / pieces))
   const deltas: string[] = []
   for (let i = 0; i < words.length; i += step) {
     deltas.push(
@@ -569,6 +569,13 @@ export function streamedReply(id: string, text: string): string[] {
 export const previewAnswer = (prompt: string) =>
   `(Preview) No Claude runs in the browser; this stands in for the answer to “${splitGrabs(prompt).text}”. ` +
   'It streams in word by word, so the caret, the shimmer and Esc can be tried out.'
+
+/** `?writing`: an answer long enough to scroll back while it is being written. */
+export const LONG_ANSWER = Array.from(
+  { length: 60 },
+  (_, i) =>
+    `Paragraph ${i + 1}. The answer goes on, a few words at a time, so that reading back while it is being written can be tried: the column must stay where the reader left it.`
+).join('\n\n')
 
 /** A tool the preview's Claude asks to run, and the permission it waits for. */
 export function toolAsk(messageId: string, toolId: string, requestId: string, prompt: string) {

@@ -796,27 +796,6 @@ interface Props {
   notice?: ReactNode
 }
 
-/**
- * Keeps a pinned column at its bottom when it or its content changes size: a composer that
- * grows, a shorter window, a block that unfolds. `resized` runs when it isn't pinned. Returns the
- * disconnect.
- */
-export function stickToBottom(
-  scroller: { scrollTop: number; scrollHeight: number } & Element,
-  content: Element,
-  pinned: () => boolean,
-  resized: () => void = () => {},
-  Observer: typeof ResizeObserver = ResizeObserver
-): () => void {
-  const observer = new Observer(() => {
-    if (pinned()) scroller.scrollTop = scroller.scrollHeight
-    else resized()
-  })
-  observer.observe(scroller)
-  observer.observe(content)
-  return () => observer.disconnect()
-}
-
 /** The chat pushed up `by` px glides there: what was on screen, not what pushes it (the last). */
 function glideUp(scroller: Element, column: Element, by: number) {
   const view = scroller.getBoundingClientRect()
@@ -834,19 +813,61 @@ interface Scrolled {
   clientHeight: number
 }
 
+/** Whether the column follows its bottom, and the scroll offset last known. */
+interface Follow {
+  pinned: boolean
+  top: number
+}
+
 /**
- * Whether the column still follows after a scroll event. One that comes with a size change
- * (a shorter window, a taller composer, reflowed text) is the layout's, not the reader's: it
- * keeps a pinned column pinned, and the resize observer takes it back to the bottom.
+ * Takes in where the column is now. Text that comes in or a size that changes never moves it up,
+ * short of its bottom: only the reader does, and then it lets go at once, even mid-answer. Back
+ * down near the bottom, it follows again.
  */
-export function pinnedAfterScroll(
-  was: boolean,
-  before: { scrollHeight: number; clientHeight: number },
-  el: Scrolled
-): boolean {
-  const resized = el.scrollHeight !== before.scrollHeight || el.clientHeight !== before.clientHeight
-  if (was && resized) return true
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 48
+export function readScroll(follow: Follow, el: Scrolled) {
+  const bottom = el.scrollHeight - el.clientHeight
+  // macOS bounces past the bottom: that is still the bottom.
+  const top = Math.min(el.scrollTop, bottom)
+  if (bottom - top <= 1) follow.pinned = true
+  else if (top < follow.top) follow.pinned = false
+  else if (top > follow.top && bottom - top < 48) follow.pinned = true
+  follow.top = top
+}
+
+/** Takes a column that follows to its bottom, unless the reader just moved up. Whether it did. */
+export function followBottom(follow: Follow, el: Scrolled): boolean {
+  readScroll(follow, el)
+  if (!follow.pinned) return false
+  el.scrollTop = el.scrollHeight
+  follow.top = el.scrollTop
+  return true
+}
+
+/**
+ * An exchange of the column. Off screen, one that `rests` is neither laid out nor painted: a long
+ * chat scrolls as lightly as a short one. It is drawn once first, so its real height holds its
+ * place: a guessed one would throw the chat about as the reader scrolls up to it.
+ */
+function ExchangeBox(p: { id: string; rests: boolean; children: ReactNode }) {
+  const [measured, setMeasured] = useState(false)
+  useEffect(() => {
+    // The browser notes the height at the end of a frame: the second one has it.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setMeasured(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <div
+      data-exchange={p.id}
+      className={cn(
+        '-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px]',
+        p.rests && measured && '[content-visibility:auto]'
+      )}
+    >
+      {p.children}
+    </div>
+  )
 }
 
 /**
@@ -873,9 +894,7 @@ export const Transcript = memo(function Transcript({
   const left = useLeftSpot(memory)
   // Follow the conversation unless the user scrolled up to read (the ref, for the layout
   // effect; the state, for the ↓ button).
-  const pinned = useRef(left === null)
-  // The column's size at the last scroll event: tells a reader's scroll from a resize's.
-  const size = useRef({ clientHeight: 0, scrollHeight: 0 })
+  const follow = useRef<Follow>({ pinned: left === null, top: 0 })
   const [following, setFollowing] = useState(left === null)
   const [line] = useState(() => readingLine(() => scroller.current))
   const working = state.status === 'working' || state.status === 'starting'
@@ -887,7 +906,7 @@ export const Transcript = memo(function Transcript({
   useLayoutEffect(() => {
     if (sentBefore.current === sent) return
     sentBefore.current = sent
-    pinned.current = true
+    follow.current = { pinned: true, top: scroller.current?.scrollTop ?? 0 }
     setFollowing(true)
   }, [sent])
 
@@ -900,9 +919,9 @@ export const Transcript = memo(function Transcript({
     const el = scroller.current
     const grew = sent > pushed.current.sent || (asks !== undefined && asks !== pushed.current.asks)
     pushed.current = { asks, sent }
-    if (!el || !pinned.current) return
+    if (!el) return
     const was = el.scrollTop
-    el.scrollTop = el.scrollHeight
+    if (!followBottom(follow.current, el)) return
     if (grew && content.current) glideUp(el, content.current, el.scrollTop - was)
   }, [
     asks,
@@ -918,14 +937,15 @@ export const Transcript = memo(function Transcript({
     const el = scroller.current
     const inner = content.current
     if (!el || !inner) return
-    const stop = stickToBottom(
-      el,
-      inner,
-      () => pinned.current,
-      () => line.restore(true)
-    )
+    // A composer that grows, a shorter window, a block that unfolds: still at the bottom, or on
+    // the line being read.
+    const observer = new ResizeObserver(() => {
+      if (!followBottom(follow.current, el)) line.restore(true)
+    })
+    observer.observe(el)
+    observer.observe(inner)
     return () => {
-      stop()
+      observer.disconnect()
       line.stop()
     }
   }, [line])
@@ -950,7 +970,7 @@ export const Transcript = memo(function Transcript({
     left,
     memory,
     restored: (el) => {
-      size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
+      follow.current.top = el.scrollTop
     },
     scroller,
     turns: state.turns,
@@ -964,7 +984,7 @@ export const Transcript = memo(function Transcript({
   const toLatest = () => {
     const el = scroller.current
     if (!el) return
-    pinned.current = true
+    follow.current = { pinned: true, top: el.scrollTop }
     setFollowing(true)
     el.scrollTo({ behavior: smooth(), top: el.scrollHeight })
   }
@@ -1002,12 +1022,11 @@ export const Transcript = memo(function Transcript({
           data-reading-back={following ? undefined : ''}
           onScroll={(e) => {
             const el = e.currentTarget
-            pinned.current = pinnedAfterScroll(pinned.current, size.current, el)
-            size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
-            setFollowing(pinned.current)
+            readScroll(follow.current, el)
+            setFollowing(follow.current.pinned)
             keep()
             // At the bottom, no line is being read: nothing to measure.
-            if (pinned.current) line.restore(false)
+            if (follow.current.pinned) line.restore(false)
             else line.mark()
           }}
         >
@@ -1034,17 +1053,8 @@ export const Transcript = memo(function Transcript({
             )}
             {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
             {all.slice(first).map((exchange, i, drawn) => (
-              // Off screen, an exchange is neither laid out nor painted: a long chat scrolls
-              // as lightly as a short one. Its last measured height holds its place. The last
-              // ones are always drawn: a guessed height there would throw the chat about.
-              <div
-                key={exchange.key}
-                data-exchange={exchange.key}
-                className={cn(
-                  '-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px]',
-                  i < drawn.length - 3 && '[content-visibility:auto]'
-                )}
-              >
+              // The last ones are always drawn: they are the ones that change.
+              <ExchangeBox key={exchange.key} id={exchange.key} rests={i < drawn.length - 3}>
                 <ExchangeView
                   exchange={exchange}
                   cards={cards.get(exchange.key) ?? NO_CARDS}
@@ -1053,7 +1063,7 @@ export const Transcript = memo(function Transcript({
                   onOpenAgent={onOpenAgent}
                   onOpenFile={onOpenFile}
                 />
-              </div>
+              </ExchangeBox>
             ))}
             {((working && !streamingText && permission === undefined) || state.stopping) && (
               <In enter="animate-in fade-in duration-160 ease-out">
