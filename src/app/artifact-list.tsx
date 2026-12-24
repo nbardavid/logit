@@ -58,7 +58,7 @@ export function ArtifactList({
   }
 
   return (
-    <div className="animate-in fade-in slide-in-from-top-[6px] flex min-h-0 flex-1 flex-col duration-300 ease-out">
+    <div className="animate-in fade-in slide-in-from-top-[6px] flex min-h-0 flex-1 flex-col duration-200 ease-out">
       <SearchRow>
         <Input
           look="bare"

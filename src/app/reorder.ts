@@ -3,9 +3,11 @@ import { flushSync } from 'react-dom'
 
 /** How far the pointer goes before a press becomes a drag (px), so a click stays a click. */
 const SLOP = 4
-/** Neighbours making room and the drop settling, as tabs do (DESIGN.md, Motion). */
-const SLIDE = 'transform 160ms ease-out'
-const SETTLE_MS = 160
+/** Neighbours making room and the drop settling (DESIGN.md, Motion). */
+const SPRING = '200ms var(--glide)'
+const SETTLE_MS = 200
+/** Picked up, a row stands a little nearer. */
+const LIFTED = '1.02'
 
 /**
  * Where a dragged row lands among the others (their midlines, top to bottom) for a pointer
@@ -47,7 +49,8 @@ export function useReorder(commit: (ids: string[]) => void) {
       let hits: DOMRect[] = []
 
       const place = (row: HTMLElement, y: number, animate: boolean) => {
-        row.style.transition = animate && !reduced() ? SLIDE : 'none'
+        const moving = animate && !reduced() ? `transform ${SPRING}` : 'transform 0s'
+        row.style.transition = reduced() ? 'none' : `${moving}, scale ${SPRING}, box-shadow 160ms`
         row.style.transform = y === 0 ? '' : `translateY(${y}px)`
       }
       /** Where the dragged row ends up when it lands at `at`, relative to where it was. */
@@ -70,6 +73,7 @@ export function useReorder(commit: (ids: string[]) => void) {
           setDragging(id)
         }
         place(self, ev.clientY - startY, false)
+        if (!reduced()) self.style.scale = LIFTED
         to = dropIndex(
           ev.clientY,
           hits.filter((_, i) => i !== from)
@@ -105,7 +109,8 @@ export function useReorder(commit: (ids: string[]) => void) {
         setTimeout(() => (swallow.current = false))
         const order = [...ids]
         order.splice(to, 0, ...order.splice(from, 1))
-        // Settle into the slot, then swap the DOM order under the same picture.
+        // Set down in the slot, then swap the DOM order under the same picture.
+        self.style.scale = ''
         place(self, to === from ? 0 : landing(to), true)
         setTimeout(
           () => {

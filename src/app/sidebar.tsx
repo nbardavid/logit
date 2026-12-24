@@ -14,6 +14,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useRef,
   useState,
 } from 'react'
 
@@ -25,13 +26,14 @@ import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
 import { labelClass } from '@/components/ui/section-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { usePill } from '@/lib/motion'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Project, Signal, Workspace } from '../model/catalog'
 import type { FileChange } from './use-git'
 
-import { EnterScope, In } from './enter'
+import { EnterScope, In, useEnter } from './enter'
 import { GroundButton } from './ground-picker'
 import { rowTone, type Stop, STOP_WORD } from './needs'
 import { projectIcon, projectImage, projectTone, useProjects } from './project-look'
@@ -322,6 +324,8 @@ export function Sidebar(props: Props) {
     })
   }
   // ⌘1–9 go through every workspace in sidebar order, folded groups included.
+  const list = useRef<HTMLDivElement>(null)
+  usePill(list, `${projectId} ${workspaceId}`)
   const order = projects.flatMap((p) => (props.workspaces[p.id] ?? []).map((w) => w.id))
   const needs = props.needs
 
@@ -366,6 +370,7 @@ export function Sidebar(props: Props) {
         </div>
         <div className="relative min-h-0 flex-1">
           <div
+            ref={list}
             className="absolute inset-0 overflow-auto pr-2 pb-3 pl-3"
             data-reorder
             onClickCapture={projectDrag.onClickCapture}
@@ -408,6 +413,7 @@ export function Sidebar(props: Props) {
                       here && 'bg-background shadow-pill [--row:var(--background)]'
                     )}
                     data-reorder-measure
+                    data-pill={here || undefined}
                     onPointerDown={(e) => projectDrag.start(project.id, projectIds, e)}
                     aria-current={here || undefined}
                     onContextMenu={(e) => {
@@ -463,9 +469,8 @@ export function Sidebar(props: Props) {
                         const at = rows.indexOf(top)
                         const id = top.row.ws.id
                         return (
-                          <In
+                          <div
                             key={id}
-                            enter="nav-in"
                             data-reorder-id={id}
                             className={cn(
                               'flex flex-col rounded-md transition-[box-shadow,background-color] duration-120',
@@ -485,7 +490,7 @@ export function Sidebar(props: Props) {
                                 />
                               </TreeFold>
                             ))}
-                          </In>
+                          </div>
                         )
                       })}
                     </div>
@@ -735,6 +740,7 @@ function WorkspaceRow(
           : 'hover:bg-ground-hover hover:[--row:var(--ground-hover)]'
       )}
       style={depth > 0 ? { marginLeft: depth * STEP } : undefined}
+      data-pill={active || undefined}
       onContextMenu={menu}
     >
       {asks && (tone === 'done' || tone === 'waiting' || tone === 'failing') && (
@@ -789,7 +795,7 @@ function WorkspaceRow(
         </Tooltip>
       )}
       {!renaming && (
-        <span className={cn(HOVER_TOOLS, 'top-[3px] h-6')}>
+        <span data-tools className={cn(HOVER_TOOLS, 'top-[3px] h-6')}>
           {kids > 0 && (
             <Button
               variant="ghost"
@@ -871,10 +877,16 @@ function TreeFold({
   first: boolean
   hidden: boolean
 }) {
+  // A new row opens its own room: drawn shut, then opened. One already there is simply there.
+  const [open, setOpen] = useState(!useEnter())
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpen(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
     // Folded, its 2px go too: else they break the parent's guide past it.
     <Collapse
-      open={!hidden}
+      open={open && !hidden}
       inner={cn('transition-[padding] duration-160', !first && !hidden && 'pt-0.5')}
     >
       {children}
@@ -897,6 +909,9 @@ function NeedsEntry({ needs }: { needs: SidebarNeeds }) {
     return () => clearTimeout(timer)
   }, [quiet, seenNothing])
   const { count } = needs
+  // One more comes up from below, one less comes down from above.
+  const [read, setRead] = useState({ count, way: 1 })
+  if (read.count !== count) setRead({ count, way: count > read.count ? 1 : -1 })
   return (
     <Pressable
       look="row"
@@ -930,8 +945,9 @@ function NeedsEntry({ needs }: { needs: SidebarNeeds }) {
         <In
           as="span"
           key={count}
-          enter="animate-in fade-in duration-160"
+          enter="roll"
           className="text-faint text-xs tabular-nums"
+          style={{ '--way': read.way } as CSSProperties}
           aria-label={`${count} need you`}
         >
           {count}

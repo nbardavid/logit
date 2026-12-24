@@ -244,7 +244,11 @@ export function WorkspaceScreen({
         {tabs.length > 1 && <Tabs tabs={tabs} tab={tab} onTab={setPicked} />}
       </header>
       {banner}
-      <Arrive on={tab} className="relative flex min-h-0 flex-1 flex-col">
+      <Arrive
+        on={tab}
+        at={[0, tabs.findIndex((t) => t.id === tab)]}
+        className="relative flex min-h-0 flex-1 flex-col"
+      >
         {tab === 'chat:new' && (
           <Quiet>
             <span className="flex flex-col items-center gap-3">

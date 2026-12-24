@@ -37,9 +37,8 @@ const RULES: Rule[] = [
   },
   {
     name: 'timing off the scale',
-    pattern:
-      /(?<![\w-])(?:duration-(?!(?:110|120|160|180|200|240|260|300)(?!\d))[^\s'"`]+|ease-\[[^\]]+\])/g,
-    use: 'duration-110, 120, 160, 180, 200, 240, 260, 300; ease-out, in-out, settle, glide',
+    pattern: /(?<![\w-])(?:duration-(?!(?:110|120|160|200|260)(?!\d))[^\s'"`]+|ease-\[[^\]]+\])/g,
+    use: 'duration-110, 120, 160, 200 (260 on the phone); ease-out, in-out, settle, glide',
   },
   {
     name: 'icon stroke set by hand',

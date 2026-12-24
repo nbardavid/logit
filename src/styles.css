@@ -166,7 +166,7 @@
     1.005,
     1
   );
-  /* Heights and panels: a critically damped spring, sampled (src/lib/spring.ts, 350ms). */
+  /* Heights and panels: a critically damped spring, sampled (src/lib/spring.ts, 200ms). */
   --glide: linear(
     0,
     0.029,
@@ -641,8 +641,8 @@ body.resizing * {
   }
   /* A block rising into place, a beat after the one before (`--i`). */
   .block-in {
-    animation: block-in 300ms var(--ease-soft) backwards;
-    animation-delay: calc(min(var(--i, 0), 8) * 35ms);
+    animation: block-in 200ms var(--ease-soft) backwards;
+    animation-delay: calc(min(var(--i, 0), 8) * 20ms);
   }
 }
 
@@ -659,10 +659,10 @@ body.resizing * {
    page) lands with a fade and a 4px rise. */
 @layer components {
   .swap-in {
-    animation: swap-in 200ms var(--ease-soft) backwards;
+    animation: swap-in 120ms var(--ease-soft) backwards;
   }
   .nav-in {
-    animation: nav-in 260ms var(--ease-soft) backwards;
+    animation: nav-in 160ms var(--ease-soft) backwards;
   }
 }
 
@@ -752,12 +752,84 @@ body.resizing * {
   }
 }
 
+/* What opens grows out of what opened it (its `transform-origin`) and goes back there: menus,
+   popovers, combos, dialogs. A transition, so one shut midway turns back from where it is. */
+.pop {
+  --from: 0.94;
+  transition:
+    transform 160ms var(--glide),
+    opacity 90ms var(--ease-soft);
+}
+.pop[data-instant='delay'] {
+  transition: none;
+}
+.pop[data-closed] {
+  opacity: 0;
+  transform: scale(var(--from));
+  transition-duration: 90ms;
+}
+@starting-style {
+  .pop[data-open] {
+    opacity: 0;
+    transform: scale(var(--from));
+  }
+}
+
+/* The picked row's own fill, while the one fill slides there (`usePill`, lib/motion.ts). */
+[data-pill-away] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+
+[data-pill-away] [data-tools] {
+  opacity: 0 !important;
+}
+
+/* A check that draws itself. */
+.draw path {
+  stroke-dasharray: 1;
+  animation: draw 200ms var(--ease-soft) 40ms backwards;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* A count that goes up comes from below, one that goes down from above. */
+.roll {
+  animation: roll 160ms var(--glide) backwards;
+}
+@keyframes roll {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--way, 1) * 60%));
+  }
+}
+
+/* What is pressed gives under the pointer and comes back: down at once, up on the keys' spring
+   (`Pressable`, `Button`). Out of the layers, as `.key`'s travel below. */
+.give {
+  transition:
+    scale 180ms var(--spring),
+    color 120ms var(--ease-soft),
+    background-color 120ms var(--ease-soft),
+    border-color 120ms var(--ease-soft),
+    box-shadow 120ms var(--ease-soft),
+    opacity 120ms var(--ease-soft);
+}
+.give:active:not(:disabled, [data-disabled], .key, :has(:is(button, a, input):active)) {
+  scale: var(--give, 0.98);
+  transition-duration: 60ms, 120ms;
+}
+
 /* Out of the layers: a `transition-*` beside it would take its travel away. */
 .key {
   background-color: var(--face);
   transition:
-    translate 260ms var(--spring),
-    box-shadow 260ms var(--spring),
+    translate 180ms var(--spring),
+    box-shadow 180ms var(--spring),
     background-color 160ms var(--ease-soft),
     opacity 160ms var(--ease-soft);
 }
@@ -768,7 +840,7 @@ body.resizing * {
 
 /* Send becomes Stop: the key goes down and springs back once. */
 .key-tap {
-  animation: key-tap 260ms var(--spring) backwards;
+  animation: key-tap 180ms var(--spring) backwards;
 }
 @keyframes key-tap {
   from {
@@ -1010,6 +1082,24 @@ body::before {
 
   .key {
     translate: none;
+  }
+
+  .give {
+    --give: 1 !important;
+  }
+
+  .pop {
+    --from: 1 !important;
+  }
+
+  .draw path {
+    animation: none;
+  }
+
+  @keyframes roll {
+    from {
+      opacity: 0;
+    }
   }
 
   @keyframes key-tap {

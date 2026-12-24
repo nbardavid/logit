@@ -4,6 +4,7 @@ import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
+import { leaveWords } from '@/lib/motion'
 import { Presence } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -82,7 +83,9 @@ function OptionRow({
       <span aria-hidden className={cn(KEY, checked ? KEY_ON : KEY_REST)}>
         {keycap}
       </span>
-      <span className="text-foreground min-w-0 text-base text-pretty break-words">{label}</span>
+      <span data-label className="text-foreground min-w-0 text-base text-pretty break-words">
+        {label}
+      </span>
       {(tile ? undefined : mark) ?? <span />}
       {tile && mark !== undefined && <span className="col-span-2 col-start-2">{mark}</span>}
       {description !== '' && (
@@ -232,8 +235,17 @@ export function QuestionCard({
   const complete = Object.values(answers).every((a) => a !== '')
   const instant = questions.length === 1 && questions[0]?.multiSelect === false
 
+  const send = (picks: Record<string, string>) => {
+    // What was picked goes on to its line in the chat, under the card that folds.
+    const reply = questions.length === 1 ? Object.values(picks)[0] : undefined
+    const label = [...(card.current?.querySelectorAll('[data-label]') ?? [])].find(
+      (el) => el.textContent === splitRecommended(reply ?? '').text
+    )
+    leaveWords('answer', label)
+    onAnswer('allow', picks)
+  }
   const submit = () => {
-    if (complete && !disabled) onAnswer('allow', answers)
+    if (complete && !disabled) send(answers)
   }
   /** `fromKey`: a digit only selects, so a stray one never answers for the user. */
   const pick = (i: number, q: Question, label: string, fromKey = false) => {
@@ -241,7 +253,7 @@ export function QuestionCard({
     if (instant && !fromKey) {
       // The pick inks at once, while the answer goes.
       setPicked([[label]])
-      onAnswer('allow', { [q.question]: label })
+      send({ [q.question]: label })
       return
     }
     setPicked((all) =>
@@ -276,7 +288,7 @@ export function QuestionCard({
     const typed = other.map((o, j) => (j === i ? text : o))
     const picks = q.multiSelect ? picked : picked.map((p, j) => (j === i ? [] : p))
     const next = answersWith(picks, typed)
-    if (Object.values(next).every((a) => a !== '')) onAnswer('allow', next)
+    if (Object.values(next).every((a) => a !== '')) send(next)
     else {
       setOther(typed)
       setPicked(picks)
@@ -300,7 +312,7 @@ export function QuestionCard({
     )
     const typed = other.map((o, j) => (j === i ? '' : o))
     const next = answersWith(picks, typed)
-    if (Object.values(next).every((a) => a !== '')) onAnswer('allow', next)
+    if (Object.values(next).every((a) => a !== '')) send(next)
     else {
       setPicked(picks)
       setOther(typed)
@@ -453,7 +465,7 @@ export function QuestionCard({
         disabled && 'opacity-60',
         'gap-2.5',
         // It rises with the transcript; one already there when the chat came back draws still.
-        enter && 'animate-in fade-in slide-in-from-bottom-[6px] duration-300 ease-out'
+        enter && 'animate-in fade-in slide-in-from-bottom-[6px] duration-200 ease-out'
       )}
       aria-disabled={disabled || undefined}
       role="alertdialog"
@@ -522,7 +534,7 @@ export function QuestionCard({
                   {q.options.map((o, n) => o.image === undefined && row(i, q, n))}
                   {/* A free answer written while other questions wait: picked, as an option is. */}
                   {typed !== '' && (
-                    <div className="animate-in fade-in slide-in-from-top-[2px] duration-300 ease-out">
+                    <div className="animate-in fade-in slide-in-from-top-[2px] duration-200 ease-out">
                       <OptionRow
                         checked
                         multi={q.multiSelect}

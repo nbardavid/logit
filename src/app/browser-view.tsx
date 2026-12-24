@@ -230,7 +230,7 @@ export function BrowserView({
         >
           <ChevronDownIcon
             className={cn(
-              'size-4 transition-transform duration-240 ease-out',
+              'size-4 transition-transform duration-160 ease-out',
               picking && 'rotate-180'
             )}
           />

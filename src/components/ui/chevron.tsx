@@ -8,7 +8,7 @@ export function Chevron({ className, open }: { open: boolean; className?: string
     <ChevronRightIcon
       aria-hidden
       className={cn(
-        'size-3.5 flex-none transition-[rotate,color,opacity] duration-180 ease-in-out motion-reduce:transition-none',
+        'size-3.5 flex-none transition-[rotate,color,opacity] duration-160 ease-in-out motion-reduce:transition-none',
         open && 'rotate-90',
         className
       )}

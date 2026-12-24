@@ -98,7 +98,7 @@ export function CardFrame({
           <div className="flex flex-none items-center @max-[320px]/card:w-full">{action}</div>
         )}
       </div>
-      {/* Folds open (180ms, height and fade): nothing under the card jumps. */}
+      {/* Folds open (160ms, height and fade): nothing under the card jumps. */}
       <Collapse open={Boolean(notice)}>
         {shown && (
           <div

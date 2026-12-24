@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * What is clicked and is not a button: a whole row, a tile, a picture, a chip. With `Button`,
- * the only place a `<button>` is written. It never imitates a button (a fill and a label is a
+ * the only place a `<button>` is written. Pressed, it gives a little and springs back (`give`). It never imitates a button (a fill and a label is a
  * `Button`; an icon alone, an `IconButton`; words in a sentence, a `TextLink`).
  *
  * - no look: the element alone, laid out by the one component that names it.
@@ -15,14 +15,16 @@ import { cn } from '@/lib/utils'
  * - `picture`: an image that opens larger.
  * - `touch-row`: the phone's row, 44px, grey under the thumb.
  */
-const pressableVariants = cva('text-left transition-colors duration-120 ease-out', {
+const pressableVariants = cva('give text-left', {
   variants: {
     look: {
-      'chip': 'hover:bg-hover inline-flex h-6 max-w-full items-center gap-1.5 rounded-md px-1.5',
+      'chip':
+        '[--give:0.96] hover:bg-hover inline-flex h-6 max-w-full items-center gap-1.5 rounded-md px-1.5',
       'line':
         'text-muted-foreground hover:text-foreground flex h-7 max-w-full min-w-0 items-center gap-2.5 text-sm',
       'option': 'data-hot:bg-accent flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-sm',
-      'picture': 'block w-full cursor-zoom-in aria-pressed:cursor-zoom-out disabled:cursor-default',
+      'picture':
+        '[--give:0.97] block w-full cursor-zoom-in aria-pressed:cursor-zoom-out disabled:cursor-default',
       'row':
         'hover:bg-hover flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-sm disabled:cursor-default disabled:opacity-45',
       'touch-row':

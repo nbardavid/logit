@@ -66,7 +66,7 @@ function Intelligence({ models, onChange, value }: Props) {
               <span
                 key={level}
                 className={cn(
-                  'absolute top-1/2 h-1.5 w-px -translate-1/2 rounded-full transition-opacity duration-200',
+                  'absolute top-1/2 h-1.5 w-px -translate-1/2 rounded-full transition-opacity duration-160',
                   'bg-foreground/20',
                   i === at && 'opacity-0'
                 )}
@@ -75,7 +75,7 @@ function Intelligence({ models, onChange, value }: Props) {
             ))}
             {/* The knob rides a track-wide layer that slides (transform, not `left`). */}
             <span
-              className="absolute inset-0 transition-transform duration-200 ease-out motion-reduce:transition-none"
+              className="absolute inset-0 transition-transform duration-160 ease-out motion-reduce:transition-none"
               style={{ transform: `translateX(${(at / (levels.length - 1)) * 100}%)` }}
             >
               <span className="bg-foreground absolute top-1/2 left-0 h-5 w-2.5 -translate-1/2 rounded-sm shadow-knob" />

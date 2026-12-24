@@ -38,7 +38,7 @@ interface Deps {
 }
 
 // The last check holds a beat, then the steps fade (160ms) and the chat is under them.
-const HOLD = 600
+const HOLD = 260
 const FADE = 170
 
 const message = (error: unknown) => String(error).replace(/^Error: /, '')

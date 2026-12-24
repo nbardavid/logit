@@ -813,7 +813,7 @@ export function SettingsView({
             {/* The pane fades in and rises a hair; the old one leaves at once. */}
             <div
               key={paneId}
-              className="animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-6 duration-300 ease-out"
+              className="animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-6 duration-200 ease-out"
             >
               {error !== null && <ErrorLine className="px-1">{error}</ErrorLine>}
               {project !== undefined && (

@@ -80,7 +80,7 @@ export function CommandMenu({ hot, id, items, onHover, onPick, query }: Props) {
       className={cn(
         SHEET,
         'bg-popover shadow-popover scroll-p-1',
-        'animate-in fade-in zoom-in-[0.98] slide-in-from-bottom-[4px] duration-240 ease-out'
+        'animate-in fade-in zoom-in-[0.98] slide-in-from-bottom-[4px] duration-160 ease-out'
       )}
       ref={list}
       id={id}
@@ -124,7 +124,7 @@ export function CommandHint({ command }: { command: SlashCommand }) {
     <div
       className={cn(
         SHEET,
-        'animate-in fade-in zoom-in-[0.98] slide-in-from-bottom-[4px] overflow-hidden bg-chrome ring-1 ring-border duration-240 ease-out'
+        'animate-in fade-in zoom-in-[0.98] slide-in-from-bottom-[4px] overflow-hidden bg-chrome ring-1 ring-border duration-160 ease-out'
       )}
       aria-live="polite"
     >

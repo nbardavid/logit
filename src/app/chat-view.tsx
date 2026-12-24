@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
+import { leaveField } from '@/lib/motion'
 import { Arrive, Fold } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -190,7 +191,7 @@ function PermissionRow({
     <div
       className={cn(
         'bg-chrome flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border-b py-2 pr-2.5 pl-3.5 text-sm transition-opacity duration-160',
-        'animate-in fade-in duration-200 ease-out',
+        'animate-in fade-in duration-160 ease-out',
         disabled && 'opacity-60'
       )}
       aria-disabled={disabled || undefined}
@@ -623,6 +624,7 @@ export function ChatView({
       else setAgentOpen(true)
     } else if (command && isAppCommand(command.name)) onCommand(command.name, command.args)
     else {
+      if (plain) leaveField('prompt', field.current)
       onSend(withGrabs(text, grabs), images)
       setImages([])
       setGrabs([])

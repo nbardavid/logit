@@ -44,7 +44,7 @@ function Ring({ share, tone }: { share: number; tone: keyof typeof STROKE }) {
         strokeWidth="2"
         strokeLinecap="round"
         strokeDasharray={`${Math.max(0.01, share) * length} ${length}`}
-        className={cn('transition-[stroke-dasharray] duration-300 ease-out', STROKE[tone])}
+        className={cn('transition-[stroke-dasharray] duration-200 ease-out', STROKE[tone])}
       />
     </svg>
   )
@@ -211,7 +211,7 @@ export function ContextMeter({
             .map(({ color, row }) => (
               <span
                 key={row.name}
-                className={cn('h-full transition-[width] duration-300 ease-out', color)}
+                className={cn('h-full transition-[width] duration-200 ease-out', color)}
                 style={{ width: `${row.share * 100}%` }}
               />
             ))}

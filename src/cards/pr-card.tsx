@@ -2,6 +2,7 @@
 // PR shows live, with one action: Merge, then, once merged, Delete workspace when the PR is the
 // card's own workspace's. One component for every surface, so they can't drift.
 import {
+  CheckIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
   GitPullRequestDraftIcon,
@@ -41,6 +42,7 @@ import {
   cardPlaces,
   FOCUS_GAP_MS,
   loadPr,
+  MERGED_MS,
   mergePr,
   prEntry,
   RUNNING_MS,
@@ -134,7 +136,7 @@ function useLivePr(link: PrRef, cwd: string | undefined, inView: boolean) {
   return entry
 }
 
-type Phase = 'idle' | 'armed' | 'working'
+type Phase = 'idle' | 'armed' | 'working' | 'merged'
 
 /** One PR, live: `url` any address of it; `sketch` what to draw until it is read. */
 export function PrCard({
@@ -185,7 +187,11 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
     setPhase('working')
     setFailure(null)
     try {
-      await mergePr(link, cwd, pr?.head ?? '')
+      await mergePr(link, cwd, pr?.head ?? '', async () => {
+        // The key comes back up and says so, before the next action takes its place.
+        setPhase('merged')
+        await new Promise((done) => setTimeout(done, MERGED_MS))
+      })
       // The button goes with the merge: the focus lands on the title, not on the page.
       if (focused) requestAnimationFrame(() => title.current?.focus())
     } catch (error) {
@@ -402,11 +408,12 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
         aria-label={phase === 'armed' ? `${act.question} Confirm` : act.label}
         title={phase === 'armed' ? act.tip : undefined}
         disabled={phase === 'working'}
-        onClick={() => {
+        aria-disabled={phase === 'merged' || undefined}
+        onClick={(e) => {
           if (phase === 'idle') {
             setFailure(null)
             setPhase('armed')
-          } else if (phase === 'armed') run()
+          } else if (phase === 'armed' && e.detail < 2) run()
         }}
         onBlur={() => phase === 'armed' && setPhase('idle')}
         onKeyDown={(e) => {
@@ -426,6 +433,10 @@ function LivePrCard({ cwd, link, sketch }: { link: PrRef; cwd?: string; sketch?:
           <span className={cn('flex', act.rest === 'merge' && '[&_.text-foreground]:text-white')}>
             <Dot tone="working" label={act.doing} />
           </span>
+        </Layer>
+        <Layer on={phase === 'merged'}>
+          {phase === 'merged' && <CheckIcon className="draw" />}
+          Merged
         </Layer>
       </Button>
     )

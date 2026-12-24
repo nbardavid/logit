@@ -13,7 +13,7 @@ export const tabFrame = (active: boolean) =>
   )
 
 /** A tab, the same over the chat, the right panel and the dock: 28px of plain text, the
- * current one a `muted` pill. */
+ * current one a `muted` pill, which slides from one to the next (`usePill`). */
 export function Tab({
   active,
   className,
@@ -23,8 +23,9 @@ export function Tab({
     <Pressable
       role="tab"
       aria-selected={active}
+      data-pill={active || undefined}
       className={cn(
-        'flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 text-sm whitespace-nowrap',
+        '[--give:0.96] flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 text-sm whitespace-nowrap',
         active ? 'bg-muted text-foreground' : 'text-faint group-hover/tab:text-muted-foreground',
         className
       )}

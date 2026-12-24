@@ -42,7 +42,7 @@ function PopoverContent({
       >
         <PopoverPrimitive.Popup
           className={cn(
-            'bg-popover text-popover-foreground shadow-popover data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.98] data-open:duration-240 data-open:ease-out data-closed:animate-out data-closed:fade-out-0 data-closed:duration-110 data-closed:ease-in data-[side=bottom]:slide-in-from-top-[4px] data-[side=top]:slide-in-from-bottom-[4px] z-50 flex max-h-(--available-height) w-72 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-y-auto rounded-xl p-3 text-sm outline-none',
+            'pop bg-popover text-popover-foreground shadow-popover z-50 flex max-h-(--available-height) w-72 max-w-(--available-width) origin-(--transform-origin) flex-col overflow-y-auto rounded-xl p-3 text-sm outline-none',
             className
           )}
           data-slot="popover-content"

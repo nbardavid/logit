@@ -56,7 +56,7 @@ export function TopBar(props: Props) {
           is its own, to shut with it. */}
       <div
         className={cn(
-          '-mr-1.5 grid flex-none transition-[opacity] duration-200 ease-in-out motion-reduce:transition-none',
+          '-mr-1.5 grid flex-none transition-[opacity] duration-160 ease-in-out motion-reduce:transition-none',
           props.sideOpen ? 'grid-cols-[0fr] opacity-0' : 'grid-cols-[1fr] opacity-100'
         )}
         inert={props.sideOpen}
