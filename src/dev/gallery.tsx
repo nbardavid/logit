@@ -119,7 +119,8 @@ const SWATCHES = [
   'bg-label',
   'bg-faint',
   'bg-muted-foreground',
-  'bg-line-ink',
+  'bg-lacquer',
+  'bg-lit',
   'bg-ink-soft',
   'bg-foreground',
   'bg-good-wash',
@@ -379,6 +380,10 @@ export function Gallery() {
             <Dot tone="failing" />
           </Row>
           <Row label="Button">
+            <Button variant="lit">Send</Button>
+            <Button variant="lit" disabled>
+              Send
+            </Button>
             <Button>Create</Button>
             <Button variant="secondary">Deny</Button>
             <Button variant="outline">Later</Button>

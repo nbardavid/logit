@@ -234,6 +234,7 @@ function PermissionRow({
         )}
         <Button
           size="xs"
+          variant="lit"
           className={ANSWER}
           aria-keyshortcuts="Meta+Enter"
           disabled={disabled}
@@ -246,9 +247,6 @@ function PermissionRow({
     </div>
   )
 }
-
-// The ink square that sends (or stops): no hover change, grey and opaque when disabled.
-const SEND = 'hover:bg-primary disabled:bg-line-strong disabled:opacity-100'
 
 function stepOf(e: KeyboardEvent): number {
   if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) return 1
@@ -716,9 +714,10 @@ export function ChatView({
   else if (working && !answering)
     action = (
       <IconButton
-        key="stop"
+        // The same key as Send: sent, it goes down red and comes back up black.
+        key="act"
         size="icon"
-        className={cn(SEND, 'swap-in')}
+        className="key-tap"
         label={state.stopping ? 'Stopping' : 'Stop (Esc)'}
         tip={state.stopping ? 'Stopping…' : 'Stop · Esc'}
         tipSide="top"
@@ -732,15 +731,14 @@ export function ChatView({
   else
     action = (
       <IconButton
-        key="send"
+        key="act"
         size="icon"
-        className={cn(SEND, 'swap-in')}
         label={shellMode ? 'Run (Enter)' : 'Send (Enter)'}
         tip={shellMode ? 'Run · Enter' : 'Send · Enter'}
         tipSide="top"
         disabled={off || (draft.trim() === '' && images.length + grabs.length === 0)}
         onClick={() => submit()}
-        variant="default"
+        variant="lit"
       >
         <ArrowUpIcon className="size-4" />
       </IconButton>

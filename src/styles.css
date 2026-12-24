@@ -78,7 +78,12 @@
   --neutral: #b4b8bf;
   /* The Merge button. */
   --merge: #2a8045;
-  --merge-hover: #23713b;
+  --merge-side: #185229;
+  /* The 3D keys: the icon's red, a shade deeper so white reads on it, and its lacquer. */
+  --lit: #e2210f;
+  --lit-side: #96130a;
+  --lacquer: #26262c;
+  --lacquer-side: #08080a;
   /* The caret and ::selection. */
   --tan: #c29c87;
   /* A command the prompt names, marked behind its text. */
@@ -95,8 +100,6 @@
   --ink-soft: #2e2c2a;
   /* The turn ruler's ticks. */
   --tick: #dcdbd9;
-  /* The ink button's hover. */
-  --line-ink: #4a4744;
   --line-strong: var(--input);
   --term-fg: var(--foreground);
   /* The composer in shell mode (`!`): a terminal bar. */
@@ -135,6 +138,34 @@
   --ease-settle: cubic-bezier(0.2, 0, 0, 1);
   /* A long soft landing: most of the move at once, then it settles (every `ease-out`). */
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* A key coming back up: past its height by a hair, once (damping 0.72). */
+  --spring: linear(
+    0,
+    0.0407,
+    0.1396,
+    0.2684,
+    0.4066,
+    0.5403,
+    0.6611,
+    0.7643,
+    0.8485,
+    0.914,
+    0.9626,
+    0.9967,
+    1.0188,
+    1.0316,
+    1.0374,
+    1.0383,
+    1.0359,
+    1.0317,
+    1.0266,
+    1.0213,
+    1.0163,
+    1.0118,
+    1.0081,
+    1.005,
+    1
+  );
   /* Heights and panels: a critically damped spring, sampled (src/lib/spring.ts, 350ms). */
   --glide: linear(
     0,
@@ -286,7 +317,8 @@
   --color-critical-wash: var(--critical-wash);
   --color-neutral: var(--neutral);
   --color-merge: var(--merge);
-  --color-merge-hover: var(--merge-hover);
+  --color-lit: var(--lit);
+  --color-lacquer: var(--lacquer);
   --color-tan: var(--tan);
   --color-command: var(--command);
   --color-side: var(--sidebar);
@@ -302,7 +334,6 @@
   --color-faint: var(--faint);
   --color-ink-soft: var(--ink-soft);
   --color-tick: var(--tick);
-  --color-line-ink: var(--line-ink);
   --color-line-strong: var(--line-strong);
   --color-warn-wash: var(--warn-wash);
 }
@@ -648,6 +679,103 @@ body.resizing * {
   }
 }
 
+/* A 3D key, for the few buttons that count (button.tsx): lit, lacquer, merge. Its face, the
+   bevel that catches the light along its front edge, its side (`--h` tall) and the shadow at its
+   foot. `--h` is all that moves it: it stands at `--up`, comes 1px to the pointer and goes down to
+   nothing under the press; down is quick, back up is a spring. `::before` holds the ground it
+   leaves, so a press at its edge still lands. Disabled, it stays down. */
+@layer components {
+  .key {
+    --up: 3px;
+    --h: var(--up);
+    position: relative;
+    translate: 0 calc(var(--h) * -0.5);
+    background-image: linear-gradient(var(--sheen), transparent 60%);
+    box-shadow:
+      inset 0 0 0 0.5px var(--rim),
+      inset 0 1px 0 var(--crest),
+      inset 0 -1px 0 var(--bevel),
+      0 var(--h) 0 var(--side),
+      0 calc(var(--h) + 0.5px) 1px var(--foot),
+      0 calc(var(--h) * 2) calc(var(--h) * 3) calc(var(--h) * -0.5) var(--cast);
+  }
+  .key::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -2px 0 -4px;
+  }
+  .key:not(:disabled):hover {
+    --h: calc(var(--up) + 1px);
+  }
+  .key:not(:disabled):active,
+  .key:disabled {
+    --h: 0px;
+  }
+  .key-lacquer {
+    --face: var(--lacquer);
+    --sheen: rgb(255 255 255 / 0.16);
+    --crest: rgb(255 255 255 / 0.2);
+    --bevel: rgb(255 255 255 / 0.32);
+    --rim: rgb(0 0 0 / 0.5);
+    --side: var(--lacquer-side);
+    --foot: rgb(20 20 28 / 0.5);
+    --cast: rgb(20 20 28 / 0.4);
+  }
+  .key-lit {
+    --face: var(--lit);
+    --sheen: rgb(255 120 90 / 0.4);
+    --crest: rgb(255 255 255 / 0.4);
+    --bevel: rgb(255 220 210 / 0.65);
+    --rim: rgb(120 8 0 / 0.35);
+    --side: var(--lit-side);
+    --foot: rgb(120 12 4 / 0.5);
+    --cast: rgb(255 42 26 / 0.45);
+  }
+  .key-merge {
+    --face: var(--merge);
+    --sheen: rgb(255 255 255 / 0.18);
+    --crest: rgb(255 255 255 / 0.25);
+    --bevel: rgb(255 255 255 / 0.4);
+    --rim: rgb(0 40 14 / 0.35);
+    --side: var(--merge-side);
+    --foot: rgb(10 50 24 / 0.45);
+    --cast: rgb(20 60 34 / 0.35);
+  }
+  /* Nothing to send yet: the light is off. */
+  .key-lit:disabled {
+    --face: var(--line-strong);
+    --sheen: transparent;
+    --crest: transparent;
+    --bevel: transparent;
+    --rim: transparent;
+  }
+}
+
+/* Out of the layers: a `transition-*` beside it would take its travel away. */
+.key {
+  background-color: var(--face);
+  transition:
+    translate 260ms var(--spring),
+    box-shadow 260ms var(--spring),
+    background-color 160ms var(--ease-soft),
+    opacity 160ms var(--ease-soft);
+}
+.key:not(:disabled):active {
+  transition-duration: 60ms;
+  transition-timing-function: linear;
+}
+
+/* Send becomes Stop: the key goes down and springs back once. */
+.key-tap {
+  animation: key-tap 260ms var(--spring) backwards;
+}
+@keyframes key-tap {
+  from {
+    transform: translateY(3px);
+  }
+}
+
 /* Rendered markdown (Claude's answers, a command's output): 15 / 24 prose. In the components
    layer, so a utility on the `.md` element (a smaller size for an output card) wins. */
 @layer components {
@@ -877,6 +1005,16 @@ body::before {
   @keyframes swap-in {
     from {
       opacity: 0;
+    }
+  }
+
+  .key {
+    translate: none;
+  }
+
+  @keyframes key-tap {
+    from {
+      opacity: 1;
     }
   }
 }

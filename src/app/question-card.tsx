@@ -398,7 +398,8 @@ export function QuestionCard({
       </Button>
       {!instant && (
         <Button
-          className="disabled:bg-line-strong flex-none disabled:opacity-100"
+          variant="lit"
+          className="flex-none"
           aria-keyshortcuts="Meta+Enter"
           disabled={disabled || !complete}
           onClick={submit}
