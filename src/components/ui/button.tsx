@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * The app's buttons: flat fills, an 8px corner (`rounded-lg`), no shadow,
- * a press that shrinks a hair; but `lit`, `default` and `merge`, the ones that count, are 3D keys
+ * giving under the press (`give`); but `lit`, `default` and `merge`, the ones that count, are 3D keys
  * (`.key`, styles.css). Focus shows only from the keyboard: the base layer's inset tan
  * outline, like every other button.
  *
@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils'
  * A button never sets its own height, corner or text size. An icon alone is an `IconButton`.
  */
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-120 select-none active:not-disabled:not-[.key]:scale-[0.96] disabled:cursor-default disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-medium whitespace-nowrap give [--give:0.96] select-none disabled:cursor-default disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     defaultVariants: { size: 'default', variant: 'default' },
     variants: {
@@ -59,7 +59,7 @@ const buttonVariants = cva(
         quiet: 'text-faint hover:text-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-active',
         // The phone's bars: ink at rest, grey under the thumb.
-        touch: 'text-foreground active:bg-active active:not-disabled:scale-100',
+        touch: 'text-foreground active:bg-active',
       },
     },
   }

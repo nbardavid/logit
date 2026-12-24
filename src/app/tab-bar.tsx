@@ -16,6 +16,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { usePill } from '@/lib/motion'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -181,7 +182,7 @@ function TabSlot({
     }
     el.addEventListener('transitionend', onEnd)
     // A tab scrolled out of sight may never report its end.
-    setTimeout(finish, 260)
+    setTimeout(finish, 220)
   }
   useLayoutEffect(() => {
     const el = box.current
@@ -344,6 +345,7 @@ export function TabBar(props: Props) {
   const { activeId, armedId, items, renamingId } = props
   const room = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
+  usePill(strip, activeId)
   const [width, setWidth] = useState(Infinity)
   // The tab on screen keeps its title's width: what is left is shared by the others.
   const [activeWidth, setActiveWidth] = useState<number>()
@@ -393,7 +395,7 @@ export function TabBar(props: Props) {
     <div className="flex min-w-0 flex-1 items-stretch" ref={room}>
       <div
         ref={strip}
-        className="flex min-w-0 flex-[0_1_auto] items-stretch gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
+        className="relative flex min-w-0 flex-[0_1_auto] items-stretch gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
         role="tablist"
         aria-label="Tabs"
         style={edgeMask(fade.left, fade.right)}

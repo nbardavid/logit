@@ -1,7 +1,8 @@
 import { ArrowDownIcon } from 'lucide-react'
-import { type RefObject, useEffect, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { Pressable } from '@/components/ui/pressable'
+import { arrived, carry, onItsWay, setDown } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 import { type Block, type Permission, questionsOf } from '../chat/model'
@@ -56,18 +57,40 @@ export function AskedRecord({ block }: { block: Block & { kind: 'tool' } }) {
             <span className="text-label flex-none" aria-label="answered">
               →
             </span>
-            <span
-              className={cn(
-                'max-w-[60%] min-w-0 flex-none truncate',
-                picked ? 'text-foreground' : 'italic'
-              )}
-            >
-              {reply}
-            </span>
+            <Reply picked={picked}>{reply}</Reply>
           </div>
         )
       })}
     </div>
+  )
+}
+
+/** What was answered: just picked, it is the option's own words that come here from the card. */
+function Reply({ children, picked }: { children: string; picked: boolean }) {
+  const line = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = line.current
+    const from = picked && el !== null && onItsWay('answer') ? arrived('answer') : null
+    // Once the chat has scrolled to it, before anything is painted.
+    if (el !== null && from !== null)
+      queueMicrotask(() => {
+        if (!el.isConnected) return
+        const copy = el.cloneNode(true) as HTMLElement
+        carry(copy, from, el)
+        copy.style.overflow = 'visible'
+        setDown(copy)
+      })
+  }, [picked])
+  return (
+    <span
+      ref={line}
+      className={cn(
+        'max-w-[60%] min-w-0 flex-none truncate text-base',
+        picked ? 'text-foreground' : 'italic'
+      )}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -134,7 +157,7 @@ export function QuestionBar({
         className={cn(
           'group/bar bg-background hover:bg-hover shadow-composer flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-sm transition-[background-color,opacity] duration-120',
           away
-            ? 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-300 ease-out'
+            ? 'animate-in fade-in slide-in-from-bottom-[4px] pointer-events-auto duration-200 ease-out'
             : 'opacity-0 duration-110 ease-in'
         )}
         // The composer keeps the focus: Enter and the numbers still answer.

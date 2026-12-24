@@ -16,7 +16,8 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
-import { Swap } from '@/lib/presence'
+import { slideFrom, still } from '@/lib/motion'
+import { Sent, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { PrRef } from '../git/pr-link'
@@ -41,7 +42,6 @@ import {
   isQuestionCall,
   type Item,
   type Keyed,
-  liveStep,
   numberedLines,
   toolSummary,
   type Turn,
@@ -58,6 +58,7 @@ import { FileChip } from './file-chip'
 import { GrabChips } from './grab-chips'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
+import { LiveLine, SHIMMER } from './live-line'
 import { useLoaderChoice } from './loader-choice'
 import { MentionCode, MentionLink, PointLine } from './mentions'
 import { AskedRecord, askedText, QuestionBar, useInView } from './question-line'
@@ -106,10 +107,10 @@ const MD: Components = {
 
 // How a message or a block comes in: a short rise. (Written out whole: Tailwind only sees
 // complete class names.)
-export const ENTER = 'animate-in fade-in slide-in-from-bottom-[6px] duration-300 ease-out'
+export const ENTER = 'animate-in fade-in slide-in-from-bottom-[6px] duration-200 ease-out'
 // The same, for a <details>' body as it opens (`[open] > *`).
 const OPENING =
-  '[[open]>&]:animate-in [[open]>&]:fade-in [[open]>&]:slide-in-from-bottom-[6px] [[open]>&]:duration-300 [[open]>&]:ease-out'
+  '[[open]>&]:animate-in [[open]>&]:fade-in [[open]>&]:slide-in-from-bottom-[6px] [[open]>&]:duration-200 [[open]>&]:ease-out'
 // A quiet line of work (a tool, a thought, a run): a small icon, muted words, no box. Under
 // the pointer only its ink deepens.
 const SUMMARY =
@@ -514,22 +515,24 @@ function UserTurn({ turn }: { turn: Turn }) {
   const pointed = <GrabChips grabs={grabsOf(turn)} className="max-w-[80%] justify-end self-end" />
   if (first?.kind === 'command') {
     return (
-      <div className={cn('flex flex-col gap-2', enter && ENTER)}>
+      <div className="flex flex-col gap-2">
         {pointed}
-        <div className={cn(USER, 'text-mono font-mono')}>
+        <Sent enter={enter} className={cn(USER, 'text-mono font-mono')}>
           <span className="text-foreground font-semibold">/{first.name}</span>
           {first.args !== '' && ` ${first.args}`}
-        </div>
+        </Sent>
       </div>
     )
   }
   // The ruler marks the images, the chips and the words as one prompt.
   return (
-    <div className={cn('flex flex-col gap-2', enter && ENTER)}>
+    <div className="flex flex-col gap-2">
       {turn.blocks.some((b) => b.kind === 'image') && <PromptImages turn={turn} />}
       {pointed}
       {(turn.blocks.some((b) => b.kind === 'text') || turn.blocks.length === 0) && (
-        <div className={USER}>{promptText(turn)}</div>
+        <Sent enter={enter} className={USER}>
+          {promptText(turn)}
+        </Sent>
       )}
     </div>
   )
@@ -560,7 +563,7 @@ export function QueuedPrompts({
     return (
       <div
         key={group[0]?.id}
-        className="text-muted-foreground animate-in fade-in slide-in-from-bottom-[4px] flex h-9 items-center gap-2.5 border-b px-4 text-sm duration-300 ease-out"
+        className="text-muted-foreground animate-in fade-in slide-in-from-bottom-[4px] flex h-9 items-center gap-2.5 border-b px-4 text-sm duration-200 ease-out"
         aria-label={group.length > 1 ? `${group.length} queued prompts` : 'Queued prompt'}
         data-tip={group.length > 1 ? `Sent as one:\n${words.join('\n')}` : words.join('\n')}
         data-tip-side="top"
@@ -769,63 +772,6 @@ const ExchangeView = memo(function ExchangeView({
   )
 })
 
-/** How long the turn has run, ticking each second; null when it is not known. */
-function useElapsed(since: number | null): string | null {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (since === null) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [since])
-  return since === null ? null : formatDuration(Math.max(0, now - since))
-}
-
-const SHIMMER =
-  'animate-[shimmer_2.2s_linear_infinite] bg-[linear-gradient(90deg,var(--faint)_0%,var(--faint)_40%,var(--foreground)_50%,var(--faint)_60%,var(--faint)_100%)] bg-[length:300%_100%] bg-clip-text text-transparent'
-
-/** Under the last exchange while Claude works: what it does now, for how long, how to stop. */
-function LiveLine({ cwd, state, watch }: { cwd: string; state: ChatState; watch: boolean }) {
-  const { target, verb } = liveStep(state, cwd)
-  const elapsed = useElapsed(state.startedAt)
-  const loaders = useLoaderChoice()
-  const stoppable = !watch && state.status === 'working' && !state.stopping
-  const line = (
-    <div className="flex h-7 min-w-0 items-center gap-2.5 text-base">
-      <BrailleSpinner
-        loader={verb === 'Thinking' ? loaders.thinking : loaders.working}
-        className="text-faint text-md"
-      />
-      <span className={cn('flex min-w-0 items-baseline gap-1.5', SHIMMER)}>
-        <span className="flex-none">{target === '' ? `${verb}…` : verb}</span>
-        {target !== '' && <span className="truncate font-mono text-mono">{target}</span>}
-      </span>
-      {elapsed !== null && (
-        <span className="text-label flex-none text-xs tabular-nums">{elapsed}</span>
-      )}
-      {stoppable && (
-        <span className="text-label flex-none text-xs">
-          <Kbd className="text-label">esc</Kbd> to stop
-        </span>
-      )}
-    </div>
-  )
-  if (!state.compacting) return line
-  // No progress is reported, only that it runs: an indeterminate bar, under the line.
-  return (
-    <div className="flex flex-col gap-1.5">
-      {line}
-      <div
-        role="progressbar"
-        aria-label="Compacting the conversation"
-        className="bg-muted ml-6.5 h-1 w-48 overflow-hidden rounded-full"
-      >
-        <div className="bg-foreground/60 h-full w-2/5 animate-[sweep_1.4s_ease-in-out_infinite] rounded-full motion-reduce:animate-none" />
-      </div>
-    </div>
-  )
-}
-
 const smooth = (): ScrollBehavior =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
 
@@ -873,6 +819,17 @@ export function stickToBottom(
   observer.observe(scroller)
   observer.observe(content)
   return () => observer.disconnect()
+}
+
+/** The chat pushed up `by` px glides there: what was on screen, not what pushes it (the last). */
+function glideUp(scroller: Element, column: Element, by: number) {
+  const view = scroller.getBoundingClientRect()
+  if (by <= 0 || by > view.height || still()) return
+  for (const el of [...column.children].slice(0, -1)) {
+    if (!(el instanceof HTMLElement)) continue
+    const box = el.getBoundingClientRect()
+    if (box.bottom + by > view.top && box.top < view.bottom) slideFrom(el, 0, by)
+  }
 }
 
 interface Scrolled {
@@ -940,10 +897,27 @@ export const Transcript = memo(function Transcript({
 
   // "Stopping…" and the error count too: they appear below the last exchange; a question or a
   // queued prompt over the composer shrinks the column.
+  // A prompt or a question pushes the chat up: it glides there, in place of jumping.
+  const asks = permission?.requestId
+  const pushed = useRef({ asks, sent })
   useLayoutEffect(() => {
     const el = scroller.current
-    if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [state.turns, state.pending, state.queued, state.stopping, state.status, state.errors])
+    const grew = sent > pushed.current.sent || (asks !== undefined && asks !== pushed.current.asks)
+    pushed.current = { asks, sent }
+    if (!el || !pinned.current) return
+    const was = el.scrollTop
+    el.scrollTop = el.scrollHeight
+    if (grew && content.current) glideUp(el, content.current, el.scrollTop - was)
+  }, [
+    asks,
+    sent,
+    state.turns,
+    state.pending,
+    state.queued,
+    state.stopping,
+    state.status,
+    state.errors,
+  ])
   useEffect(() => {
     const el = scroller.current
     const inner = content.current
@@ -1005,7 +979,7 @@ export const Transcript = memo(function Transcript({
   const inView = useInView(tail, scroller, asking)
   const away = asking && !inView
   const askedLine = askedText(permission)
-  // Answered, the card folds away (180ms) while its one-line record rises in its place.
+  // Answered, the card folds away while what was picked goes up to its one-line record.
   const lastQuestion = useRef<ReactNode>(null)
   if (asking) lastQuestion.current = question
   const [, cleared] = useState(0)
@@ -1014,7 +988,7 @@ export const Transcript = memo(function Transcript({
     const t = setTimeout(() => {
       lastQuestion.current = null
       cleared((n) => n + 1)
-    }, 200)
+    }, 340)
     return () => clearTimeout(t)
   }, [asking])
   const tailQuestion = asking ? question : lastQuestion.current
@@ -1061,13 +1035,17 @@ export const Transcript = memo(function Transcript({
               </div>
             )}
             {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
-            {all.slice(first).map((exchange) => (
+            {all.slice(first).map((exchange, i, drawn) => (
               // Off screen, an exchange is neither laid out nor painted: a long chat scrolls
-              // as lightly as a short one. Its last measured height holds its place.
+              // as lightly as a short one. Its last measured height holds its place. The last
+              // ones are always drawn: a guessed height there would throw the chat about.
               <div
                 key={exchange.key}
                 data-exchange={exchange.key}
-                className="-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px] [content-visibility:auto]"
+                className={cn(
+                  '-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px]',
+                  i < drawn.length - 3 && '[content-visibility:auto]'
+                )}
               >
                 <ExchangeView
                   exchange={exchange}
@@ -1096,7 +1074,7 @@ export const Transcript = memo(function Transcript({
             )}
             {tailQuestion !== null && (
               // The column's gap folds with it (-mt-6 / pt-6): nothing jumps once it is gone.
-              <Collapse ref={tail} open={asking} className="-mt-6">
+              <Collapse ref={tail} glide open={asking} className="-mx-6 -mt-6" inner="px-6">
                 <div className="flex flex-col pt-6">{tailQuestion}</div>
               </Collapse>
             )}

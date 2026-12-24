@@ -22,4 +22,4 @@ export function spring(response: number, damping: number, steps = 48): Spring {
 }
 
 /** Heights and panels, with no give (`--glide`). */
-export const GLIDE = spring(0.26, 1)
+export const GLIDE = spring(0.15, 1)

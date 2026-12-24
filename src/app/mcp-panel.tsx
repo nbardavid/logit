@@ -149,7 +149,7 @@ export function McpPanel({ chatId, onClose, request }: Props) {
         aria-label="MCP servers"
         initialFocus={() => root.current ?? true}
         overlayClassName="bg-transparent"
-        className="shadow-popover data-open:slide-in-from-top-[4px]! data-open:zoom-in-[0.97] top-[18vh] w-[min(640px,calc(100%-32px))] border-0 data-open:duration-240 data-open:ease-out"
+        className="shadow-popover top-[18vh] w-[min(640px,calc(100%-32px))] border-0"
       >
         <div ref={root} tabIndex={-1} className="flex flex-col outline-none" onKeyDown={onKeyDown}>
           <div className="border-border flex h-12 items-center border-b px-4">

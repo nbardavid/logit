@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 import { type Grab, grabLabel } from '../chat/grab'
 
-const POP = 'animate-in fade-in zoom-in-95 duration-240 ease-out'
+const POP = 'animate-in fade-in zoom-in-95 duration-160 ease-out'
 
 /**
  * What the user pointed at in the Browser, in their words ("Pay button"): each with its × over

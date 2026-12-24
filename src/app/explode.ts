@@ -5,14 +5,14 @@
  */
 import { useCallback, useState } from 'react'
 
-const SHAKE_MS = 380
-const JOLTS = 14
+import { GLIDE, still } from '@/lib/motion'
+
+const SHAKE_MS = 240
+const JOLTS = 9
 const BURST_MS = 1300
 /** A piece's side, in px: small enough to read as crumbs of the row. */
 const PIECE = 4
 const FRAMES = 12
-
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Workspaces being deleted in the background, hidden from the sidebar meanwhile. */
 export function useLeaving() {
@@ -176,6 +176,22 @@ const burst = (clone: HTMLElement, rect: DOMRect, ink: DOMRect[]) => {
   }, BURST_MS + 50)
 }
 
+/** The room the row leaves closes, the rows under it sliding up, before the list drops it. */
+const closeRow = async (id: string) => {
+  const fold = document
+    .querySelector(`[data-workspace="${CSS.escape(id)}"]`)
+    ?.closest<HTMLElement>('[data-slot=collapse]')
+  if (!fold || still()) return
+  const height = fold.offsetHeight
+  await fold.animate(
+    [
+      { height: `${height}px`, opacity: 0 },
+      { height: '0px', opacity: 0 },
+    ],
+    GLIDE
+  ).finished
+}
+
 /**
  * Bursts a workspace's row, then deletes it: the row keeps its place and background until the
  * row bursts, and stays hidden while git removes the worktree. A refusal brings it back
@@ -188,6 +204,7 @@ export const leaveInPieces = async (
 ) => {
   const shot = captureRow(id)
   await explode(shot)
+  await closeRow(id)
   mark(id, true)
   try {
     await remove()

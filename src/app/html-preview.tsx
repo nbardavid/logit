@@ -65,7 +65,7 @@ function PreviewFrame({ html }: { html: string }) {
       // Same origin so the frame can be measured; no scripts, so it can do nothing with it.
       sandbox="allow-same-origin"
       srcDoc={previewDocument(html)}
-      className="block w-full bg-white transition-[height] duration-180 ease-out"
+      className="block w-full bg-white transition-[height] duration-160 ease-out"
       style={{ height: height || 120 }}
     />
   )

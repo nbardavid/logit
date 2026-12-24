@@ -1,14 +1,15 @@
 // The workspace's PR on the phone: where it stands, and Merge when it can go.
 import { invoke } from '@tauri-apps/api/core'
-import { GitMergeIcon, GitPullRequestIcon } from 'lucide-react'
+import { CheckIcon, GitMergeIcon, GitPullRequestIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { ErrorLine } from '@/components/ui/error-line'
-import { Fold } from '@/lib/presence'
+import { Fold, Morph } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { Dot } from '../app/status-dot'
+import { MERGED_MS } from '../cards/pr-store'
 import { prHeadline, type PullRequest, toPullRequest } from '../git/pr'
 
 /** Each workspace's PR as last read, by folder: back on it, it shows at once. */
@@ -63,13 +64,17 @@ export function PrBar({
   onMerged: () => void
 }) {
   const head = prHeadline(pr)
-  const [step, setStep] = useState<'idle' | 'ask' | 'merging' | { error: string }>('idle')
+  const [step, setStep] = useState<'idle' | 'ask' | 'merging' | 'merged' | { error: string }>(
+    'idle'
+  )
   if (pr.state === 'Closed') return null
   const failing = pr.checks.some((c) => c.state === 'failing')
   const merge = async () => {
     setStep('merging')
     try {
       await invoke('pr_merge', { path })
+      setStep('merged')
+      await new Promise((done) => setTimeout(done, MERGED_MS))
       setStep('idle')
       onMerged()
     } catch (error) {
@@ -96,9 +101,15 @@ export function PrBar({
             size="touch"
             variant="merge"
             disabled={!online || step === 'merging'}
-            onClick={() => setStep('ask')}
+            aria-disabled={step === 'merged' || undefined}
+            onClick={() => step !== 'merged' && setStep('ask')}
           >
-            {step === 'merging' ? <Dot tone="working" /> : 'Merge'}
+            <Morph on={typeof step === 'string' ? step : 'idle'}>
+              {step === 'merging' && <Dot tone="working" />}
+              {step === 'merged' && <CheckIcon className="draw" />}
+              {step === 'merged' && 'Merged'}
+              {step !== 'merging' && step !== 'merged' && 'Merge'}
+            </Morph>
           </Button>
         )}
         {asking && (

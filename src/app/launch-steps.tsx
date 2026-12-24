@@ -1,6 +1,7 @@
 import { Check, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { Sent } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { BrailleDots } from './braille-spinner'
@@ -37,7 +38,7 @@ function Mark({ state }: { state: StepState }) {
       </span>
       <span
         className={cn(
-          'bg-good absolute grid size-4 place-items-center rounded-full text-white transition-[opacity,transform] duration-200 ease-out',
+          'bg-good absolute grid size-4 place-items-center rounded-full text-white transition-[opacity,transform] duration-160 ease-out',
           state === 'done' ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
         )}
       >
@@ -45,7 +46,7 @@ function Mark({ state }: { state: StepState }) {
       </span>
       <span
         className={cn(
-          'bg-critical absolute grid size-4 place-items-center rounded-full text-white transition-[opacity,transform] duration-200 ease-out',
+          'bg-critical absolute grid size-4 place-items-center rounded-full text-white transition-[opacity,transform] duration-160 ease-out',
           state === 'failed' ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
         )}
       >
@@ -62,7 +63,7 @@ function Mark({ state }: { state: StepState }) {
  */
 // Each change on screen gets as long as the line takes to fill: the next mark changes the
 // moment the line reaches it.
-const STEP_MS = 280
+const STEP_MS = 160
 
 /**
  * The steps as shown: they follow the real ones one change at a time, so a fast launch
@@ -110,9 +111,9 @@ export function LaunchSteps({
     >
       <div className="mx-auto flex max-w-[768px] flex-col gap-6 px-6 pt-7 pb-6">
         {prompt !== '' && (
-          <div className="bg-bubble text-ink-soft animate-in fade-in slide-in-from-bottom-[6px] max-w-[80%] self-end rounded-lg px-3.5 py-2.5 text-base wrap-anywhere whitespace-pre-wrap duration-240 ease-out">
+          <Sent className="bg-bubble text-ink-soft max-w-[80%] self-end rounded-lg px-3.5 py-2.5 text-base wrap-anywhere whitespace-pre-wrap">
             {prompt}
-          </div>
+          </Sent>
         )}
         <div className="flex flex-col self-start">
           <ol className="flex flex-col">
@@ -121,7 +122,7 @@ export function LaunchSteps({
               return (
                 <li
                   key={step.key}
-                  className="animate-in fade-in slide-in-from-bottom-[4px] flex gap-3 duration-300 ease-out"
+                  className="animate-in fade-in slide-in-from-bottom-[4px] flex gap-3 duration-160 ease-out"
                   style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}
                 >
                   <div className="flex flex-col items-center">
@@ -167,7 +168,7 @@ export function LaunchSteps({
             })}
           </ol>
           {settled && actions !== undefined && actions !== null && (
-            <div className="animate-in fade-in mt-4 flex gap-2 pl-7 duration-200">{actions}</div>
+            <div className="animate-in fade-in mt-4 flex gap-2 pl-7 duration-160">{actions}</div>
           )}
         </div>
       </div>

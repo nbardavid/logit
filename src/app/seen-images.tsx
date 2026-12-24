@@ -19,7 +19,7 @@ import { useShots } from './shots'
 const TILE = 96
 const GAP = 6
 
-const RISE = 'animate-in fade-in slide-in-from-bottom-[6px] duration-300 ease-out'
+const RISE = 'animate-in fade-in slide-in-from-bottom-[6px] duration-200 ease-out'
 
 export function SeenImages({ cwd, images }: { images: readonly SeenImage[]; cwd: string }) {
   const paths = useMemo(() => images.map((i) => i.src), [images])

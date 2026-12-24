@@ -3,6 +3,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   ArrowUpIcon,
   ArrowUpRightIcon,
+  CheckIcon,
   FolderXIcon,
   GitBranchIcon,
   GitMergeIcon,
@@ -14,14 +15,15 @@ import { Button } from '@/components/ui/button'
 import { Pressable } from '@/components/ui/pressable'
 import { SectionLabel } from '@/components/ui/section-label'
 import { TextLink } from '@/components/ui/text-link'
-import { Swap } from '@/lib/presence'
+import { usePill } from '@/lib/motion'
+import { Fold, Morph, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { BesideView } from './beside'
 import type { PanelView, Surface } from './browser-tabs'
 import type { BranchState, FileChange } from './use-git'
 
-import { announceMerged } from '../cards/pr-store'
+import { announceMerged, MERGED_MS } from '../cards/pr-store'
 import {
   type Check,
   confirmWords,
@@ -166,9 +168,9 @@ function Head({
   // git refused to delete the worktree (uncommitted changes): the question is now "anyway".
   const [refused, setRefused] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [merged, setMerged] = useState(false)
   const yes = useRef<HTMLButtonElement>(null)
   const no = useRef<HTMLButtonElement>(null)
-  const actionButton = useRef<HTMLButtonElement>(null)
   // Once a question was asked, the buttons fade back in when it goes; not on first show.
   const asked = useRef(false)
   if (asking) asked.current = true
@@ -198,6 +200,7 @@ function Head({
       }
     } finally {
       setBusy(null)
+      setMerged(false)
     }
   }
 
@@ -228,11 +231,29 @@ function Head({
   if (refused) ask = { action: 'cleanup-anyway' }
   if (action === 'merge') ask = { action, base: pr?.base ?? '', failing, number: pr?.number ?? 0 }
   const words = confirmWords(ask, claude)
-  let yesVariant: 'default' | 'destructive' | 'merge' = action === 'merge' ? 'merge' : 'default'
-  if (cautious) yesVariant = 'destructive'
-  let yesLabel = action === 'merge' ? 'Merge' : 'Clean up'
-  if (refused) yesLabel = 'Delete anyway'
-  if (busy !== null) yesLabel = 'Working…'
+  let variant: 'default' | 'destructive' | 'merge' | 'secondary' = 'secondary'
+  if (action === 'merge' && blocked === null) variant = 'merge'
+  else if (asking) variant = 'default'
+  if (asking && cautious && !merged) variant = 'destructive'
+  let label = cleanup?.label ?? 'Clean up'
+  if (action === 'merge') label = blocked ?? 'Merge'
+  if (asking && action !== 'merge') label = refused ? 'Delete anyway' : 'Clean up'
+  if (asking && busy !== null) label = action === 'merge' ? 'Merging…' : 'Working…'
+  const confirm = () =>
+    void run(
+      action ?? '',
+      action === 'merge'
+        ? `Couldn't merge #${pr?.number ?? ''}`
+        : `Couldn't ${(cleanup?.label ?? 'clean up').toLowerCase()}`,
+      async () => {
+        if (action !== 'merge') return cleanup?.run(refused)
+        await invoke('pr_merge', { path })
+        // The key comes back up and says so before what follows takes its place.
+        setMerged(true)
+        await new Promise((done) => setTimeout(done, MERGED_MS))
+        announceMerged({ cwd: path ?? '', number: pr?.number ?? 0, url: pr?.url ?? '' })
+      }
+    )
   // Below 380px of panel (24vw at 1440 included), the arrow and the count say it: the PR's
   // status gets the room to read in full.
   let pushText: ReactNode = `Push ${ahead} ${ahead === 1 ? 'commit' : 'commits'}`
@@ -283,7 +304,7 @@ function Head({
   const cancel = () => {
     setAsking(false)
     // Back on the button that asked, not lost on the page.
-    requestAnimationFrame(() => actionButton.current?.focus())
+    requestAnimationFrame(() => yes.current?.focus())
   }
 
   // Only a merge truly blocked inks the status word red; anything else is the dot alone.
@@ -334,7 +355,7 @@ function Head({
       {pr && (
         <In
           key={`title-${pr.number}`}
-          enter="animate-in fade-in slide-in-from-bottom-[4px] duration-300 ease-out"
+          enter="animate-in fade-in slide-in-from-bottom-[4px] duration-200 ease-out"
         >
           <h2 className="text-foreground mt-1 text-title font-semibold text-balance select-text">
             {pr.title}
@@ -353,58 +374,38 @@ function Head({
           </div>
         </In>
       )}
-      {pr && asking && path !== undefined && (
-        <div
-          className={cn('mt-3.5 flex flex-col gap-2', swap)}
-          role="group"
-          aria-label={words.title}
+      {/* What to know first, over the button that asks: it opens its own room. */}
+      <Fold>
+        {pr && asking && path !== undefined && (
+          <div
+            className={cn(
+              'mt-3.5 text-sm',
+              words.warn ? 'text-critical-ink' : 'text-muted-foreground'
+            )}
+            title={words.title}
+          >
+            {words.long}
+          </div>
+        )}
+      </Fold>
+      {hasButtons && (
+        <span
+          className={cn(
+            'flex flex-wrap items-center gap-2 transition-[margin] duration-200 ease-glide',
+            asking ? 'mt-2' : 'mt-3.5'
+          )}
+          role={asking ? 'group' : undefined}
+          aria-label={asking ? words.title : undefined}
           onKeyDown={(e) => {
-            if (e.key !== 'Escape') return
+            if (e.key !== 'Escape' || !asking || busy !== null) return
             // Esc says No, and goes no further (it would stop a working chat).
             e.preventDefault()
             e.stopPropagation()
             cancel()
           }}
         >
-          {/* The question names its action on its button: here, only what to know first. */}
-          <span
-            className={cn('text-sm', words.warn ? 'text-critical-ink' : 'text-muted-foreground')}
-            title={words.title}
-          >
-            {words.long}
-          </span>
-          <span className="flex items-center gap-2">
-            <Button
-              ref={yes}
-              type="button"
-              variant={yesVariant}
-              title={words.title}
-              disabled={busy !== null}
-              onClick={() =>
-                void run(
-                  action ?? '',
-                  action === 'merge'
-                    ? `Couldn't merge #${pr.number}`
-                    : `Couldn't ${(cleanup?.label ?? 'clean up').toLowerCase()}`,
-                  async () => {
-                    if (action !== 'merge') return cleanup?.run(refused)
-                    await invoke('pr_merge', { path })
-                    announceMerged({ cwd: path, number: pr.number, url: pr.url })
-                  }
-                )
-              }
-            >
-              {yesLabel}
-            </Button>
-            <Button ref={no} type="button" variant="outline" onClick={cancel}>
-              No
-            </Button>
-          </span>
-        </div>
-      )}
-      {!asking && hasButtons && (
-        <span className={cn('mt-3.5 flex flex-wrap items-center gap-2', asked.current && swap)}>
-          {/* Blocked only by unpushed commits, Merge says nothing Push doesn't: it waits. */}
+          {/* One button from Merge to Clean up: it asks, works and says it is done in place.
+              Blocked only by unpushed commits, Merge says nothing Push doesn't: it waits. */}
           {pr && action !== null && path !== undefined && (blocked === null || push === false) && (
             // A disabled button gets no hover of its own: the tip says why on its wrapper.
             <span
@@ -416,38 +417,67 @@ function Head({
               }
             >
               <Button
-                ref={actionButton}
+                ref={yes}
                 type="button"
-                variant={action === 'merge' && blocked === null ? 'merge' : 'secondary'}
+                variant={variant}
+                title={asking ? words.title : undefined}
                 className={cn(
                   // Unavailable reads as a quiet grey button naming why, never a faded green.
                   'disabled:opacity-100',
                   blocked !== null && 'text-muted-foreground'
                 )}
-                disabled={busy !== null || blocked !== null}
-                onClick={() => setAsking(true)}
+                disabled={(busy !== null && !merged) || blocked !== null}
+                aria-disabled={merged || undefined}
+                onClick={(e) => {
+                  if (merged) return
+                  if (!asking) setAsking(true)
+                  // The second half of a double-click is not a yes.
+                  else if (e.detail < 2) confirm()
+                }}
               >
-                {action === 'merge' && blocked === null && <GitMergeIcon />}
-                <Swap
-                  on={action === 'merge' ? (blocked ?? 'Merge') : (cleanup?.label ?? 'Clean up')}
-                >
-                  {action === 'merge' ? (blocked ?? 'Merge') : (cleanup?.label ?? 'Clean up')}
-                </Swap>
+                <Morph on={merged ? 'Merged' : label}>
+                  {merged && <CheckIcon className="draw" />}
+                  {!merged &&
+                    busy === null &&
+                    !asking &&
+                    action === 'merge' &&
+                    blocked === null && <GitMergeIcon />}
+                  {merged ? 'Merged' : label}
+                </Morph>
               </Button>
             </span>
           )}
-          {push}
-          {askPr}
-          {pr && (
-            <Button
-              type="button"
-              variant="outline"
-              aria-label={`Open #${pr.number} on GitHub`}
-              onClick={() => void openUrl(pr.url)}
-            >
-              GitHub
-              <ArrowUpRightIcon />
-            </Button>
+          {asking ? (
+            busy === null && (
+              <Button
+                key="no"
+                ref={no}
+                type="button"
+                variant="outline"
+                className={swap}
+                onClick={cancel}
+              >
+                No
+              </Button>
+            )
+          ) : (
+            <>
+              {push}
+              {askPr}
+              {pr && (
+                <Button
+                  key="github"
+                  type="button"
+                  variant="outline"
+                  className={cn(asked.current && swap)}
+                  aria-label={`Open #${pr.number} on GitHub`}
+                  onClick={() => void openUrl(pr.url)}
+                >
+                  GitHub
+                  <ArrowUpRightIcon />
+                </Button>
+              )}
+            </>
           )}
         </span>
       )}
@@ -517,6 +547,8 @@ function Checks({ pr }: { pr: PullRequest }) {
 
 export function GitPanel(props: GitPanelProps) {
   const { changes, onOpenFile, path, pr, setup, surfaces, width } = props
+  const strip = useRef<HTMLDivElement>(null)
+  usePill(strip, surfaces.active)
   const shown = props.view
   const { report } = props
   // A page at work moves often: only a stop the user has not read marks the tab.
@@ -606,7 +638,8 @@ export function GitPanel(props: GitPanelProps) {
       >
         <div
           // Narrow, the tabs scroll sideways (the one on screen kept in view).
-          className="flex min-w-0 items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
+          ref={strip}
+          className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
           role="tablist"
           aria-label="Surfaces"
         >

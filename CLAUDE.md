@@ -204,7 +204,9 @@ branding.
 - **Open source**: public at `nbardavid/logit`, MIT, crediting BrimVeyn/aimux where
   it started (its `desktop/` history is kept).
 - **The look**: light, flat, white surfaces (3D only for the few buttons that count, in the
-  icon's style), system font, warm neutrals. Never a hatched or
+  icon's style), system font, warm neutrals. Motion teaches: a thing that changes place or state
+  stays the same thing on screen (it travels, grows out of what opened it, makes room, turns into
+  the next), never an effect for its own sake. Never a hatched or
   decorative background: the chat always sits on its plain surface. Dark mode is not done yet.
 - **Craft is the product.** Everything clean, square and aligned; every state change smooth,
   with short transitions. `DESIGN.md` holds the bar, the motion table and the states every

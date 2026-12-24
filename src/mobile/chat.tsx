@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorLine } from '@/components/ui/error-line'
 import { IconButton } from '@/components/ui/icon-button'
 import { Textarea } from '@/components/ui/textarea'
+import { leaveField } from '@/lib/motion'
 import { Fold, Swap } from '@/lib/presence'
 
 import type { useChats } from '../app/use-chats'
@@ -249,6 +250,7 @@ function Composer({
       return
     }
     if (text === '') return
+    leaveField('prompt', field.current)
     setDraft('')
     onSend(text).catch((error_: unknown) => {
       // Back in the field, unless something else was typed since.

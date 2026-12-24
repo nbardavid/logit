@@ -11,7 +11,7 @@ import type { Image } from '../chat/model'
 import { type Zoom, ZoomedShot } from '../report/blocks'
 import { imageUrl } from './pasted-images'
 
-const POP = 'animate-in fade-in zoom-in-95 duration-240 ease-out'
+const POP = 'animate-in fade-in zoom-in-95 duration-160 ease-out'
 
 /**
  * Pasted images as thumbnails: square and removable over a composer, or at their own

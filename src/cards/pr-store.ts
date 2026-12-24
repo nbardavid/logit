@@ -149,20 +149,29 @@ export function onPrMerged(fn: (m: Merged) => void): () => void {
 }
 
 /** Says a merge happened (the git panel's merges come in here too). */
+/** How long a merge says it is done, on its own button, before what follows takes its place. */
+export const MERGED_MS = 600
+
 export function announceMerged(m: Merged) {
   for (const fn of merged) fn(m)
 }
 
 /**
  * Merges the PR (`pr_merge_url`, a real gh merge: never a prompt to the agent). The card turns
- * merged at once, then the PR is read again. Throws gh's failure.
+ * merged at once (after `onMerged`), then the PR is read again. Throws gh's failure.
  */
-export async function mergePr(ref: PrRef, cwd: string | undefined, head: string) {
+export async function mergePr(
+  ref: PrRef,
+  cwd: string | undefined,
+  head: string,
+  onMerged?: () => Promise<void>
+) {
   try {
     await invoke('pr_merge_url', { head: head === '' ? null : head, path: cwd ?? '', url: ref.url })
   } catch (error) {
     if (!alreadyMerged(String(error))) throw error
   }
+  await onMerged?.()
   // A read started before the merge would say "open" over it: let it land first.
   await inflight.get(ref.key)
   const shown = prEntry(ref.key).pr

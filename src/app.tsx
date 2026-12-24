@@ -877,7 +877,14 @@ export function App() {
                       )
                     )
                   )}
-                  <Arrive on={active?.id ?? ws?.id} className="flex min-h-0 flex-1 flex-col">
+                  <Arrive
+                    on={active?.id ?? ws?.id}
+                    at={[
+                      order.findIndex((w) => w.id === ws?.id),
+                      tabItems.findIndex((t) => t.id === active?.id),
+                    ]}
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
                     {launch}
                     {launch === null && chat && (
                       <OpenPlace value={openPlace}>

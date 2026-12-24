@@ -10,6 +10,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Textarea } from '@/components/ui/textarea'
 import { keyedCache, useCached } from '@/lib/keyed-cache'
+import { leaveField } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 import type { Image } from '../chat/model'
@@ -154,6 +155,8 @@ export function NewWorkspace(props: Props) {
     if (busy) return
     setBusy(true)
     setError(null)
+    // Its words go on to the chat it opens.
+    leaveField('prompt', prompt.trim() === '' ? null : field.current)
     if (base !== null) rememberBase(projectId, base)
     props.onCreate(projectId, base, prompt.trim(), images, boat).then(
       () => {

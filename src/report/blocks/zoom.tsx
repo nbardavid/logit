@@ -2,13 +2,15 @@
 // ← → turns the pair (or steps, without one), ↑ ↓ steps through the flow. Where the surface
 // takes them, notes are pinned on it (C), and one of several options is picked from it (↩).
 import { MessageSquarePlusIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
 import { Segmented } from '@/components/ui/segmented'
+import { boxOf, growPicture, pickedPicture } from '@/lib/motion'
+import { useClosing } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { ScreenStep } from './types'
@@ -91,6 +93,36 @@ export function ZoomedShot({
   const [editing, setEditing] = useState<number | null>(null)
   // Closing with notes not sent asks once more, in place.
   const [leaving, setLeaving] = useState(false)
+  const at = `${zoom.step}:${zoom.side}`
+  // The tile's own picture grows into its place here, and goes back into the tile.
+  const tile = useRef<{ at: string; el: HTMLImageElement | HTMLVideoElement } | null>(null)
+  const grow = useCallback((back: boolean) => {
+    const from = tile.current
+    const room = body.current
+    if (from === null || room === null) return
+    const { height, left, top, width } = boxOf(room)
+    const inside = { height: height - 48, left: left + 24, top: top + 24, width: width - 48 }
+    growPicture(from.el, inside, back, room.querySelector<HTMLElement>('img, video'))
+  }, [])
+  const opened = useRef(at)
+  const place = useCallback(
+    (el: HTMLDivElement | null) => {
+      body.current = el
+      if (el === null || tile.current !== null) return
+      const picked = pickedPicture()
+      if (picked === null) return
+      tile.current = { at: opened.current, el: picked }
+      grow(false)
+    },
+    [grow]
+  )
+  const closing = useClosing()
+  const whole = !actual && tile.current?.at === at
+  const returns = useRef(whole)
+  returns.current = whole
+  useEffect(() => {
+    if (closing && returns.current) grow(true)
+  }, [closing, grow])
   const screen = zoom.steps[zoom.step]
   if (screen === undefined) return null
   const src = screen[zoom.side]
@@ -144,7 +176,7 @@ export function ZoomedShot({
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         initialFocus={body}
-        className="@container/zoom top-[4vh] h-[92vh] w-[min(1400px,calc(100%-64px))]"
+        className="@container/zoom [--from:1] top-[4vh] h-[92vh] w-[min(1400px,calc(100%-64px))]"
         aria-label={`Step ${zoom.step + 1}: ${screen.caption}, ${zoom.side}`}
         onKeyDown={(e) => {
           const { key } = e
@@ -233,7 +265,7 @@ export function ZoomedShot({
         </div>
         {/* Fitted whole (the thumbnail crops it); a click shows it at its own size. */}
         <div
-          ref={body}
+          ref={place}
           tabIndex={-1}
           className={cn(
             'min-h-0 flex-1 overflow-auto p-6 outline-none',
