@@ -132,17 +132,18 @@ export function useScrollMemory(o: {
     top: left?.top ?? 0,
   })
   const frame = useRef(0)
+  // The latest of what the spot needs, for when the chat goes.
+  const now = useRef({ first, pinned: following, spoken: seen })
+  now.current = { first, pinned: following, spoken: following ? spoken : seen }
   const keep = () => {
-    if (memory === undefined || frame.current !== 0) return
+    // At the bottom it comes back to the bottom: nothing to measure.
+    if (memory === undefined || frame.current !== 0 || now.current.pinned) return
     frame.current = requestAnimationFrame(() => {
       frame.current = 0
       const el = scroller.current
       if (el) spot.current = { anchor: anchorIn(el), top: el.scrollTop }
     })
   }
-  // The latest of what the spot needs, for when the chat goes.
-  const now = useRef({ first, pinned: following, spoken: seen })
-  now.current = { first, pinned: following, spoken: following ? spoken : seen }
   useEffect(
     () => () => {
       cancelAnimationFrame(frame.current)

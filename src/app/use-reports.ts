@@ -24,20 +24,28 @@ type Stored = Omit<ReportEntry, 'unread'>
 
 const FIRST: Stored = { error: null, loading: true, report: null }
 
-/** Whether a page holds screens: the list's copy has none of its images, so it waits. */
-const hasScreens = (node: unknown): boolean =>
-  Array.isArray(node)
-    ? node.some(hasScreens)
-    : typeof node === 'object' &&
-      node !== null &&
-      ((node as { kind?: unknown }).kind === 'screens' || Object.values(node).some(hasScreens))
+/** Whether a page's screens came without their images (the phone's list leaves them out): it waits. */
+export const lacksImages = (node: unknown): boolean => {
+  if (Array.isArray(node)) return node.some(lacksImages)
+  if (typeof node !== 'object' || node === null) return false
+  const { kind, steps } = node as { kind?: unknown; steps?: unknown }
+  if (kind === 'screens' && Array.isArray(steps))
+    return !steps.some(
+      (s: { after?: string; before?: string }) => s.after !== undefined || s.before !== undefined
+    )
+  return Object.values(node).some(lacksImages)
+}
+
+/** The page read again: the same object while nobody wrote it since, so nothing is drawn again. */
+export const samePage = (was: Report | null | undefined, now: Report | null) =>
+  was && now && was.at === now.at && !lacksImages(was.sections) ? was : now
 
 /** The entry once a read answered: what it read, with no error and no loading. */
 export const settle = (report: Report | null): Stored => ({ error: null, loading: false, report })
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-/** Every workspace's latest report (images left out), as `report_list` answers. */
+/** Every workspace's latest report, as `report_list` answers (the phone's, without images). */
 export interface ReportList {
   /** null until the first answer. */
   reports: Report[] | null
@@ -55,14 +63,29 @@ export function useReports(workspaceId: string | undefined) {
   const [watched, setWatched] = useState<string | null>(null)
   const [list, setList] = useState<ReportList>({ error: null, reports: null })
   const listReads = useRef(0)
+  /** The list as last read, for a page's own read to be compared with. */
+  const lists = useRef<Report[] | null>(null)
 
   const read = useCallback((wsId: string) => {
     const n = (reads.current.get(wsId) ?? 0) + 1
     reads.current.set(wsId, n)
-    setEntries((s) => ({ ...s, [wsId]: { ...(s[wsId] ?? FIRST), loading: true } }))
+    // A page already there stays as it is while it is read again.
+    setEntries((s) =>
+      (s[wsId]?.report ?? null) !== null
+        ? s
+        : { ...s, [wsId]: { ...(s[wsId] ?? FIRST), loading: true } }
+    )
     invoke<Report | null>('report_get', { workspace: wsId }).then(
       (report) => {
-        if (reads.current.get(wsId) === n) setEntries((s) => ({ ...s, [wsId]: settle(report) }))
+        if (reads.current.get(wsId) !== n) return
+        setEntries((s) => {
+          const old = s[wsId]
+          const listed = lists.current?.find((r) => r.workspaceId === wsId)
+          const page = samePage(old?.report ?? listed, report)
+          const same =
+            old !== undefined && !old.loading && old.error === null && old.report === page
+          return same ? s : { ...s, [wsId]: settle(page) }
+        })
       },
       (error: unknown) => {
         if (reads.current.get(wsId) !== n) return
@@ -78,7 +101,9 @@ export function useReports(workspaceId: string | undefined) {
     const n = ++listReads.current
     invoke<Report[]>('report_list').then(
       (reports) => {
-        if (listReads.current === n) setList({ error: null, reports })
+        if (listReads.current !== n) return
+        lists.current = reports
+        setList({ error: null, reports })
       },
       (error: unknown) => {
         if (listReads.current === n) setList((l) => ({ ...l, error: message(error) }))
@@ -106,7 +131,7 @@ export function useReports(workspaceId: string | undefined) {
     // Not read yet: the list's copy draws the page at once (its text; the screens follow).
     if (own === undefined || (own.report === null && own.loading)) {
       const listed = list.reports?.find((r) => r.workspaceId === wsId)
-      if (listed !== undefined && !hasScreens(listed.sections))
+      if (listed !== undefined && !lacksImages(listed.sections))
         return { ...FIRST, report: listed, unread: unreadOf(wsId, listed) }
     }
     return own === undefined ? undefined : { ...own, unread: unreadOf(wsId, own.report) }

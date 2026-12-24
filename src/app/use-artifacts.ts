@@ -169,6 +169,10 @@ export function useArtifacts(o: Options) {
       const known = catalog.workspaces.find((w) => w.id === wsId)?.artifacts
       // A new version of a page already open: it reloads.
       if (live && republished(known, artifact.url)) reloadPage(artifact.url)
+      // Found again in a transcript, as it is listed: nothing to write, nothing to draw again.
+      const listed =
+        known?.some((a) => a.url === artifact.url && a.title === artifact.title) === true
+      if (!live && listed) return
       void addArtifact(wsId, artifact.url, artifact.title, chatId, live).catch(() => {})
     },
     []

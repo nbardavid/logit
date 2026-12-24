@@ -1,6 +1,8 @@
 // What shows beside the chat, and why: one thing at a time, which comes when it has something
 // to say. A page stays while the work goes on; an error or a PR goes once it is dealt with. The facts in, what shows out: pure, so every rule is tested
 // apart from the screen. use-beside.ts gathers the facts and keeps what the user opened or closed.
+import { perObject } from '@/lib/per-object'
+
 import type { ChatState, Turn } from '../chat/model'
 import type { Artifact } from '../model/catalog'
 import type { Report } from '../model/report'
@@ -59,9 +61,9 @@ const isMessage = (t: Turn) =>
   t.role === 'user' &&
   t.blocks.some((b) => b.kind === 'text' || b.kind === 'command' || b.kind === 'image')
 
-export function chatFacts(
-  state: Pick<ChatState, 'turns' | 'pending' | 'queued' | 'status'>
-): ChatFacts {
+export const chatFacts = perObject(factsOf)
+
+function factsOf(state: Pick<ChatState, 'turns' | 'pending' | 'queued' | 'status'>): ChatFacts {
   const asked = state.pending.find((p) => p.toolName === 'AskUserQuestion')
   const facts: ChatFacts = {
     finished: false,

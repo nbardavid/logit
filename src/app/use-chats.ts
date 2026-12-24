@@ -55,6 +55,7 @@ import {
   sentPrompt,
   settleUnqueue,
 } from './chat-lines'
+import { KEEP, keptLoaded, sizeOf } from './loaded-chats'
 import { movedOn } from './needs'
 import { signInChat } from './sign-in'
 import { HOST_BLOCKED, type HostChat, LINK_LOST } from './use-host'
@@ -111,8 +112,9 @@ export function titleOf(text: string): string {
   return `${(word > TITLE_LENGTH / 2 ? cut.slice(0, word) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
 }
 
-/** Chats last shown whose transcript stays loaded once left: going back to one is instant. */
-const KEEP = 6
+/** After launch, once the window has settled, and between two transcripts read ahead. */
+const AHEAD_MS = 1500
+const BREATH_MS = 120
 
 /** Lines applied per render while a replay pours in. */
 const SLICE = 400
@@ -173,8 +175,10 @@ export function useChats(hooks: Hooks) {
   const accountOn = useRef(new Map<string, string>())
   /** The chat on screen (`view`): it is never unloaded. */
   const shown = useRef<string>(undefined)
-  /** The chats shown last, latest first (`KEEP`): they stay loaded too. */
+  /** The chats shown last, then those read ahead, latest first (`keptLoaded`): they stay loaded. */
   const recent = useRef<string[]>([])
+  /** How long each transcript read is, in characters. */
+  const sizes = useRef(new Map<string, number>())
   /** Chats whose idle Claude the host stopped: the screen stays, the next prompt resumes it. */
   const asleep = useRef(new Set<string>())
   /**
@@ -402,6 +406,26 @@ export function useChats(hooks: Hooks) {
     [flush, unload]
   )
 
+  /** Puts a transcript read back on screen, in place of what was there. */
+  const showRead = useCallback(
+    (id: string, replayed: ChatState) => {
+      edit(id, (c) => {
+        const next = {
+          ...c,
+          moved: undefined,
+          record: followModel(c, replayed, latest.current.hooks),
+          state: replayed,
+        }
+        // What it published before this window was here: listed, never brought forward.
+        for (const artifact of publishedArtifacts(blocksOf(replayed))) {
+          queueMicrotask(() => latest.current.hooks.onArtifact(next, artifact, false))
+        }
+        return next
+      })
+    },
+    [edit]
+  )
+
   /** Starts the chat's Claude if it is not running: resumed from its session when it has one. */
   const wake = useCallback(
     // Async, but nothing awaits before the process is recorded: two calls share one Claude.
@@ -425,6 +449,7 @@ export function useChats(hooks: Hooks) {
           earlierLines(chat.record),
         ])
         mine()
+        sizes.current.set(id, sizeOf(history) + sizeOf(before))
         // The host replays everything since Claude started: the transcript gives what came before.
         const lines = host ? historyBefore(history, host.historyLen) : history
         // The transcript says which model the session was on last: it resumes on that one.
@@ -441,19 +466,7 @@ export function useChats(hooks: Hooks) {
             c.state.status === 'exited' ? { ...c, state: { ...c.state, status: 'idle' } } : c
           )
         } else if (sessionId !== null || before.length > 0) {
-          edit(id, (c) => {
-            const next = {
-              ...c,
-              moved: undefined,
-              record: followModel(c, replayed, latest.current.hooks),
-              state: replayed,
-            }
-            // What it published before this window was here: listed, never brought forward.
-            for (const artifact of publishedArtifacts(blocksOf(replayed))) {
-              queueMicrotask(() => latest.current.hooks.onArtifact(next, artifact, false))
-            }
-            return next
-          })
+          showRead(id, replayed)
         }
         // Read-only until then: the transcript shows, nothing runs.
         if (!latest.current.hooks.canStart(id)) throw new Error(HOST_BLOCKED)
@@ -527,20 +540,57 @@ export function useChats(hooks: Hooks) {
       })
       return proc
     },
-    [edit, onLine, unload]
+    [edit, onLine, showRead, unload]
+  )
+
+  /**
+   * The transcripts of sleeping chats, latest first, read before anyone asks: the first click on
+   * one finds it drawn. No Claude starts; opened, it wakes as a chat put to sleep does.
+   */
+  const readAhead = useCallback(
+    async (ids: readonly string[]) => {
+      for (const id of ids) {
+        const asleepNow = () => {
+          const chat = latest.current.chats.find((c) => c.record.id === id)
+          const running = procs.current.has(id) || hosted.current.has(id)
+          return running || chat?.state.turns.length !== 0 ? undefined : chat.record
+        }
+        const record = asleepNow()
+        // Codex reads its own by starting: only when asked.
+        if (record === undefined || record.sessionId === null) continue
+        if (providerOf(record.model) === 'codex') continue
+        if (recent.current.length >= KEEP) return
+        const [history, before] = await Promise.all([
+          readHistory(record.sessionId, record.workspaceId).catch(() => []),
+          earlierLines(record),
+        ])
+        // Opened, or another session's, meanwhile.
+        if (history.length === 0 || asleepNow()?.sessionId !== record.sessionId) continue
+        sizes.current.set(id, sizeOf(history) + sizeOf(before))
+        const order = [...recent.current.filter((r) => r !== id), id]
+        if (keptLoaded(order, (r) => sizes.current.get(r) ?? 0).includes(id)) {
+          recent.current = order
+          asleep.current.add(id)
+          showRead(id, replayTranscript([...before, ...history]))
+        }
+        await new Promise((resolve) => setTimeout(resolve, BREATH_MS))
+      }
+    },
+    [showRead]
   )
 
   /**
    * The chat is on screen: its Claude runs, and what it finished is read. Left, it stays
-   * loaded among the last `KEEP` shown; past them, it unloads when no Claude runs (or later,
+   * loaded among the last shown (`keptLoaded`); past them, it unloads when no Claude runs (or later,
    * when its Claude goes to sleep).
    */
   const view = useCallback(
     (id: string) => {
       shown.current = id
       const order = [id, ...recent.current.filter((r) => r !== id)]
-      recent.current = order.slice(0, KEEP)
-      for (const old of order.slice(KEEP)) unload(old)
+      recent.current = keptLoaded(order, (r) => sizes.current.get(r) ?? 0)
+      const kept = new Set(recent.current)
+      for (const old of order) if (!kept.has(old)) unload(old)
       void wake(id).catch(() => {})
       return () => {
         if (shown.current === id) shown.current = undefined
@@ -577,9 +627,16 @@ export function useChats(hooks: Hooks) {
     [wake]
   )
 
-  /** Chats saved by an earlier launch: those the host still runs reattach, the rest sleep. */
+  /**
+   * Chats saved by an earlier launch: those the host still runs reattach, the rest sleep. `ahead`:
+   * those whose transcript may be read before they are opened, latest first.
+   */
   const restore = useCallback(
-    (records: { record: ChatRecord; cwd: string }[], host: HostChat[]) => {
+    (
+      records: { record: ChatRecord; cwd: string }[],
+      host: HostChat[],
+      ahead: readonly string[] = []
+    ) => {
       const list = records.map(({ cwd, record }) => ({
         cwd,
         record,
@@ -588,8 +645,9 @@ export function useChats(hooks: Hooks) {
       }))
       setChats(list)
       attach(host.filter((h) => h.alive && list.some((c) => c.record.id === h.id)))
+      if (ahead.length > 0) setTimeout(() => void readAhead(ahead), AHEAD_MS)
     },
-    [attach, setChats]
+    [attach, readAhead, setChats]
   )
 
   /** Chats the host runs that this window does not hold: started, or woken, on another device. */
