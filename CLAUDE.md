@@ -93,6 +93,7 @@ branding.
   and come back on a new page stop, a new wait or a new finished turn. "Needs you", under
   Search, holds the ink count of unread rows; ⌘0 (or a click on it) goes to the next one in
   sidebar order, wrapping, and says "Nothing needs you" for a moment when none is left.
+  No card pops up over the app for any of it.
   Right-click Park puts a workspace aside: parked rows sit in a "Parked" group at the foot of
   their project, folded by default with its count, and never count, flash or tint. Sending a
   message unparks. Park is the catalog's `paused` flag (kept like the name); what was seen is
