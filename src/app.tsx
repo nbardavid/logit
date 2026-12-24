@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { Arrive, Presences } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
-import { notify, playChosenSound, waitingAttention } from './app/attention'
+import { notify, playChosenSound } from './app/attention'
 import { browserId } from './app/browser-tabs'
 import { readChatSettings, saveChatSettings } from './app/chat-settings'
 import { ChatView, LiveChatView } from './app/chat-view'
@@ -41,7 +41,7 @@ import { parentsOf, signalsOf, treeRows } from './app/sidebar-tree'
 import { Slide, Splitter } from './app/splitter'
 import { TabBar, type TabItem } from './app/tab-bar'
 import { TerminalView } from './app/terminal-view'
-import { type Attention, AttentionToast, errorText, type Notice, NoticeToast } from './app/toast'
+import { errorText, type Notice, NoticeToast } from './app/toast'
 import { TopBar } from './app/top-bar'
 import { UpdateButton, useUpdate } from './app/update-button'
 import { accountFor } from './app/use-accounts'
@@ -60,7 +60,7 @@ import { useQuotas } from './app/use-quotas'
 import { useReports } from './app/use-reports'
 import { useSetupRun } from './app/use-setup-run'
 import { useTerminals } from './app/use-terminals'
-import { useAttentionKey, useWatching } from './app/use-window-watch'
+import { useWatching } from './app/use-window-watch'
 import { isDockTag } from './app/workspace-dock'
 import { onPrMerged } from './cards/pr-store'
 import { availableCommands } from './chat/commands'
@@ -110,13 +110,10 @@ export function App() {
   // A tab whose agent is working closes on the second ask: ⌘W twice, or × twice.
   const [armed, setArmed] = useState<string | null>(null)
   const [activeByWs, setActiveByWs] = useState<Record<string, string>>({})
-  const [attention, setAttention] = useState<Attention | null>(null)
   // ⌘0 with nothing waiting on the user: counted, so the sidebar says so once more.
   const [nothingNeeds, setNothingNeeds] = useState(0)
   const [needsSeen, setNeedsSeen] = useNeedsSeen()
   const keys = useRef({
-    /** Opens the attention toast's chat, when one is up. */
-    attention: (): boolean => false,
     close: () => {},
     compose: () => {},
     newTab: (_kind: 'chat' | 'terminal') => {},
@@ -173,7 +170,7 @@ export function App() {
           await notify(
             `${chat.record.title} ${kind === 'waiting' ? 'is waiting for you' : 'is done'}`
           )
-        } else if (kind === 'waiting') setAttention(waitingAttention(chat, p, w))
+        }
       })()
     },
     onRecord: store.saveChat,
@@ -257,8 +254,6 @@ export function App() {
   useEffect(() => {
     if (here !== null) setVisited((v) => [here, ...v.filter((k) => k !== here)].slice(0, 20))
   }, [here])
-  // The chat on screen asks something: ⌘↩ answers it, whatever toast is up.
-  const questionHere = mode === 'normal' && chat !== undefined && chat.state.pending.length > 0
 
   const selectTab = (workspaceId: string, tabId: string) =>
     setActiveByWs((state) => ({ ...state, [workspaceId]: tabId }))
@@ -342,8 +337,6 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-
-  useAttentionKey(() => keys.current.attention())
 
   useNoBrowserMenu()
 
@@ -553,12 +546,6 @@ export function App() {
     signals,
   })
   keys.current = {
-    attention: () => {
-      if (attention === null || questionHere) return false
-      goTo(attention.projectId, attention.workspaceId, attention.chatId)
-      setAttention(null)
-      return true
-    },
     close: () => {
       if (active !== undefined && mode === 'normal') requestClose(active.id)
     },
@@ -791,29 +778,11 @@ export function App() {
     )
   const toasts = toastsAt()
   const toastsOverChat = toastsAt('bottom-full mb-4')
-  // A chat asking from elsewhere never covers the one you read: docked at the foot of the
-  // sidebar (8px inside it, 8px clear of the foot's hairline), or, the sidebar hidden, at the
-  // top right of the pane, 8px under its bars.
-  const attentionToast = attention && (
-    <AttentionToast
-      key={attention.chatId}
-      attention={attention}
-      keyed={!questionHere}
-      className={
-        layout.sideOpen
-          ? 'right-2 bottom-full left-2 mb-2.25 w-auto max-w-none'
-          : 'top-full bottom-auto mt-2'
-      }
-      onOpen={() => goTo(attention.projectId, attention.workspaceId, attention.chatId)}
-      onClose={() => setAttention(null)}
-    />
-  )
-  /** The pane's top bar, the restart bar under it, and the attention toast under both. */
+  /** The pane's top bar and the restart bar under it. */
   const bars = (bar: ReactNode) => (
-    <div className="relative flex flex-none flex-col">
+    <div className="flex flex-none flex-col">
       {bar}
       {hostBar}
-      {!layout.sideOpen && attentionToast}
     </div>
   )
   const pageTitle = mode === 'git' ? `${ws?.name ?? ''} · Diff` : undefined
@@ -832,7 +801,6 @@ export function App() {
       width={sideWidth}
       page={settingsOpen ? 'settings' : null}
       foot={<Quotas {...quotas} chosen={chat?.record.account} picked={project?.accounts} />}
-      dock={layout.sideOpen && attentionToast}
       projects={projects}
       workspaces={lists}
       parents={parents}

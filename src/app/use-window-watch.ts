@@ -21,22 +21,3 @@ export function useWatching(
     return () => void unlisten.then((f) => f())
   }, [id, seen, watching])
 }
-
-/**
- * While the attention toast is up, ⌘↩ opens its chat: it goes first, so the chat on screen
- * does not take it as Allow. `attention` answers whether it took the key.
- */
-export function useAttentionKey(attention: () => boolean) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey && !e.shiftKey && e.key === 'Enter' && attention()) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-    // The ref behind `attention` is read at key time; one listener for the app's life.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-}

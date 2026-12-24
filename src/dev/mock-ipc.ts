@@ -6,7 +6,7 @@
 //   (start profiling), `?long` long names, many tabs and files (truncation), and coral's report
 //   at every limit;
 // - `?restart` a host from an older protocol holding work (the restart bar), `?update` a
-//   release waiting (the pill), `?attention` a chat asking from another tab (the toast),
+//   release waiting (the pill),
 //   `?fail` a failing call (the error toast: Setup › Write it with a chat), `?question` the
 //   busy chat asks two questions (one multi-select) with AskUserQuestion, `?question=long` one
 //   question at every limit (long question, long labels and descriptions, four options),
@@ -121,7 +121,6 @@ import {
   localOutput,
   LONG_QUESTION_ASK,
   longFixture,
-  NOTES_ASK,
   previewAnswer,
   PRS,
   QUESTION_ASK,
@@ -780,8 +779,6 @@ function handle(cmd: string, args: Args): unknown {
             if (hosted) hosted.working = false
           }
         )
-      if (flags.has('attention') && args.id === 'chat-notes')
-        setTimeout(() => channel.onmessage(NOTES_ASK), 1500)
       return null
     }
     case 'setup_ran': {

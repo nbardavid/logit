@@ -115,8 +115,6 @@ interface Props {
   width: number | string
   /** Quotas, at the left of the foot. */
   foot: ReactNode
-  /** Floats just above the foot: the attention toast. */
-  dock?: ReactNode
 }
 
 export { projectTone }
@@ -520,8 +518,7 @@ export function Sidebar(props: Props) {
             })}
           </div>
         </div>
-        <div className="relative flex h-bar flex-none items-center gap-1.5 pr-2 pl-3">
-          {props.dock}
+        <div className="flex h-bar flex-none items-center gap-1.5 pr-2 pl-3">
           {props.foot}
           <span className="min-w-0 flex-1" />
           <GroundButton />
