@@ -284,7 +284,7 @@ function Composer({
         />
         <IconButton
           size="icon-send"
-          variant="default"
+          variant={stop ? 'default' : 'lit'}
           tip={false}
           label={stop ? 'Stop' : 'Send'}
           disabled={away || (stop ? stopping : text === '' && !question)}
