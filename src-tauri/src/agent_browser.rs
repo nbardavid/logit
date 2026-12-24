@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use serde_json::{json, Value};
 
+use crate::blocks::MAX_NOTE;
 use crate::store::Workspace;
 
 pub const BROWSER: &str = "Works in logit's own Browser, beside this chat: a real page of a \
@@ -16,14 +17,14 @@ browser tool, to open, test, read or picture this workspace's app. Give `url` to
 they run in order, each once the page has settled from the last, and stop at the first that \
 fails. `read` gives the page as text, each control with a ref (e12) good until it leaves the \
 page; a `target` is a ref, the words the user sees, or a CSS selector. Prefer read to screenshot, \
-which is for how it looks. The answer says where the page ended up and any error it logged.";
+which is for how it looks. To show the user something at work, film it: `record`, your steps, each that matters with a `note`, then `stop`; loading and waiting are cut out. The answer says where the page ended up and any error it logged.";
 
 pub const POINT: &str = "Points at one thing for the user, in the Browser beside this chat: \
 brings the page forward, dims the rest and says your sentence next to it. For when a place says \
 it better than words: the button you changed, what looks wrong, where they must decide. One \
 place per call, in the order they should look, and not at every change.";
 
-const KINDS: [&str; 18] = [
+const KINDS: [&str; 20] = [
     "read",
     "click",
     "type",
@@ -42,6 +43,8 @@ const KINDS: [&str; 18] = [
     "size",
     "accept",
     "dismiss",
+    "record",
+    "stop",
 ];
 const MAX_STEPS: usize = 30;
 const MAX_UPLOAD: u64 = 5 * 1024 * 1024;
@@ -67,11 +70,14 @@ pub fn browser_schema() -> Value {
     wait: until `target` shows, or `ms`. screenshot: what is on screen, or `target`. upload: the file at `path` into `target`. \
     logs: console lines and requests; `text` filters. eval: JavaScript in `text`, its value comes back. \
     open: the address in `text`. back. reload. size: `text` desktop (1240 x 1000, the default), wide (1440), large, tablet, phone or fit. \
-    accept, dismiss: how the page's confirm() is answered from here on in this call (accepted by default).",
+    accept, dismiss: how the page's confirm() is answered from here on in this call (accepted by default). \
+    record: films the page from here on, across calls too; go to the right page first. \
+    stop: ends the film, saved at `path` (.mp4); its answer is the clip ready for show or report, notes timed.",
                         },
                         "target": { "type": "string", "description": "A ref (e12), the words the user sees, or a CSS selector." },
                         "text": { "type": "string" },
-                        "path": { "type": "string", "description": "In this worktree: where a screenshot is also saved (.png or .jpg), or the file to upload (5 MB)." },
+                        "path": { "type": "string", "description": "In this worktree: where a screenshot is also saved (.png or .jpg), where a film is (.mp4), or the file to upload (5 MB)." },
+                        "note": { "type": "string", "maxLength": MAX_NOTE, "description": "While filming: what the viewer sees happen at this step, one short plain sentence in the user's language." },
                         "ms": { "type": "integer", "description": "wait: how long, at most 30000." },
                         "submit": { "type": "boolean", "description": "type: then press Enter." },
                         "double": { "type": "boolean", "description": "click: twice." },
@@ -132,15 +138,34 @@ pub fn steps(w: &Workspace, args: &Value) -> Result<Vec<Value>, String> {
             }
             let tree = Path::new(&w.path);
             match kind.as_str() {
-                "screenshot" => step["path"] = json!(kept_at(tree, &path).map_err(at)?),
+                "screenshot" => {
+                    let kinds = ["png", "jpg", "jpeg"];
+                    let to = kept_at(tree, &path, &kinds, "a screenshot is saved as .png or .jpg");
+                    step["path"] = json!(to.map_err(at)?);
+                }
+                "stop" => {
+                    let to = kept_at(tree, &path, &["mp4"], "a film is saved as .mp4");
+                    step["path"] = json!(to.map_err(at)?);
+                }
                 "upload" => {
                     step["file"] = sent(tree, &path).map_err(at)?;
                     step["path"] = Value::Null;
                 }
                 _ => {}
             }
-        } else if kind == "upload" {
-            return Err(format!("step {}: upload needs a `path`", n + 1));
+        } else if matches!(kind.as_str(), "upload" | "stop") {
+            return Err(format!("step {}: {kind} needs a `path`", n + 1));
+        }
+        if let Some(note) = step["note"].as_str().map(|t| t.trim().to_string()) {
+            if kind == "stop" {
+                return Err(format!(
+                    "step {}: stop takes no `note`: put it on the last step to see",
+                    n + 1
+                ));
+            }
+            let how = "one short sentence, read while the clip plays";
+            crate::report::short(&note, &format!("step {}: note", n + 1), MAX_NOTE, how)?;
+            step["note"] = json!(note);
         }
         if let Some(step) = step.as_object_mut() {
             step.retain(|_, v| !v.is_null());
@@ -151,16 +176,16 @@ pub fn steps(w: &Workspace, args: &Value) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
-/// Where a screenshot goes: a picture's name, in a folder of the worktree.
-fn kept_at(tree: &Path, path: &str) -> Result<PathBuf, String> {
+/// Where a screenshot or a film goes: a file of one of these `kinds`, in a folder of the worktree.
+fn kept_at(tree: &Path, path: &str, kinds: &[&str], or: &str) -> Result<PathBuf, String> {
     let file = tree.join(path);
     let name = file.file_name().ok_or("`path` names no file")?;
     let ext = file
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg") {
-        return Err("a screenshot is saved as .png or .jpg".into());
+    if !kinds.contains(&ext.as_str()) {
+        return Err(or.into());
     }
     let folder = file.parent().unwrap_or(tree);
     if !folder.is_dir() {
@@ -359,11 +384,35 @@ mod tests {
         for bad in ["../a.png", "shots/a.txt", "none/a.png", "shots/l.png"] {
             assert!(one("screenshot", bad).is_err(), "{bad}");
         }
+        assert!(one("stop", "shots/a.mp4").is_ok());
+        assert!(one("stop", "shots/a.png").is_err());
+        assert!(one("stop", "../a.mp4").is_err());
         let sent = one("upload", "a.csv").unwrap();
         assert_eq!(sent[0]["file"]["type"], "text/csv");
         assert_eq!(sent[0]["file"]["data"], "eA==");
         assert!(one("upload", "/etc/hosts").is_err());
         assert!(one("upload", "shots").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_film_is_told_as_it_goes() {
+        let (dir, w) = tree();
+        let film = |note: &str, last: Value| {
+            let step = json!({ "do": "click", "target": "Pay", "note": note });
+            steps(&w, &json!({ "steps": [{ "do": "record" }, step, last] }))
+        };
+        let end = json!({ "do": "stop", "path": "a.mp4" });
+        let out = film(" You pay. ", end.clone()).unwrap();
+        assert_eq!(out[1]["note"], "You pay.");
+        assert_eq!(
+            out[2]["path"],
+            json!(dir.canonicalize().unwrap().join("a.mp4"))
+        );
+        assert!(film(&"a".repeat(121), end)
+            .unwrap_err()
+            .contains("at most 120"));
+        assert!(film("You pay.", json!({ "do": "stop" })).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 
 import type { ScreensBlock, ScreenStep } from './types'
 
-import { Media } from './media'
+import { isClip, Media } from './media'
+import { NotedClip } from './noted-clip'
 import { BlockHead, has, type Shot, useBlockActions } from './primitives'
 
 const SIDE_WORD = { after: 'After', before: 'Before' } as const
@@ -63,8 +64,12 @@ export function Placeholder({
   )
 }
 
+const isNotable = (src: string, url: string) => isClip(src) || isClip(url)
+
 /** One screen in its rounded frame: a click shows it larger. */
 function Frame({
+  caption,
+  notes = [],
   onOpen,
   side,
   src,
@@ -73,7 +78,10 @@ function Frame({
   side: Side
   src: string | undefined
   word: string | null
-  onOpen: ((from: HTMLButtonElement) => void) | null
+  caption: string
+  /** What a clip says as it plays. */
+  notes?: ScreenStep['notes']
+  onOpen: ((from: HTMLButtonElement, at?: number) => void) | null
 }) {
   const { image, imageFailed } = useBlockActions()
   if (!has(src)) {
@@ -84,6 +92,17 @@ function Frame({
     )
   }
   const shot: Shot = image === undefined ? { state: 'ready', url: src } : image(src)
+  if (notes.length > 0 && shot.state === 'ready' && isNotable(src, shot.url))
+    return (
+      <NotedClip
+        src={shot.url}
+        alt={has(caption) ? caption : 'Clip'}
+        notes={notes}
+        onError={() => imageFailed?.(src)}
+        onOpen={onOpen === null ? null : (at, from) => onOpen(from, at)}
+        className={cn(image !== undefined && 'animate-in fade-in duration-160')}
+      />
+    )
   return (
     <figure className="group/frame min-w-0">
       {shot.state === 'ready' ? (
@@ -157,8 +176,12 @@ function Step({
             key={side}
             side={side}
             src={step[side]}
+            caption={step.caption}
+            notes={pair ? undefined : step.notes}
             word={pair ? SIDE_WORD[side] : null}
-            onOpen={onZoom === undefined ? null : (from) => onZoom({ side, step: i, steps }, from)}
+            onOpen={
+              onZoom === undefined ? null : (from, at) => onZoom({ at, side, step: i, steps }, from)
+            }
           />
         ))}
       </div>

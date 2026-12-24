@@ -23,6 +23,9 @@ pub const MAX_ITEMS: usize = 16;
 pub const MAX_COLUMNS: usize = 6;
 pub const MAX_ROWS: usize = 20;
 pub const MAX_SCREEN_STEPS: usize = 20;
+/// What a clip says as it plays: read at a glance, under a picture that moves.
+pub const MAX_NOTES: usize = 20;
+pub const MAX_NOTE: usize = 120;
 
 const TONES: [&str; 3] = ["note", "assumption", "risk"];
 const STATUSES: [&str; 3] = ["done", "failed", "skipped"];
@@ -122,6 +125,16 @@ pub struct ScreenStep {
     pub before: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub after: Option<String>,
+    /// A clip's own: what it says as it plays.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub notes: Vec<ClipNote>,
+}
+
+/// One moment of a clip, from `at` seconds to the next one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipNote {
+    pub at: f64,
+    pub text: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -182,7 +195,7 @@ const SHAPES: [(&str, &[&str], &str); 8] = [
     (
         "screens",
         &["kind", "title", "steps"],
-        "{kind: \"screens\", title?, steps: [{caption, before?, after?}]}",
+        "{kind: \"screens\", title?, steps: [{caption, before?, after?, notes?: [{at, text}]}]}",
     ),
     (
         "left",
@@ -236,10 +249,13 @@ pub fn schema(description: &str, tool: Tool) -> Value {
                     "text": line, "setAside": line,
                 }, "required": ["text"] } },
             }, "required": ["kind", "items"] },
-            { "type": "object", "description": "Screenshots: a before/after pair, one screen, or a flow of steps. Image paths (png, jpg, jpeg, webp, 4 MB each), absolute or relative to the worktree. A path may also be a short clip (mp4, mov, webm, 8 MB) when what matters moves: an animation, a gesture, a few steps in a row; it plays in a loop, without sound, so keep it to a few seconds.", "properties": {
+            { "type": "object", "description": "Screenshots: a before/after pair, one screen, or a flow of steps. Image paths (png, jpg, jpeg, webp, 4 MB each), absolute or relative to the worktree. A path may also be a short clip (mp4, mov, webm, 8 MB) when what matters moves: an animation, a gesture, a few steps in a row; it loops, silent. A clip that shows more than one thing carries `notes`, never a table of times beside it: each comes up under the picture in its turn, and it then plays once. `browser` films a page and hands them back already timed.", "properties": {
                 "kind": kind("screens"), "title": title,
                 "steps": { "type": "array", "minItems": 1, "maxItems": MAX_SCREEN_STEPS, "items": { "type": "object", "properties": {
                     "caption": line, "before": { "type": "string" }, "after": { "type": "string" },
+                    "notes": { "type": "array", "maxItems": MAX_NOTES, "description": "On a single clip: what happens, one short plain sentence per moment, in the user's language, from `at` seconds in the clip to the next.", "items": { "type": "object", "properties": {
+                        "at": { "type": "number", "minimum": 0 }, "text": { "type": "string", "maxLength": MAX_NOTE },
+                    }, "required": ["at", "text"] } },
                 }, "required": ["caption"] } },
             }, "required": ["kind", "steps"] },
             { "type": "object", "description": "What the user still has to do themselves.", "properties": {
@@ -561,10 +577,17 @@ fn check(at: &str, b: Block) -> Result<Block, String> {
                         "{at}.steps[{j}] has no image: give it a before or an after (an image path)"
                     ));
                 }
+                let notes = notes(
+                    &format!("{at}.steps[{j}].notes"),
+                    &step.notes,
+                    before.as_deref(),
+                    after.as_deref(),
+                )?;
                 steps.push(ScreenStep {
                     caption: line(&step.caption, format!("{at}.steps[{j}].caption"))?,
                     before,
                     after,
+                    notes,
                 });
             }
             Block::Screens(Screens {
@@ -611,6 +634,79 @@ fn check(at: &str, b: Block) -> Result<Block, String> {
     })
 }
 
+/// A clip's notes, trimmed: on one clip alone, in the order they come up.
+fn notes(
+    at: &str,
+    given: &[ClipNote],
+    before: Option<&str>,
+    after: Option<&str>,
+) -> Result<Vec<ClipNote>, String> {
+    if given.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (Some(file), None) = (after.or(before), before.and(after)) else {
+        return Err(format!(
+            "{at}: a before/after pair takes no notes: give each clip a step of its own"
+        ));
+    };
+    if !is_clip(Path::new(file)) {
+        return Err(format!(
+            "{at}: only a clip (mp4, mov, webm) takes notes: what a picture shows goes in its caption"
+        ));
+    }
+    if given.len() > MAX_NOTES {
+        return Err(format!(
+            "{at} has {}, at most {MAX_NOTES}: keep the moments that matter",
+            given.len()
+        ));
+    }
+    let mut out: Vec<ClipNote> = Vec::new();
+    for (k, note) in given.iter().enumerate() {
+        let text = note.text.trim();
+        if text.is_empty() {
+            return Err(format!("`{at}[{k}].text` must not be empty"));
+        }
+        short(
+            text,
+            &format!("{at}[{k}].text"),
+            MAX_NOTE,
+            "one short sentence, read while the clip plays",
+        )?;
+        if note.at < 0.0 || !note.at.is_finite() {
+            return Err(format!("`{at}[{k}].at` is seconds from the clip's start"));
+        }
+        if let Some(last) = out.last().filter(|last| note.at <= last.at) {
+            return Err(format!(
+                "`{at}[{k}].at` is {} s, not after the one before it ({} s): give the notes in the order of the clip, each at its own time",
+                note.at, last.at
+            ));
+        }
+        out.push(ClipNote {
+            at: note.at,
+            text: text.to_string(),
+        });
+    }
+    Ok(out)
+}
+
+fn is_clip(path: &Path) -> bool {
+    crate::report::mime(path).is_some_and(|m| m.starts_with("video/"))
+}
+
+/// Every note comes up while its clip (`file`) still plays.
+pub fn notes_fit(file: &Path, notes: &[ClipNote], field: &str) -> Result<(), String> {
+    let Some(last) = notes.last() else {
+        return Ok(());
+    };
+    match crate::film::length(file) {
+        Some(length) if last.at >= length => Err(format!(
+            "{field}: a note is at {} s, but the clip is {length:.1} s long: give it the time it really comes up, or drop it",
+            last.at
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// One image slot of a screens block: which block, which step, which side, its path.
 pub struct ImageSlot<'a> {
     /// What the blocks are called in the call (`blocks`, `sections.result`).
@@ -619,6 +715,8 @@ pub struct ImageSlot<'a> {
     pub step: usize,
     pub side: &'static str,
     pub path: &'a mut Option<String>,
+    /// What it says as it plays, when it is a clip.
+    pub notes: &'a [ClipNote],
 }
 
 impl ImageSlot<'_> {
@@ -648,6 +746,7 @@ pub fn images_in<'a>(blocks: &'a mut [Block], list: &'static str) -> Vec<ImageSl
                     step: j,
                     side: "before",
                     path: &mut step.before,
+                    notes: &step.notes,
                 });
                 out.push(ImageSlot {
                     list,
@@ -655,6 +754,7 @@ pub fn images_in<'a>(blocks: &'a mut [Block], list: &'static str) -> Vec<ImageSl
                     step: j,
                     side: "after",
                     path: &mut step.after,
+                    notes: &step.notes,
                 });
             }
         }
@@ -720,7 +820,8 @@ pub fn check_shown(worktree: &Path, args: &Value) -> Result<usize, String> {
     }
     for slot in images_mut(&mut blocks) {
         if let Some(path) = slot.path.as_deref() {
-            image_in(worktree, path, &slot.field())?;
+            let file = image_in(worktree, path, &slot.field())?;
+            notes_fit(&file, slot.notes, &slot.field())?;
         }
     }
     for (i, b) in blocks.iter().enumerate() {
@@ -1049,6 +1150,57 @@ mod tests {
             )),
             "{e}"
         );
+    }
+
+    #[test]
+    fn a_clip_carries_its_notes_in_order() {
+        let step = |step: Value| {
+            parse(
+                &json!([{ "kind": "screens", "steps": [step] }]),
+                Tool::Report,
+            )
+        };
+        let clip = |notes: Value| step(json!({ "caption": "c", "after": "a.mp4", "notes": notes }));
+        let two = json!([{ "at": 0, "text": " It opens. " }, { "at": 2.5, "text": "It saves." }]);
+        let blocks = clip(two.clone()).unwrap();
+        // Stored and read back as they are; a page without notes says nothing of them.
+        let stored = serde_json::to_value(&blocks).unwrap();
+        assert_eq!(stored[0]["steps"][0]["notes"][0]["text"], "It opens.");
+        assert_eq!(
+            serde_json::from_value::<Vec<Block>>(stored).unwrap(),
+            blocks
+        );
+        let plain = serde_json::to_string(&clip(json!([])).unwrap()).unwrap();
+        assert!(!plain.contains("notes"));
+
+        for (bad, says) in [
+            (
+                clip(json!([{ "at": 3, "text": "a" }, { "at": 3, "text": "b" }])),
+                "in the order of the clip",
+            ),
+            (
+                clip(json!([{ "at": -1, "text": "a" }])),
+                "seconds from the clip's start",
+            ),
+            (clip(json!([{ "at": 1, "text": " " }])), "must not be empty"),
+            (
+                clip(json!([{ "at": 1, "text": "a".repeat(121) }])),
+                "at most 120",
+            ),
+            (
+                step(json!({ "caption": "c", "after": "a.png", "notes": two })),
+                "only a clip",
+            ),
+            (
+                step(
+                    json!({ "caption": "c", "before": "b.mp4", "after": "a.mp4", "notes": [{ "at": 1, "text": "a" }] }),
+                ),
+                "a step of its own",
+            ),
+        ] {
+            let e = bad.unwrap_err();
+            assert!(e.contains(says), "{e}");
+        }
     }
 
     #[test]

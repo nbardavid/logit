@@ -116,7 +116,8 @@ const SHOW: &str = "Draws blocks in this conversation, where you call it: screen
 table, steps, decisions, a callout, a short list. For what reads better seen than told: \
 screens to look at (before/after, a flow, a short clip of something that moves), sounds to \
 listen to (any audio file you made or found), a comparison or key/value facts, what you ran and \
-how it went. Plain prose stays prose in your message; show is not the task's page (that is \
+how it went. A clip of several moments says them itself (`notes`), never in a table beside it. \
+Plain prose stays prose in your message; show is not the task's page (that is \
 report) and not a question (use AskUserQuestion). Nothing is stored: the blocks are this call's \
 arguments. Images are paths inside this worktree (png, jpg, jpeg, webp, 4 MB each; clips mp4, \
 mov, webm, 8 MB), read by the window when it draws them, so keep the files; sounds too (audio, \
@@ -752,7 +753,8 @@ fn point(chat: &str, args: &Value) -> Result<String, String> {
         "note": note.chars().take(200).collect::<String>(),
     }}))?;
     Ok(if answer["elsewhere"] == true {
-        "Not on the user's screen yet (they are busy, or elsewhere): it waits for them there.".into()
+        "Not on the user's screen yet (they are busy, or elsewhere): it waits for them there."
+            .into()
     } else {
         "The user sees it now.".into()
     })

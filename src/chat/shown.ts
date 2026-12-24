@@ -87,6 +87,12 @@ function blockOf(raw: unknown): ReportBlock | null {
         const after = opt(s.after)
         if (before !== undefined) step.before = before
         if (after !== undefined) step.after = after
+        const notes = list(s.notes).flatMap((raw) => {
+          const { at } = obj(raw)
+          const text = str(obj(raw).text)
+          return typeof at === 'number' && at >= 0 && text !== '' ? [{ at, text }] : []
+        })
+        if (notes.length > 0) step.notes = notes
         return before === undefined && after === undefined ? [] : [step]
       })
       return steps.length === 0 ? null : withTitle({ kind: 'screens' as const, steps })

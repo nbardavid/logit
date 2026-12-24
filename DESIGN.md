@@ -67,6 +67,7 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Tabs: open, close, reorder                      | 160ms     | ease-out    | width and position slide; neighbours make room          |
 | Panels (sidebar ⌘S, right panel ⌥⌘B)            | 350ms     | glide       | layout lands at once; transform slide (FLIP), no reflow |
 | Status changes (dots, badges, counts)           | 160ms     | ease-out    | cross-fade; waiting dots breathe (opacity only)         |
+| A clip's sentence changes with its moment       | 200ms     | soft out    | fade in place (`swap-in`), the height never moves       |
 | Navigation (workspace, chat, panel page)        | 260ms     | soft out    | fade + 4px rise of the new page (`Arrive`, `nav-in`)    |
 | A 3D key pressed (`.key`)                       | 60 / 260  | spring      | goes down its own height, springs back                  |
 | Send becomes Stop (`key-tap`)                   | 260ms     | spring      | the same key goes down red, comes back black            |
@@ -314,7 +315,7 @@ Every file is in `src/components/ui/`.
 | `Textarea`                    | `textarea.tsx`      | Several lines, the same three looks.                                                                                                                                                                                                 |
 | `SearchRow`, `NoMatch`        | `search-row.tsx`    | The search at the top of a list, and what the list says when nothing matches.                                                                                                                                                        |
 | `Switch`                      | `switch.tsx`        | On or off, applied at once.                                                                                                                                                                                                          |
-| `Slider`                      | `slider.tsx`        | A value by feel. `SeekBar`: the bar to move in along a sound, drawn by its caller.                                                                                                                                                   |
+| `Slider`                      | `slider.tsx`        | A value by feel. `SeekBar`: the bar to move in along a sound or a clip, drawn by its caller.                                                                                                                                         |
 | `Stepper`                     | `stepper.tsx`       | An exact number.                                                                                                                                                                                                                     |
 | `Segmented`                   | `segmented.tsx`     | Two to five short values, side by side; `touch` on the phone.                                                                                                                                                                        |
 | `SelectMenu`                  | `select-menu.tsx`   | One of a list of values.                                                                                                                                                                                                             |
@@ -585,7 +586,8 @@ in a chat. One set of components serves the Report tab and the chat.
   - steps: what was run and how it went (done, failed or skipped, with a detail);
   - table: a comparison;
   - decisions: choices already made, each with what was set aside;
-  - screens: a before/after pair, one screen, or a numbered flow; each an image or a clip;
+  - screens: a before/after pair, one screen, or a numbered flow; each an image or a clip, a
+    clip of several things with its timed notes;
   - left: what the user still has to do;
   - audio: sounds to listen to, each with its player.
 
@@ -613,7 +615,17 @@ in a chat. One set of components serves the Report tab and the chat.
   once.
 - **Clips** (mp4, mov, webm, 8 MB) loop without sound, only while in view, with a small "Clip"
   mark. Under reduced motion the first frame stands. Enlarged, a clip has its controls and
-  Space plays or pauses it. It takes no notes.
+  Space plays or pauses it. It takes no notes from the user.
+- **A clip with notes** (`noted-clip.tsx`) is a small demonstration: what it shows is said in
+  the same block, never in a table beside it. Under the picture, never over it, the sentence of
+  the moment; under it Play / Pause and a line cut into its moments, the current one thicker
+  and filling in ink. The longest sentence sets the height once, so nothing jumps. Hovering a
+  moment says its sentence, a click or ← → goes there. A moment shorter than its sentence takes
+  to read (0.9s, then 16 characters a second) holds its last picture for the rest; the times
+  shown count those holds. It plays once by itself, when half of it is in view, one clip at a
+  time, then stops on its last picture with "Play again"; watched or stopped, it never starts
+  again alone. Enlarged, the picture takes all the room, the sentence a centred subtitle under it;
+  ↑ ↓ go from moment to moment, Space plays. No list beside it: the picture comes first. Under reduced motion nothing plays: ‹ › step through stills, each at its moment's end.
 - **Sounds** (any audio file, 20 MB) sit in one card, a hairline between them. Each has its
   name (the caption, else the file's) with the time at the right, and under them a 32px ink
   Play / Pause beside the sound's own shape as the bar, both 32px tall. Two edges hold it all:

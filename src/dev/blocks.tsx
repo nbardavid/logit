@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react'
 import type { ReportBlock } from '../report/blocks/types'
 
 import { Blocks, type Zoom, ZoomedShot } from '../report/blocks'
+import { NOTED_VARIANTS } from './noted'
 import { PR_STATES } from './pull-requests'
 import { MENU_STEP, shot } from './reports'
 
@@ -222,6 +223,7 @@ const KINDS: {
         ],
         label: 'A flow: a pair, then single screens',
       },
+      ...NOTED_VARIANTS,
     ],
   },
   {

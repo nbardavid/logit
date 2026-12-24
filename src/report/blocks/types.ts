@@ -40,11 +40,19 @@ export interface QuestionBlock {
   answer?: string[]
 }
 
+/** What a clip says from `at` (seconds into it) until its next note. */
+export interface ClipNote {
+  at: number
+  text: string
+}
+
 export interface ScreenStep {
   caption: string
   /** Image or clip URLs (`data:` or https). One side alone is a single screen. */
   before?: string
   after?: string
+  /** A clip alone may say what it shows, moment by moment. */
+  notes?: ClipNote[]
 }
 
 /** Screens: a before/after pair, a single screen, or a flow of several steps. */

@@ -18,6 +18,7 @@ import {
   systemInit,
   toolResult,
 } from './fixtures'
+import { DEMO, DEMO_NOTES, NOTED } from './noted'
 import { PR_STATES } from './pull-requests'
 import { MENU_STEP } from './reports'
 import { voice } from './sound'
@@ -163,6 +164,25 @@ const BROKEN = [
   },
 ]
 
+/** A clip that says what it shows, and one whose file is gone. */
+const FILMED = [
+  {
+    kind: 'screens',
+    steps: [
+      {
+        after: 'shots/demo.mp4',
+        caption: 'Answering Claude, then the next task',
+        notes: DEMO_NOTES,
+      },
+    ],
+    title: 'In action',
+  },
+  {
+    kind: 'screens',
+    steps: [{ after: 'shots/gone.mp4', caption: 'An earlier take', notes: DEMO_NOTES }],
+  },
+]
+
 const SOUNDS = [
   {
     items: [
@@ -209,6 +229,9 @@ export const SHOWN_LINES = [
   ),
   call('show-broken', BROKEN),
   toolResult('show-broken', ok(BROKEN.length)),
+  say('m-shown-filmed', 'The whole path, filmed:'),
+  call('show-filmed', FILMED),
+  toolResult('show-filmed', ok(FILMED.length)),
   say('m-shown-sounds', 'And the sounds the menus could make:'),
   call('show-sounds', SOUNDS),
   toolResult('show-sounds', ok(SOUNDS.length)),
@@ -276,6 +299,7 @@ export async function shownImage(cwd: string, path: string): Promise<string> {
   if (path.startsWith('seen:'))
     throw new Error('no file for this image any more: they are kept 30 days')
   if (path === 'shots/submenu.mp4') return CLIP
+  if (path === 'shots/demo.mp4') return DEMO
   if (path === 'sounds/welcome.mp3') return voice()
   if (path === 'sounds/bell.wav') return bell
   if (path === 'sounds/broken.ogg') return 'data:audio/ogg;base64,AAAA'
@@ -309,6 +333,7 @@ export function blocksReport(now: number): Report {
           kind: 'screens',
           steps: [{ after: MENU_STEP.after, before: MENU_STEP.before, caption: MENU_STEP.step }],
         },
+        NOTED,
         {
           items: [
             { status: 'done', text: 'Unit tests' },

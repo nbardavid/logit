@@ -41,7 +41,9 @@ const DEV_PORT: u16 = 1420;
 /// Opens the sign-in window on `url`; the flag turns true once the user closed it.
 fn open_window(app: &AppHandle, title: &str, url: &str) -> Result<Arc<AtomicBool>, String> {
     close_window(app);
-    let url: Url = url.parse().map_err(|_| format!("Bad sign-in address: {url}"))?;
+    let url: Url = url
+        .parse()
+        .map_err(|_| format!("Bad sign-in address: {url}"))?;
     if !allowed(&url) {
         return Err(format!("Bad sign-in address: {url}"));
     }
@@ -77,8 +79,11 @@ pub fn claude_login(app: &AppHandle, dir: Option<&Path>) -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     // Claude Code opens `$BROWSER <url>`: this one only writes the address down for us.
     let browser = folder.join("browser.sh");
-    std::fs::write(&browser, "#!/bin/sh\nprintf '%s' \"$1\" > \"$LOGIT_SIGN_IN_URL\"\n")
-        .map_err(|e| e.to_string())?;
+    std::fs::write(
+        &browser,
+        "#!/bin/sh\nprintf '%s' \"$1\" > \"$LOGIT_SIGN_IN_URL\"\n",
+    )
+    .map_err(|e| e.to_string())?;
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&browser, std::fs::Permissions::from_mode(0o700));
@@ -104,7 +109,10 @@ pub fn claude_login(app: &AppHandle, dir: Option<&Path>) -> Result<(), String> {
             };
         }
         if closed.is_none() {
-            if let Some(url) = std::fs::read_to_string(&url_file).ok().filter(|u| !u.is_empty()) {
+            if let Some(url) = std::fs::read_to_string(&url_file)
+                .ok()
+                .filter(|u| !u.is_empty())
+            {
                 match open_window(app, "Sign in to Claude", url.trim()) {
                     Ok(flag) => closed = Some(flag),
                     Err(e) => break Err(e),
