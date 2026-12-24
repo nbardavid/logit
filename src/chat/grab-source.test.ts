@@ -1,6 +1,7 @@
 // src-tauri/src/page/source.js, run as the page runs it.
 import { describe, expect, test } from 'bun:test'
 
+// @ts-ignore -- plain JS, read as text
 import script from '../../src-tauri/src/page/source.js' with { type: 'text' }
 
 type Read = (url: string) => Promise<Response>

@@ -1,6 +1,8 @@
 // The right panel: the surfaces the user opened (Git, PR, Report, Browser) and what each shows.
 import type { Artifact } from '../model/catalog'
 
+import { isLocal } from '../chat/agent-browser'
+
 /**
  * What the panel shows: Git's files (`changes`), the PR (`checks`), the Report, or the Browser
  * (`{ browser }` a page, `artifacts` none yet).
@@ -63,6 +65,27 @@ export function readSurfaces(raw: unknown): Surfaces {
 /** The workspace's open artifacts, newest first. */
 export function browserTabs(artifacts: readonly Artifact[] | undefined): Artifact[] {
   return (artifacts ?? []).filter((a) => a.closed !== true).toSorted((a, b) => b.at - a.at)
+}
+
+export const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : null)
+
+/**
+ * The page open in the workspace that an agent works in: the one at `url`, else its own on the
+ * same server (`mine` the last it was on), never a page the user opened there. With no `url`,
+ * the last it was on, else the newest local one, whoever opened it.
+ */
+export function pageFor(
+  tabs: readonly Artifact[],
+  chatId: string,
+  mine: string | undefined,
+  url: string | undefined
+): string | null {
+  const last = tabs.find((a) => a.url === mine)
+  if (url === undefined) return (last ?? tabs.find((a) => isLocal(a.url)))?.url ?? null
+  const same = (a: Artifact | undefined) => a !== undefined && originOf(a.url) === originOf(url)
+  if (tabs.some((a) => a.url === url)) return url
+  if (last && same(last)) return last.url
+  return tabs.find((a) => chatId !== '' && a.chatId === chatId && same(a))?.url ?? null
 }
 
 /** After closing `closedUrl`: the next artifact (older), else the newer one, else none. */

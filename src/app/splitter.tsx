@@ -105,18 +105,45 @@ const SLIDE = GLIDE
 const drawnLeft = (el: HTMLElement | null | undefined) =>
   el ? el.getBoundingClientRect().left : null
 
+/** What stands in a sheet beside a right panel and moves as the sheet narrows: the chat's text,
+ * its composer (by their column), the top bar's tools. */
+const riders = (sheet: HTMLElement | null | undefined) => [
+  ...(sheet?.querySelectorAll<HTMLElement>('[data-rides]') ?? []),
+]
+const riderLeft = (el: HTMLElement) =>
+  drawnLeft(el.querySelector<HTMLElement>('[data-column]') ?? el)
+/** The sheet itself, drawn apart from what is on it (`SheetGround`): its right edge travels. */
+const groundOf = (sheet: HTMLElement | null | undefined) =>
+  sheet?.querySelector<HTMLElement>(':scope > [data-sheet-ground]') ?? null
+
+/** The white under a pane beside the right panel, and its bar's hairline. */
+export function SheetGround() {
+  return (
+    <div
+      data-sheet-ground
+      aria-hidden
+      className="bg-background shadow-sheet pointer-events-none absolute inset-0 -z-1 rounded-xl"
+    >
+      <div className="h-bar border-b" />
+    </div>
+  )
+}
+
 /**
  * A panel that slides open and shut (⌘S, ⌥⌘B; DESIGN.md: the glide spring) without any
  * reflow mid-way: the layout takes its final widths at once, and what moves is drawn there and
  * slid into place with a transform (FLIP), the panel over a box of its final width, and with
- * it `follow` (the content beside a left panel, which its opening pushes over). Shut, the panel
+ * it `follow` (the content beside a left panel, which its opening pushes over) or what stands in
+ * `beside` (the sheet next to a right panel: its edge, its text). Shut, the panel
  * stays mounted but hidden, so opening it again draws what was there, with no entrance replayed.
  * A change of `widthKey` (a list ↔ a page) slides to the new width the same way; a window
- * resized, or a splitter dragged, moves it at once. Reduced motion: no slide.
+ * resized, or a splitter dragged, moves it at once. Reduced motion, or `instant`: no slide.
  */
 export function Slide({
+  beside,
   children,
   follow,
+  instant = false,
   onSliding,
   open,
   side = 'left',
@@ -132,6 +159,10 @@ export function Slide({
   widthKey?: string
   /** What sits beside it and moves with it (the content right of the sidebar). */
   follow?: RefObject<HTMLElement | null>
+  /** The sheet beside a right panel (`SheetGround` in it): its edge and its text move along. */
+  beside?: RefObject<HTMLElement | null>
+  /** It opens or shuts as it stands: a place just arrived at. */
+  instant?: boolean
   /** While it slides: a native view laid over the panel waits for it to settle. */
   onSliding?: (sliding: boolean) => void
   children: ReactNode
@@ -146,9 +177,20 @@ export function Slide({
 
   // Where things were drawn before this commit: read while rendering, before the DOM moves.
   const last = useRef({ key: widthKey, open })
-  const from = useRef<{ inner: number | null; follow: number | null } | null>(null)
+  const from = useRef<{
+    inner: number | null
+    follow: number | null
+    /** The sheet's right edge, and where each thing on it stood. */
+    edge: number | null
+    rode: Map<HTMLElement, number | null>
+  } | null>(null)
   if (last.current.open !== open || last.current.key !== widthKey) {
-    from.current = { follow: drawnLeft(follow?.current), inner: drawnLeft(inner.current) }
+    from.current = {
+      edge: groundOf(beside?.current)?.getBoundingClientRect().right ?? null,
+      follow: drawnLeft(follow?.current),
+      inner: drawnLeft(inner.current),
+      rode: new Map(riders(beside?.current).map((el) => [el, riderLeft(el)])),
+    }
     last.current = { key: widthKey, open }
   }
 
@@ -157,9 +199,12 @@ export function Slide({
     from.current = null
     const panel = inner.current
     if (before === null || panel === null) return
-    const moving = [panel, follow?.current ?? null].filter((el) => el !== null)
+    const sheet = groundOf(beside?.current)
+    const moving = [panel, follow?.current ?? null, sheet, ...riders(beside?.current)].filter(
+      (el) => el !== null
+    )
     for (const el of moving) for (const a of el.getAnimations()) a.cancel()
-    if (still()) return
+    if (instant || still()) return
     // Shut, the panel rests off its edge (its inline transform); open, in place.
     const off = (side === 'left' ? -1 : 1) * panel.getBoundingClientRect().width
     const rest = open ? 0 : off
@@ -174,20 +219,30 @@ export function Slide({
           SLIDE
         )
       )
-    const beside = follow?.current
+    if (sheet && before.edge !== null) {
+      const by = before.edge - sheet.getBoundingClientRect().right
+      if (by !== 0) runs.push(sheet.animate([{ right: `${-by}px` }, { right: '0px' }], SLIDE))
+    }
+    for (const [el, left] of before.rode) {
+      const at = riderLeft(el)
+      const by = left === null || at === null ? 0 : left - at
+      if (by !== 0 && el.isConnected)
+        runs.push(el.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], SLIDE))
+    }
+    const pushed = follow?.current
     const was = before.follow
-    if (beside && was !== null) {
-      const by = was - beside.getBoundingClientRect().left
+    if (pushed && was !== null) {
+      const by = was - pushed.getBoundingClientRect().left
       if (by !== 0) {
         // Pushed left of where it lands, its right edge would leave a gap: its own fill
         // stands in there, a shadow the width of the push.
-        if (by < 0) beside.style.boxShadow = `${-by}px 0 0 var(--ground-tint)`
-        const run = beside.animate(
+        if (by < 0) pushed.style.boxShadow = `${-by}px 0 0 var(--ground-tint)`
+        const run = pushed.animate(
           [{ transform: `translateX(${by}px)` }, { transform: 'none' }],
           SLIDE
         )
         const clear = () => {
-          beside.style.boxShadow = ''
+          pushed.style.boxShadow = ''
         }
         run.addEventListener('finish', clear)
         run.addEventListener('cancel', clear)
@@ -208,7 +263,7 @@ export function Slide({
       run.addEventListener('finish', done)
       run.addEventListener('cancel', done)
     }
-  }, [open, widthKey, side, follow])
+  }, [open, widthKey, side, follow, beside, instant])
 
   if (!mounted) return null
   const shut = !open && !sliding

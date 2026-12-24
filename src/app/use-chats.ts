@@ -43,6 +43,7 @@ import {
 import { REPORT_TOOL, reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { PROVIDER_NAMES, providerOf } from '../model/agents'
+import { chatFacts } from './beside'
 import {
   earlierLines,
   historyBefore,
@@ -1162,6 +1163,8 @@ function digest(c: ChatTab): readonly unknown[] {
     runningAgents(s).length,
     s.turns.filter((t) => t.end !== undefined).length,
     movedOn(s),
+    // What the right panel's rule reads (beside.ts).
+    JSON.stringify(chatFacts(s)),
     answered(REPORT_TOOL),
     answered('AskUserQuestion'),
   ]

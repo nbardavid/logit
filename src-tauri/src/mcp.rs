@@ -753,7 +753,8 @@ fn point(chat: &str, args: &Value) -> Result<String, String> {
         "note": note.chars().take(200).collect::<String>(),
     }}))?;
     Ok(if answer["elsewhere"] == true {
-        "The user is on another workspace: it waits for them here.".into()
+        "Not on the user's screen yet (they are busy, or elsewhere): it waits for them there."
+            .into()
     } else {
         "The user sees it now.".into()
     })

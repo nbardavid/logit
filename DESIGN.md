@@ -61,7 +61,7 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Expand / collapse (tool rows, "Show all")       | 180ms     | ease-in-out | height + fade, no jump                                  |
 | A question answered (its card folds away)       | 180ms     | ease-in-out | height + fade; its one-line record rises in its place   |
 | Tabs: open, close, reorder                      | 160ms     | ease-out    | width and position slide; neighbours make room          |
-| Panels (sidebar ⌘S, git ⌥⌘B)                    | 350ms     | glide       | layout lands at once; transform slide (FLIP), no reflow |
+| Panels (sidebar ⌘S, right panel ⌥⌘B)            | 350ms     | glide       | layout lands at once; transform slide (FLIP), no reflow |
 | Status changes (dots, badges, counts)           | 160ms     | ease-out    | cross-fade; waiting dots breathe (opacity only)         |
 | A clip's sentence changes with its moment       | 200ms     | soft out    | fade in place (`swap-in`), the height never moves       |
 | Navigation (workspace, chat, panel page)        | 260ms     | soft out    | fade + 4px rise of the new page (`Arrive`, `nav-in`)    |
@@ -70,8 +70,7 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Sidebar row finishes / waits (flash)            | 1.2s      | ease-out    | opacity only: swell, hold, fade back to nothing         |
 | Inline confirmations (⌘W twice, discard, merge) | 120ms     | ease-out    | label cross-fade in place, no layout shift              |
 | Clean up (a merged workspace leaves)            | 340–760ms | per style   | Dust, Brush or Glint (Settings › Appearance)            |
-| Chat background (picked, or changed)            | 300ms     | ease-out    | fade in; the scene then plays at 24 fps, cell by cell   |
-| Task page splits in (a workspace with a page)   | 200ms     | ease-in-out | the right panel opens at 40 % (≤ 560px), as panels do   |
+| What comes beside the chat, by itself           | 350ms     | glide       | as panels do; the chat's text slides, no reflow midway  |
 | Sidebar: Parked group folds / unfolds           | 180ms     | ease-in-out | grid rows and fade, the chevron turns                   |
 | "Needs you": ⌘0 finds nothing                   | 160ms     | ease-out    | label cross-fades to "Nothing needs you", 1.6s, back    |
 | Phone: menu, side panel, sheet (dragged)        | per frame | none        | the panel follows the finger, its veil with it          |
@@ -87,8 +86,8 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
   `ease-out` (soft out), `ease-in-out`, `ease-settle`, `ease-glide`.
 - Animate `opacity` and `transform`; animate size only where the layout must move.
 - Nothing above 300ms, except Clean up's send-off, which plays once the worktree is gone and
-  blocks nothing, a sidebar row's flash, a notification that moves nothing, and the chat
-  background, a scene the user chose that plays behind everything and stops when motion is reduced. Nothing that delays an action the user already took.
+  blocks nothing, and a sidebar row's flash, a notification that moves nothing. Nothing that
+  delays an action the user already took.
 - Respect `prefers-reduced-motion`: keep fades, drop movement.
 - Messages, blocks and cards rise only when they are new (`EnterScope` and `In`,
   `app/enter.tsx`): a chat switched back to does not replay its transcript. Navigation is
@@ -185,12 +184,6 @@ below 100 % opacity the desktop shows through, and Blur puts a native material b
 window (`window_ground`, NSVisualEffectView, behind-window, always active): None is plain
 transparency, Soft the light `sidebar` material, Strong Yab's darker `hudWindow`. macOS gives
 materials, not a blur radius. The preview fakes a wallpaper behind the page (`src/dev/desktop.ts`).
-
-**Surfaces are layers over the scene.** With a chat background on, the scene fills the window
-and every pane sits on it. Panes around the chat take `glass` (`styles.css`): white at 50 %,
-blurred 24px, and inside them `background`, `chrome` and `sidebar` turn translucent and
-hairlines become ink at 8 %. The chat pane stays open, with a veil behind its column. Popups,
-menus and dialogs stay opaque. A new pane is designed as a layer: glass, or open.
 
 ### Type
 
@@ -354,14 +347,14 @@ Built from the bases below (Components):
   it has one. Popovers that list things (the inbox, the combobox) share the popup.
 - `Dialog`: a light veil (`foreground` at 12 %), `rounded-xl`, 180ms rise. ⌘P uses it with
   no veil and a 4px drop. Settings is an opaque sheet on a fainter veil (6 %), so it reads
-  anchored while a background picked still shows around it.
-- The right panel holds surfaces the user opens (`surface-tabs.tsx`): Git (the files), Pull
+  anchored while the app around it stays clear.
+- The right panel holds surfaces (`surface-tabs.tsx`): Git (the files), Pull
   request (the PR and its checks), Report, Browser, each with its letter (G, P, R, B). Open
   ones are tabs in its 44px bar: a 14px icon and the name, plain text, the current one a
   `muted` pill, × on hover (middle click closes too); "+" after them lists every surface, a
   letter opening one. With none open, the panel centres "Open a surface", the same list.
   Report is greyed while there is no page. Git's count shows when the panel is wide enough.
-  Each workspace keeps its tabs (localStorage); one with a page starts on its Report.
+  Each workspace keeps the tabs the user opened (localStorage); the panel starts shut.
 - The Browser's bar (`browser-view.tsx`): Back, Forward, Reload, the address (quiet, no
   scheme; focused, the whole address selected: an address, a local server or a search, Enter
   goes, Esc puts it back), Point at an element (a page of this Mac only), the screen the page is on (its icon and width; a menu: Desktop
@@ -518,11 +511,29 @@ What the agents need from the user lives in the sidebar rows, not in a mode of i
   waiting dot and the count of what asks below, in warn ink, replace the plain count. The row
   on screen never hides: its parents stay open.
 
+### Beside the chat
+
+One thing at a time comes beside the chat by itself (`app/beside.ts`, the moments and their
+order in `CLAUDE.md`). A page stays while the agent works on; an error goes once fixed, the pull
+request once merged.
+
+- **One width**: everything that comes by itself takes the split's width, so one thing after
+  another swaps in place (`Arrive`) and the chat's column never moves between two of them.
+- **No jump**: the sheet's edge and the chat's text slide together (`Slide`, `beside`). The
+  last line stays at the foot; reading back, the line being read stays where it is.
+- **Reduced motion**: it is there, then it is not. Arriving at a workspace: the same.
+- **The mark**: what is due but could not come (the user is busy, or closed it) is a `Dot` on
+  the panel's button, `done`, or `failing` when something broke; its tooltip says what in one
+  line. With another surface up, the dot is on its tab, or on "+".
+- **What broke**: the page stays whole; its error is a strip under it (`critical-wash`,
+  `ErrorLine`, two lines at most) which fades in. A server's is said in the servers' list.
+- **Task page**: come by itself, it opens on the section it came for (the plan, the result).
+
 ### The task page
 
 A workspace's report is one page for its task, kept by its agent from the start of the work
-to its end (`app/report-view.tsx`, from `report/from-report.ts`). It is the Report surface, open
-from the start in a workspace that has a page; shown, it (like a published page) opens the panel split at 40 % of the
+to its end (`app/report-view.tsx`, from `report/from-report.ts`). It is the Report surface, which
+comes when it has something to say (above); shown, it (like a published page) opens the panel split at 40 % of the
 area right of the sidebar, never wider than 560px (`layout.splitWidth` once dragged; the chat keeps its minimum), the
 other tabs keeping the narrow width (`layout.gitWidth`), so the
 page reads from 340px up: below 560px its section labels go above their content.

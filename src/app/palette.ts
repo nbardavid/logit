@@ -45,9 +45,9 @@ export interface ActionDeps {
   ws: Workspace | undefined
   pr: PullRequest | null
   sideOpen: boolean
-  panelOpen: boolean
+  togglePanel: () => void
   compose: () => void
-  update: (layout: { sideOpen?: boolean; gitOpen?: boolean }) => void
+  update: (layout: { sideOpen?: boolean }) => void
   openSettings: () => void
   openFolder: () => void
   createTab: (kind: 'chat' | 'terminal') => void
@@ -78,7 +78,7 @@ export function runPaletteAction(id: string, d: ActionDeps) {
   if (id === 'chat' || id === 'terminal') d.createTab(id)
   else if (id === 'ask-pr') d.askForPr(d.ws)
   else if (id === 'diff') d.showDiff()
-  else if (id === 'panel') d.update({ gitOpen: !d.panelOpen })
+  else if (id === 'panel') d.togglePanel()
   else if (id === 'open-pr' && d.pr) void openUrl(d.pr.url)
   else if (id === 'merge') d.askMerge()
   else if (id === 'push') void invoke('git_push', { path }).then(d.pushed, d.fail("Couldn't push"))
@@ -101,7 +101,8 @@ export function paletteList(o: {
   workspaceId: string | null
   here: string | null
   recent: readonly string[]
-  layout: { gitOpen: boolean; sideOpen: boolean }
+  layout: { sideOpen: boolean }
+  panelOpen: boolean
   branch: BranchState | null
   pr: PullRequest | null
 }): PickerItem[] {
@@ -122,7 +123,7 @@ export function paletteList(o: {
     ),
     ...paletteActions({
       ...gitActions(o.branch, o.pr),
-      panelOpen: o.layout.gitOpen,
+      panelOpen: o.panelOpen,
       panes: PANES,
       sideOpen: o.layout.sideOpen,
       workspace: o.workspaceId !== null,

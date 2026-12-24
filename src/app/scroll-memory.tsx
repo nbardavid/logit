@@ -55,6 +55,42 @@ function anchorIn(el: HTMLElement): Spot['anchor'] {
   return null
 }
 
+/** How far down the view the reader's eye is taken to be (px). */
+const EYE = 48
+
+/**
+ * The line being read, held in place when the column changes width (the right panel comes or
+ * goes) and its text wraps again. `mark` it on each scroll; `restore` after a resize.
+ */
+export function readingLine(scroller: () => HTMLElement | null) {
+  let line: { el: Element; offset: number; width: number } | null = null
+  let frame = 0
+  const top = () => scroller()?.getBoundingClientRect().top ?? 0
+  const read = () => {
+    frame = 0
+    const el = scroller()
+    // Resized since the scroll: the line marked before it is the one to come back to.
+    if (!el || (line !== null && line.width !== el.clientWidth)) return
+    const box = el.getBoundingClientRect()
+    const at = document.elementFromPoint(box.left + box.width / 2, box.top + EYE)
+    if (at === null || at === el || !el.contains(at)) return
+    line = { el: at, offset: at.getBoundingClientRect().top - box.top, width: el.clientWidth }
+  }
+  return {
+    mark: () => {
+      if (frame === 0) frame = requestAnimationFrame(read)
+    },
+    restore: (reading: boolean) => {
+      const el = scroller()
+      if (!el || line === null || line.width === el.clientWidth) return
+      if (reading && line.el.isConnected)
+        el.scrollTop += line.el.getBoundingClientRect().top - top() - line.offset
+      line.width = el.clientWidth
+    },
+    stop: () => cancelAnimationFrame(frame),
+  }
+}
+
 /**
  * Restores `left` once, keeps the spot as the reader scrolls (`keep`, once per frame), saves it
  * when the chat goes, and counts what Claude wrote since the reader left the bottom (`fresh`).

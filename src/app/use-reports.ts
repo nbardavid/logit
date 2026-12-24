@@ -35,12 +35,6 @@ const hasScreens = (node: unknown): boolean =>
 /** The entry once a read answered: what it read, with no error and no loading. */
 export const settle = (report: Report | null): Stored => ({ error: null, loading: false, report })
 
-/** Arriving at a workspace, its panel opens on the report: one that waits on the user (a
- * question, or blocked) and that they have not read. Read, it no longer does. */
-export const opensOnArrival = (entry: Pick<ReportEntry, 'report' | 'unread'> | undefined) =>
-  entry?.unread === true &&
-  (entry.report?.state === 'question' || entry.report?.state === 'blocked')
-
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Every workspace's latest report (images left out), as `report_list` answers. */
@@ -139,14 +133,10 @@ export function useReports(workspaceId: string | undefined) {
       },
       [read, readList]
     ),
-    /** The workspace on screen should open on its Report tab when it comes on screen. */
-    asks:
-      workspaceId !== undefined &&
-      opensOnArrival({ report: arriving, unread: unreadOf(workspaceId, arriving) }),
     entry,
     entryOf,
     /** Whether the workspace on screen has a Report tab (a report, or a read that failed);
-     * while its own read runs, the list says, so the panel opens split at once. */
+     * while its own read runs, the list says, so it draws at once. */
     has: entry !== undefined && (arriving !== null || entry.error !== null),
     list: { ...list, retry: readList },
     /** Reads a workspace's report unless it is read already or being read. */

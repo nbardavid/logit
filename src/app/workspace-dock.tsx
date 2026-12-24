@@ -34,6 +34,8 @@ export const isDockTag = (tag: string | undefined) =>
 type Pane = 'setup' | 'servers' | 'boat' | (string & {})
 
 interface Props {
+  /** The Servers pane has the whole panel to itself. */
+  alone?: boolean
   workspace: Workspace
   projectName: string
   setup: SetupStatus | null
@@ -49,6 +51,8 @@ interface Props {
   servers: React.ReactNode
   /** Whether the project declares dev servers: the bar's button starts them. */
   serversDeclared: boolean
+  /** One of them broke. */
+  serversFailed?: boolean
   serversRunning: boolean
   serversBusy: boolean
   onServersStart: () => void
@@ -66,10 +70,11 @@ function setupState(run: Workspace['setup'], running: boolean) {
 }
 
 export function WorkspaceDock(props: Props) {
-  const { setup, terms, workspace } = props
-  const [open, setOpen] = useState(false)
+  const { alone = false, setup, terms, workspace } = props
+  const [unfolded, setOpen] = useState(false)
   // null: the default pane, Servers, until the user picks one.
   const [pane, setPane] = useState<Pane | null>(null)
+  const open = unfolded || alone
   // The terminal takes the keyboard only when the user picked it, never when a setup shows itself.
   const [picked, setPicked] = useState(false)
   const setupTerm = terms.findLast((t) => t.tag === 'setup')
@@ -89,6 +94,7 @@ export function WorkspaceDock(props: Props) {
     }
   }, [terms])
   const shown: Pane =
+    !alone &&
     pane !== null &&
     (pane === 'setup' || (pane === 'boat' && onBoat) || quick.some((t) => t.id === pane))
       ? pane
@@ -149,8 +155,8 @@ export function WorkspaceDock(props: Props) {
     )
 
   return (
-    <div className="flex flex-none flex-col border-t">
-      <div className="h-bar flex items-stretch pr-2">
+    <div className={cn('flex flex-col', alone ? 'nav-in min-h-0 flex-1' : 'flex-none border-t')}>
+      <div className={cn('h-bar flex items-stretch pr-2', alone && 'hidden')}>
         <Pressable
           className="text-faint hover:text-foreground flex w-8 flex-none items-center justify-center"
           aria-label={open ? 'Hide the dock' : 'Show the dock'}
@@ -169,7 +175,10 @@ export function WorkspaceDock(props: Props) {
           </DockTab>
           <DockTab label="Servers" on={open && shown === 'servers'} onClick={() => show('servers')}>
             {props.serversBusy && <TabDot tone="working" />}
-            {!props.serversBusy && props.serversRunning && <TabDot tone="done" />}
+            {!props.serversBusy && props.serversFailed === true && <TabDot tone="failing" />}
+            {!props.serversBusy && props.serversFailed !== true && props.serversRunning && (
+              <TabDot tone="done" />
+            )}
           </DockTab>
           {onBoat && (
             <DockTab label="Boat" on={open && shown === 'boat'} onClick={() => show('boat')} />
@@ -197,21 +206,25 @@ export function WorkspaceDock(props: Props) {
           {barButton()}
         </span>
       </div>
-      <Collapse open={open}>
-        {/* Another pane cross-fades in; the same one redrawn stays still. */}
-        <div
-          key={shown}
-          className="animate-in fade-in flex h-[280px] flex-col border-t duration-120 ease-out"
-        >
-          {body ?? (
-            <Empty>
-              {shown === 'setup' && (
-                <SetupEmpty {...props} exists={setup?.exists === true} said={s.said} />
-              )}
-            </Empty>
-          )}
-        </div>
-      </Collapse>
+      {alone ? (
+        <div className="flex min-h-0 flex-1 flex-col">{props.servers}</div>
+      ) : (
+        <Collapse open={open}>
+          {/* Another pane cross-fades in; the same one redrawn stays still. */}
+          <div
+            key={shown}
+            className="animate-in fade-in flex h-[280px] flex-col border-t duration-120 ease-out"
+          >
+            {body ?? (
+              <Empty>
+                {shown === 'setup' && (
+                  <SetupEmpty {...props} exists={setup?.exists === true} said={s.said} />
+                )}
+              </Empty>
+            )}
+          </div>
+        </Collapse>
+      )}
     </div>
   )
 }

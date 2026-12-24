@@ -1064,7 +1064,7 @@ export function quotaCache(): QuotaCache {
 
 export const SETTINGS = {
   path: `${HOME}/Library/Application Support/logit/settings.json`,
-  settings: { 'git.fetchBase': false } as Record<string, unknown>,
+  settings: { 'git.fetchBase': false },
 }
 
 const ESC = '\u001B['

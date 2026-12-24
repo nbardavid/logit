@@ -16,8 +16,19 @@ const LOGIT_CONFIG = `{
 const configs = new Map<string, string>([['p-logit', LOGIT_CONFIG]])
 const runs = new Map<string, ServerRun>()
 
-export const SERVER_OUTPUT =
+/** A workspace's run, set as a whole (`?beside`). */
+export const setServerRun = (run: ServerRun) => void runs.set(run.workspaceId, run)
+
+const SERVER_OUTPUT =
   '> server@1.0.0 dev\r\n\r\n\x1b[32m[Nest]\x1b[0m Application is running on: \x1b[36mhttp://localhost:3401\x1b[0m\r\n'
+
+/** What a server's terminal holds: one that failed ends on why. */
+export function serverOutput(term: string): string {
+  const app = [...runs.values()].flatMap((r) => r.apps).find((a) => a.term === term)
+  return app?.status === 'failed' && app.detail !== null
+    ? `> ${app.name}@1.0.0 dev\r\n\r\n\x1b[31m${app.detail.replaceAll('\n', '\r\n')}\x1b[0m\r\n`
+    : SERVER_OUTPUT
+}
 
 function declared(projectId: string) {
   try {
