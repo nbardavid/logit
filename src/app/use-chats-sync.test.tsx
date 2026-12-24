@@ -222,3 +222,18 @@ test('gone to sleep between the list and the join: read, not ended', async () =>
   expect(phone.words('c')).toEqual(['hello'])
   expect(phone.chats.live$.get('c')?.status).toBe('idle')
 })
+
+test('a sleeping chat is read ahead, starts nothing, and opens as it already shows', async () => {
+  host.history = { s: [said('hello')], t: [said('other')] }
+  const mac = device(true)
+  mac.chats.restore([row(record('c', 's')), row(record('d', 't'))], [], ['c', 'd'])
+  await tick(1800)
+  expect(mac.words('c')).toEqual(['hello'])
+  expect(mac.words('d')).toEqual(['other'])
+  expect(host.calls.some((c) => c.cmd === 'chat_open')).toBe(false)
+  const drawn = mac.chats.live$.get('c')?.turns
+  mac.chats.view('c')
+  await tick()
+  expect(host.calls.filter((c) => c.cmd === 'chat_open').length).toBe(1)
+  expect(mac.chats.live$.get('c')?.turns).toBe(drawn)
+})

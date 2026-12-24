@@ -3,6 +3,8 @@
 // A row asks only while there is something new: once the user opens its workspace, it is
 // quiet until the agent writes something that waits on them again. Pure, so the rules are
 // tested apart from the screen; what was seen is kept in localStorage.
+import { perObject } from '@/lib/per-object'
+
 import type { ChatState } from '../chat/model'
 import type { Signal } from '../model/catalog'
 import type { Tone } from './status-dot'
@@ -34,24 +36,26 @@ const STOP_TONE: Record<Stop, Tone> = {
  * skipped it), or wrote to it. Its report's question then no longer waits on them, even
  * before Claude says how it took the answer.
  */
-export function movedOn(state: Pick<ChatState, 'turns' | 'pending' | 'queued'>): boolean {
-  if (state.queued.length > 0) return true
-  const steps = state.turns.flatMap((t) =>
-    t.role === 'user'
-      ? [{ asked: false, report: false, user: true }]
-      : t.blocks.map((b) => ({
-          asked:
-            b.kind === 'tool' &&
-            b.name === 'AskUserQuestion' &&
-            !state.pending.some((p) => p.toolUseId === b.id),
-          report: b.kind === 'tool' && b.name === REPORT_TOOL && b.result?.isError === false,
-          user: false,
-        }))
-  )
-  const last = steps.findLastIndex((s) => s.report)
-  if (last === -1) return false
-  return steps.slice(last + 1).some((s) => s.user || s.asked)
-}
+export const movedOn = perObject(
+  (state: Pick<ChatState, 'turns' | 'pending' | 'queued'>): boolean => {
+    if (state.queued.length > 0) return true
+    const steps = state.turns.flatMap((t) =>
+      t.role === 'user'
+        ? [{ asked: false, report: false, user: true }]
+        : t.blocks.map((b) => ({
+            asked:
+              b.kind === 'tool' &&
+              b.name === 'AskUserQuestion' &&
+              !state.pending.some((p) => p.toolUseId === b.id),
+            report: b.kind === 'tool' && b.name === REPORT_TOOL && b.result?.isError === false,
+            user: false,
+          }))
+    )
+    const last = steps.findLastIndex((s) => s.report)
+    if (last === -1) return false
+    return steps.slice(last + 1).some((s) => s.user || s.asked)
+  }
+)
 
 /**
  * The stop a page still stands on: not a state its chats moved on from long after, not a

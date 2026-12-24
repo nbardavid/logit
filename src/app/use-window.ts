@@ -2,15 +2,17 @@
 // the reader scrolls up to them. What is on screen never moves when a page comes in above it.
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-/** Exchanges built at once, and added per page. */
-export const PAGE = 20
+/** Exchanges a chat opens on: about what a screen shows, so it is there on the click. */
+export const FIRST = 4
+/** Exchanges added per page: few enough that a page coming in never holds a frame. */
+export const PAGE = 6
 
 /**
  * The first exchange shown. `start` is fixed once the chat has exchanges (null before): new
  * exchanges extend the window at the end, never push the top out from under the reader.
  */
 export function firstShown(start: number | null, count: number): number {
-  return Math.min(start ?? Math.max(0, count - PAGE), count)
+  return Math.min(start ?? Math.max(0, count - FIRST), count)
 }
 
 /** The page before `first`: where the window starts once it comes in. */
@@ -19,7 +21,7 @@ export const earlier = (first: number) => Math.max(0, first - PAGE)
 /**
  * Which exchanges to build, of `count`: from the returned index to the end. `sentinel` goes
  * above the first one; as it nears the screen, the page before it comes in, and the scroller
- * keeps what was on screen where it was (WebKit has no scroll anchoring of its own).
+ * keeps what was on screen where it was (the scroller turns the browser's own anchoring off: both at once would move it twice).
  */
 export function useWindow(
   scroller: RefObject<HTMLElement | null>,
@@ -35,8 +37,16 @@ export function useWindow(
   const before = useRef<number | null>(null)
 
   useLayoutEffect(() => {
-    if (start === null && count > 0) setStart(Math.max(0, count - PAGE))
+    if (start === null && count > 0) setStart(Math.max(0, count - FIRST))
   }, [start, count])
+
+  // Short exchanges that leave the screen part empty: the page before them, before it paints.
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (!root || count === 0 || first === 0 || root.scrollHeight > root.clientHeight) return
+    before.current = root.scrollHeight
+    setStart(earlier(first))
+  }, [scroller, count, first])
 
   useEffect(() => {
     const root = scroller.current
@@ -48,7 +58,7 @@ export function useWindow(
         before.current = root.scrollHeight
         setStart(earlier(first))
       },
-      { root, rootMargin: '800px 0px 0px 0px' }
+      { root, rootMargin: '1600px 0px 0px 0px' }
     )
     observer.observe(mark)
     return () => observer.disconnect()

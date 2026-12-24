@@ -880,6 +880,46 @@ pub fn load_inline(root: &Path, workspace_id: &str) -> Option<Report> {
     Some(report)
 }
 
+/// How the window names a page's stored screen: `report:<workspace>/<file>`, read through the
+/// `shot:` scheme. A file never changes under its name (it carries the call's time).
+pub const PREFIX: &str = "report:";
+
+/// The page with its images as `shot:` addresses: the window loads each once, on its own, and
+/// arriving at a workspace never carries megabytes of pictures (a missing one is dropped).
+fn linked(root: &Path, mut report: Report) -> Report {
+    let Ok(dir) = folder(root, &report.workspace_id) else {
+        return report;
+    };
+    let workspace = report.workspace_id.clone();
+    for slot in report.sections.images_mut() {
+        *slot.path = slot
+            .path
+            .take()
+            .filter(|name| dir.join(name).is_file())
+            .and_then(|name| {
+                let path = format!("{PREFIX}{workspace}/{name}");
+                let url =
+                    tauri::Url::parse_with_params("shot://localhost/", [("path", path)]).ok()?;
+                Some(url.to_string())
+            });
+    }
+    report
+}
+
+/// The file a `report:` name stands for: only a screen a page names, never another path.
+pub fn screen(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let bad = || format!("{name} is not a screen of a page");
+    let (workspace, file) = name.split_once('/').ok_or_else(bad)?;
+    if file.contains(['/', '\\']) || file.starts_with('.') || mime(Path::new(file)).is_none() {
+        return Err(bad());
+    }
+    let path = folder(root, workspace)?.join(file);
+    if !path.is_file() {
+        return Err("no file for this screen any more: its section was written again".into());
+    }
+    Ok(path)
+}
+
 pub(crate) fn data_url(path: &Path) -> Option<String> {
     // A gif is never a report's screen, but a tool may give one to Claude (`seen.rs`).
     let gif = || {
@@ -897,18 +937,23 @@ pub(crate) fn data_url(path: &Path) -> Option<String> {
 
 /// Every workspace's page, without images, newest first.
 pub fn list(root: &Path) -> Vec<Report> {
+    let mut reports = all(root);
+    for r in &mut reports {
+        for slot in r.sections.images_mut() {
+            *slot.path = None;
+        }
+    }
+    reports
+}
+
+/// Every workspace's page, as stored, newest first.
+fn all(root: &Path) -> Vec<Report> {
     let Ok(entries) = std::fs::read_dir(reports_dir(root)) else {
         return Vec::new();
     };
     let mut reports: Vec<Report> = entries
         .flatten()
         .filter_map(|e| load(root, &e.file_name().to_string_lossy()))
-        .map(|mut r| {
-            for slot in r.sections.images_mut() {
-                *slot.path = None;
-            }
-            r
-        })
         .collect();
     reports.sort_by(|a, b| b.at.cmp(&a.at));
     reports
@@ -923,12 +968,14 @@ pub fn remove(root: &Path, workspace_id: &str) {
 
 #[tauri::command(async)]
 pub fn report_get(workspace: String) -> Option<Report> {
-    load_inline(&store::data_dir(), &workspace)
+    let root = store::data_dir();
+    load(&root, &workspace).map(|r| linked(&root, r))
 }
 
 #[tauri::command(async)]
 pub fn report_list() -> Vec<Report> {
-    list(&store::data_dir())
+    let root = store::data_dir();
+    all(&root).into_iter().map(|r| linked(&root, r)).collect()
 }
 
 #[cfg(test)]
@@ -1093,6 +1140,25 @@ mod tests {
             v["sections"]["result"][0]["steps"][0]["after"],
             "data:image/png;base64,cG5nIQ=="
         );
+        // The window's copy names them instead, by an address that gives that file and no other.
+        let own = serde_json::to_value(linked(&root, load(&root, "w").unwrap())).unwrap();
+        let url = own["sections"]["plan"][0]["steps"][0]["before"]
+            .as_str()
+            .unwrap();
+        assert_eq!(
+            url,
+            "shot://localhost/?path=report%3Aw%2Fplan-1-0-0-before.png"
+        );
+        assert!(screen(&root, "w/plan-1-0-0-before.png").is_ok());
+        for bad in [
+            "w/report.json",
+            "w/../x.png",
+            "../w/a.png",
+            "w/gone.png",
+            "a.png",
+        ] {
+            assert!(screen(&root, bad).is_err(), "{bad}");
+        }
         let listed = serde_json::to_value(list(&root)).unwrap();
         assert_eq!(
             listed[0]["sections"]["plan"][0]["steps"][0],

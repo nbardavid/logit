@@ -841,6 +841,9 @@ fn shown_file(cwd: &str, path: &str) -> Result<PathBuf, String> {
     if let Some(name) = path.strip_prefix(crate::seen::PREFIX) {
         return crate::seen::file(name);
     }
+    if let Some(name) = path.strip_prefix(crate::report::PREFIX) {
+        return crate::report::screen(&crate::store::data_dir(), name);
+    }
     let catalog = crate::store::saved_catalog();
     let Some(w) = catalog.workspaces.iter().find(|w| w.path == cwd) else {
         return Err(format!("{cwd} is not a workspace"));
@@ -896,7 +899,19 @@ pub fn shot_response(
             .map(|(bytes, part)| (mime, bytes, part))
             .map_err(|e| format!("could not read {}: {e}", file.display()))
     });
-    let mut builder = tauri::http::Response::builder().header("Cache-Control", "no-cache");
+    // The app's own copies never change under their name; a worktree's file may.
+    let kept = answer.is_ok()
+        && [crate::report::PREFIX, crate::seen::PREFIX]
+            .iter()
+            .any(|p| path.starts_with(p));
+    let mut builder = tauri::http::Response::builder().header(
+        "Cache-Control",
+        if kept {
+            "max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        },
+    );
     if let Some(origin) = origin.filter(|o| own_page(o)) {
         builder = builder.header("Access-Control-Allow-Origin", origin);
     }

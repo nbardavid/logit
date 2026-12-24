@@ -21,7 +21,7 @@ export const SECTIONS = ['ticket', 'understood', 'plan', 'progress', 'result', '
 
 export type SectionName = (typeof SECTIONS)[number]
 
-/** Each section, absent while not written (or cleared). Images are `data:` URLs. */
+/** Each section, absent while not written (or cleared). Images are `shot:` URLs (`data:` on the phone). */
 export interface ReportSections {
   /** What was asked, as written. */
   ticket?: ReportBlock[]

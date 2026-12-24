@@ -1,3 +1,5 @@
+import type { Components } from 'react-markdown'
+
 import {
   FileImageIcon,
   LightbulbIcon,
@@ -6,7 +8,6 @@ import {
   XIcon,
 } from 'lucide-react'
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { Button } from '@/components/ui/button'
@@ -60,6 +61,7 @@ import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
 import { LiveLine, SHIMMER } from './live-line'
 import { useLoaderChoice } from './loader-choice'
+import { markdownWith } from './markdown'
 import { MentionCode, MentionLink, PointLine } from './mentions'
 import { AskedRecord, askedText, QuestionBar, useInView } from './question-line'
 import { LatestButton, readingLine, useLeftSpot, useScrollMemory } from './scroll-memory'
@@ -115,7 +117,7 @@ const OPENING =
 // the pointer only its ink deepens.
 const SUMMARY =
   'flex h-7 w-max max-w-full cursor-pointer list-none items-center gap-2.5 text-sm text-muted-foreground transition-colors duration-120 hover:text-foreground [&::-webkit-details-marker]:hidden'
-const PLUGINS = [remarkGfm]
+const Markdown = markdownWith({ components: MD, remarkPlugins: [remarkGfm] })
 
 // A command's output past this many lines folds, with "Show all".
 const OUTPUT_LINES = 12
@@ -138,9 +140,7 @@ function OutputCard({ collapsed = false, text }: { text: string; collapsed?: boo
           long && !open && (collapsed ? COLLAPSED : FOLDED)
         )}
       >
-        <Markdown remarkPlugins={PLUGINS} components={MD}>
-          {text}
-        </Markdown>
+        <Markdown text={text} />
       </div>
       {long && (
         <Button
@@ -361,9 +361,7 @@ function AnswerText({ live, text }: { live: boolean; text: string }) {
   return (
     <Streaming value={live || shown !== text}>
       <div className="md">
-        <Markdown remarkPlugins={PLUGINS} components={MD}>
-          {shown}
-        </Markdown>
+        <Markdown text={shown} live={live || shown !== text} />
       </div>
     </Streaming>
   )
@@ -392,9 +390,7 @@ const FoldedBlock = memo(function FoldedBlock({ block, cwd }: { block: Block; cw
   if (block.kind === 'text') {
     return (
       <div className="md text-muted-foreground py-1 pl-6 text-sm">
-        <Markdown remarkPlugins={PLUGINS} components={MD}>
-          {block.text}
-        </Markdown>
+        <Markdown text={block.text} />
       </div>
     )
   }
@@ -999,7 +995,8 @@ export const Transcript = memo(function Transcript({
       <div className="@container relative flex min-h-0 flex-1 flex-col" data-rides>
         {/* Everything in the chat reads as text (I-beam, selectable); its buttons keep the hand. */}
         <div
-          className="min-h-0 flex-1 cursor-text overflow-auto select-text"
+          // No anchoring of the browser's own: `useWindow` keeps the place as a page comes in above.
+          className="min-h-0 flex-1 cursor-text [overflow-anchor:none] overflow-auto select-text"
           ref={scroller}
           // Scrolled up, the user is reading back: nothing opens beside them (use-busy.ts).
           data-reading-back={following ? undefined : ''}
@@ -1009,8 +1006,9 @@ export const Transcript = memo(function Transcript({
             size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
             setFollowing(pinned.current)
             keep()
+            // At the bottom, no line is being read: nothing to measure.
             if (pinned.current) line.restore(false)
-            line.mark()
+            else line.mark()
           }}
         >
           <div

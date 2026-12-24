@@ -93,7 +93,8 @@ export function Fold({
 /**
  * Where the user went comes from its own side: when `on` changes (another workspace, chat, tab
  * or page), the element slides in a few px from where it is in the list (`at`: down it, then
- * across the tabs), without remounting what is inside. Its first draw is still.
+ * across the tabs), without remounting what is inside. It is whole from the first frame, never
+ * faded in: a click shows what it asked for at once. Its first draw is still.
  */
 export function Arrive({
   at = HERE,
@@ -119,7 +120,6 @@ export function Arrive({
     if (el === null || typeof el.animate !== 'function') return
     const y = Math.sign(down - wasDown)
     const x = y === 0 ? Math.sign(across - wasAcross) : 0
-    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' })
     slideFrom(el, x * 14, y * 10)
   }, [on, down, across])
   return (

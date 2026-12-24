@@ -215,7 +215,12 @@ export function App() {
         const w = catalog.workspaces.find((x) => x.id === record.workspaceId)
         return w ? [{ cwd: w.path, record }] : []
       }),
-      list.chats
+      list.chats,
+      // A Boat's transcript is in its sandbox: read only once opened.
+      catalog.chats
+        .filter((r) => catalog.workspaces.some((w) => w.id === r.workspaceId && !w.boat))
+        .toSorted((a, b) => (b.activeAt ?? b.createdAt) - (a.activeAt ?? a.createdAt))
+        .map((r) => r.id)
     )
     for (const t of list.terms) {
       terminals.reattach(t, t.tag === 'setup' ? setupRan(t.workspaceId) : undefined)

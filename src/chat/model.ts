@@ -2,6 +2,8 @@
 // draw text as it is written; the full messages that follow only fill in what streaming
 // cannot give (a tool's parsed input, or a turn that was never streamed).
 
+import { perObject } from '@/lib/per-object'
+
 import { BROWSER_TOOL, isPointCall, PAGE_STEPS, pageCall } from './agent-browser'
 import { parseCommand } from './commands'
 import { type ContextUsage, parseUsage, USAGE } from './context-usage'
@@ -997,13 +999,13 @@ export function agentRunIn(
 }
 
 /** The sub-agents still at work, in the order they started. */
-export function runningAgents(state: ChatState): AgentRun[] {
+export const runningAgents = perObject((state: ChatState): AgentRun[] => {
   // Looked up among the calls only: a long chat is walked once, not once per call.
   const calls = state.turns.flatMap((t) => t.blocks).filter((b) => runsAgent(state, b))
   return calls
     .map((b) => agentRunIn(calls, state, b.id))
     .filter((a): a is AgentRun => a?.running === true)
-}
+})
 
 /** Folds an exchange's blocks: runs of work become groups; `apart` blocks stay out. */
 function fold(blocks: Keyed[], apart: (k: Keyed, i: number) => boolean): Item[] {

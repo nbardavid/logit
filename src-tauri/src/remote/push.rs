@@ -327,7 +327,7 @@ pub fn start(sock: std::path::PathBuf) {
             let (next, found) = moments(
                 &seen,
                 &list,
-                &crate::report::report_list(),
+                &crate::report::list(&crate::store::data_dir()),
                 &crate::store::saved_catalog(),
                 &viewing(),
             );

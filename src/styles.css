@@ -656,7 +656,7 @@ body.resizing * {
 /* Motion that leaves `transition` alone (tw-animate's `animate-in` sets it to none, which
    would drop a button's hover colours). `swap-in`: a control or label that replaced another
    cross-fades in place. `nav-in`: what the user went to (a workspace, a chat, a tab, a panel's
-   page) lands with a fade and a 4px rise. */
+   page) lands with a 4px rise, whole from the first frame. */
 @layer components {
   .swap-in {
     animation: swap-in 120ms var(--ease-soft) backwards;
@@ -674,7 +674,6 @@ body.resizing * {
 
 @keyframes nav-in {
   from {
-    opacity: 0;
     transform: translateY(4px);
   }
 }
@@ -1069,9 +1068,6 @@ body::before {
   }
 
   @keyframes nav-in {
-    from {
-      opacity: 0;
-    }
   }
 
   @keyframes swap-in {

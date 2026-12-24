@@ -22,10 +22,11 @@ export function Media({
 }) {
   const video = useRef<HTMLVideoElement>(null)
   const clip = isClip(src)
+  const calm = clip && matchMedia('(prefers-reduced-motion: reduce)').matches
   useEffect(() => {
     const el = video.current
     if (!clip || el === null) return
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (calm) return
     const seen = new IntersectionObserver(([entry]) => {
       // A play cut short by a pause rejects: nothing to do about it.
       if (entry?.isIntersecting === true) el.play().catch(() => {})
@@ -33,7 +34,7 @@ export function Media({
     })
     seen.observe(el)
     return () => seen.disconnect()
-  }, [clip, src])
+  }, [calm, clip, src])
   if (!clip)
     return (
       <img
@@ -41,6 +42,7 @@ export function Media({
         alt={alt}
         draggable={false}
         loading="lazy"
+        decoding="async"
         onError={onError}
         className={className}
       />
@@ -54,7 +56,8 @@ export function Media({
         muted
         loop
         playsInline
-        preload="auto"
+        // Loaded once it is in view and plays; its first frame until then.
+        preload={calm ? 'auto' : 'metadata'}
         onError={onError}
         className={className}
       />

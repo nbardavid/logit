@@ -64,7 +64,7 @@ teaches none of this, it is a short fade, or nothing.
 | One thing stays one thing             | How it moves                                                | With                   |
 | ------------------------------------- | ----------------------------------------------------------- | ---------------------- |
 | The selection (rows, tabs, segments)  | One fill slides from the last to the next, under the words  | `usePill`, 160ms       |
-| The page it leads to                  | Fades in, a few px from the side it is on in the list       | `Arrive`               |
+| The page it leads to                  | There at once, a few px from its side of the list           | `Arrive`               |
 | A prompt sent, from a chat or from ⌘N | The words leave the field and land as their bubble          | `leaveField`, `Sent`   |
 | An answer picked                      | Its words go to their line in the chat, the card folds away | `leaveWords`, `carry`  |
 | A picture enlarged                    | The tile itself grows to its place, and goes back into it   | `growPicture`          |
@@ -86,7 +86,7 @@ teaches none of this, it is a short fade, or nothing.
 | Panels (sidebar ⌘S, right panel ⌥⌘B)            | 200ms     | glide       | layout lands at once; transform slide (FLIP), no reflow  |
 | Status changes (dots, badges, counts)           | 160ms     | ease-out    | cross-fade; waiting dots breathe (opacity only)          |
 | A clip's sentence changes with its moment       | 120ms     | soft out    | fade in place (`swap-in`), the height never moves        |
-| Navigation inside a panel                       | 160ms     | soft out    | fade + 4px rise of the new page (`nav-in`)               |
+| Navigation inside a panel                       | 160ms     | soft out    | 4px rise of the new page, there at once (`nav-in`)       |
 | A 3D key pressed (`.key`)                       | 60 / 180  | spring      | goes down its own height, springs back                   |
 | Send becomes Stop (`key-tap`)                   | 180ms     | spring      | the same key goes down red, comes back black             |
 | A control swaps (a label)                       | 120ms     | soft out    | fade in place (`swap-in`)                                |
@@ -118,8 +118,8 @@ teaches none of this, it is a short fade, or nothing.
   it is read, clicked and scrolled as usual. All of it is `lib/motion.ts`: no second way.
 - Messages, blocks and cards rise only when they are new (`EnterScope` and `In`,
   `app/enter.tsx`): a chat switched back to does not replay its transcript. Navigation is
-  different: the page that replaces another (`Arrive`, `lib/presence.tsx`) fades in from its
-  side, played by the Web Animations API on the same element, so nothing remounts and no
+  different: the page that replaces another (`Arrive`, `lib/presence.tsx`) slides in from its
+  side, whole from the first frame, played by the Web Animations API on the same element, so nothing remounts and no
   key or click waits on it.
 - What leaves fades out: dialogs, popovers, menus and zoomed screenshots stay drawn through
   `Presence` while Base UI plays their exit (`useClosing`); rows fold with `Fold`.
