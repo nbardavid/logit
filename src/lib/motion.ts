@@ -4,7 +4,7 @@
 // waits, a movement turned back midway goes on from where it is, and nothing is left behind.
 import { type RefObject, useLayoutEffect, useRef } from 'react'
 
-import { GLIDE, spring } from './spring'
+import { GLIDE, GLIDE_W, spring } from './spring'
 
 export { GLIDE }
 /** The same, for what crosses a good part of the window: an image enlarged, a prompt sent. */
@@ -27,10 +27,94 @@ export const boxOf = (el: Element): Box => {
   return { height, left, top, width }
 }
 
+/** The name of an animation of a height of its own: a chat at its end follows it as it is. */
+export const HEIGHT = 'height'
+
 /** Slides an element back from `x`, `y` px away to where it is. */
 export function slideFrom(el: Element, x: number, y: number, run = GLIDE) {
   if (still() || (Math.abs(x) < 0.5 && Math.abs(y) < 0.5)) return
   return el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], run)
+}
+
+/** The name of a slide `slideOn` runs, to go on from. */
+const SLIDE = 'slide'
+
+/** `slideFrom` for what the layout just moved by `x`, `y`: midway in a slide, it goes on from there. */
+export function slideOn(el: HTMLElement, x: number, y: number) {
+  if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return
+  const now = new DOMMatrixReadOnly(getComputedStyle(el).transform)
+  for (const a of el.getAnimations()) if (a.id === SLIDE) a.cancel()
+  const run = slideFrom(el, x + now.m41, y + now.m42)
+  if (run) run.id = SLIDE
+}
+
+/**
+ * What stands after something that changes size (`on`) slides to its new place in its line instead
+ * of jumping there.
+ */
+export function useSlideAlong(ref: RefObject<HTMLElement | null>, on: unknown) {
+  const was = useRef<{ left: number | null; on: unknown }>({ left: null, on })
+  // Read while rendering, before the DOM moves.
+  if (!Object.is(was.current.on, on)) was.current = { left: ref.current?.offsetLeft ?? null, on }
+  useLayoutEffect(() => {
+    const el = ref.current
+    const { left } = was.current
+    was.current.left = null
+    if (el !== null && left !== null) slideOn(el, left - el.offsetLeft, 0)
+  }, [ref, on])
+}
+
+/**
+ * What is pushed about by what comes and goes at its end (a chat, by each line written in it)
+ * glides there instead of jumping: `push(by)` draws it `by` px back from where it now is, then
+ * lets it come, on GLIDE's spring. Pushed again on the way, it goes on from where it is and at
+ * the speed it has, so a push on every frame is one movement. Past `most`, it is there at once.
+ * `end`, in it, stays where it is all along: what comes lands before it.
+ */
+export function follower(
+  el: () => HTMLElement | null,
+  end: () => readonly HTMLElement[] = () => []
+) {
+  let [off, speed, last, frame] = [0, 0, 0, 0]
+  let held: readonly HTMLElement[] = []
+  const draw = () => {
+    const at = el()
+    if (at) at.style.translate = off === 0 ? '' : `0 ${off}px`
+    const now = end()
+    // No longer at the end, it goes with the rest.
+    for (const was of held) if (!now.includes(was)) was.style.translate = ''
+    held = now
+    for (const it of now) it.style.translate = off === 0 ? '' : `0 ${-off}px`
+  }
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    ;[off, speed, frame] = [0, 0, 0]
+    draw()
+  }
+  const tick = (now: number) => {
+    // Critically damped, solved over the frame's own length: a late one lands where it should.
+    const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
+    last = now
+    const pull = speed + GLIDE_W * off
+    const left = Math.exp(-GLIDE_W * dt)
+    off = (off + pull * dt) * left
+    speed = pull * left - GLIDE_W * off
+    if (Math.abs(off) < 0.3 && Math.abs(speed) < 20) return stop()
+    draw()
+    frame = requestAnimationFrame(tick)
+  }
+  return {
+    push: (by: number, most: number) => {
+      if (Math.abs(by) < 0.5) return
+      if (still() || Math.abs(off + by) > most) return stop()
+      off += by
+      draw()
+      if (frame !== 0) return
+      last = performance.now()
+      frame = requestAnimationFrame(tick)
+    },
+    stop,
+  }
 }
 
 // ── What leaves one place and turns up in another ──────────────────────────────────────────
@@ -156,8 +240,8 @@ const AWAY = 'pillAway'
 
 /**
  * In `list`, the row or tab marked `data-pill` wears a fill. When `on` changes, that one fill
- * slides from the last to the next, under the words; at rest each row wears its own. `list` must
- * be positioned, and its rows too, so the fill passes over the ground and under them.
+ * slides from the last to the next, under the words, to where that one is as it goes (a tab
+ * opening, a row pushed down); at rest each row wears its own. `list` must be positioned, and its rows too, so the fill passes over the ground and under them.
  */
 export function usePill(list: RefObject<HTMLElement | null>, on: unknown) {
   const worn = useRef<{ el: HTMLElement; on: unknown } | null>(null)
@@ -172,18 +256,30 @@ export function usePill(list: RefObject<HTMLElement | null>, on: unknown) {
     const from = sliding.current ? boxOf(sliding.current.ghost) : boxOf(was.el)
     sliding.current?.end()
     if (from.width === 0 || !root.contains(was.el)) return
-    const [to, base] = [boxOf(el), boxOf(root)]
     // As it is at rest, not midway to it.
     el.style.transition = 'none'
     const { backgroundColor, borderRadius, boxShadow } = getComputedStyle(el)
     const ghost = document.createElement('span')
     ghost.ariaHidden = 'true'
     ghost.dataset.effect = ''
-    const place = (box: Box) => ({
-      height: `${box.height}px`,
-      transform: `translate(${box.left - base.left + root.scrollLeft - root.clientLeft}px, ${box.top - base.top + root.scrollTop - root.clientTop}px)`,
-      width: `${box.width}px`,
-    })
+    // `p` of the way, from where it left (in the list's own space) to where the row now is.
+    const here = (box: Box) => {
+      const base = boxOf(root)
+      return {
+        height: box.height,
+        left: box.left - base.left + root.scrollLeft - root.clientLeft,
+        top: box.top - base.top + root.scrollTop - root.clientTop,
+        width: box.width,
+      }
+    }
+    const start = here(from)
+    const place = (p: number) => {
+      const to = here(boxOf(el))
+      const at = (side: keyof Box) => start[side] + (to[side] - start[side]) * p
+      ghost.style.transform = `translate(${at('left')}px, ${at('top')}px)`
+      ghost.style.width = `${at('width')}px`
+      ghost.style.height = `${at('height')}px`
+    }
     Object.assign(ghost.style, {
       backgroundColor,
       borderRadius,
@@ -192,17 +288,29 @@ export function usePill(list: RefObject<HTMLElement | null>, on: unknown) {
       pointerEvents: 'none',
       position: 'absolute',
       top: '0',
-      ...place(to),
     })
     const rows = [was.el, el]
     for (const row of rows) row.dataset[AWAY] = ''
     el.style.transition = ''
     root.prepend(ghost)
-    const run = ghost.animate([place(from), place(to)], PILL)
+    place(0)
+    // The clock and the curve; the places are read as it goes.
+    const run = ghost.animate([], PILL)
+    let frame = 0
+    const step = () => {
+      place(run.effect?.getComputedTiming().progress ?? 1)
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
     const end = () => {
       if (sliding.current?.ghost !== ghost) return
       sliding.current = null
-      for (const row of rows) delete row.dataset[AWAY]
+      cancelAnimationFrame(frame)
+      // Each wears its own again at once: faded in, the fill would blink as it lands.
+      for (const row of rows) {
+        delete row.dataset[AWAY]
+        for (const a of row.getAnimations()) if (a instanceof CSSTransition) a.finish()
+      }
       ghost.remove()
       run.cancel()
     }
@@ -248,9 +356,9 @@ const sizeOf = (el: HTMLImageElement | HTMLVideoElement) =>
     ? { height: el.videoHeight, width: el.videoWidth }
     : { height: el.naturalHeight, width: el.naturalWidth }
 
-/** Where a picture of that size is drawn, whole and never larger than itself, in a box. */
-export function fitted(size: { width: number; height: number }, room: Box): Box {
-  const by = Math.min(1, room.width / size.width, room.height / size.height)
+/** Where a picture of that size is drawn, whole and no larger than `most` times itself, in a box. */
+export function fitted(size: { width: number; height: number }, room: Box, most = 1): Box {
+  const by = Math.min(most, room.width / size.width, room.height / size.height)
   const width = size.width * by
   const height = size.height * by
   return {
@@ -261,9 +369,19 @@ export function fitted(size: { width: number; height: number }, room: Box): Box 
   }
 }
 
+/** Once a picture can be painted at its size (or `most` ms have passed: it is not to be waited on). */
+const painted = async (el: HTMLElement | null, most = 1500): Promise<unknown> => {
+  let ready: Promise<unknown> = Promise.resolve()
+  if (el instanceof HTMLImageElement) ready = el.decode().catch(() => {})
+  else if (el instanceof HTMLVideoElement && el.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
+    ready = new Promise((done) => el.addEventListener('loadeddata', done, { once: true }))
+  return Promise.race([ready, new Promise((done) => setTimeout(done, most))])
+}
+
 /**
- * The same picture, between its tile and its large place: one frame that grows (or goes back),
- * uncropping on the way. `hide` is what stands at the end, unseen until it is there.
+ * The same picture, between its tile and its large place (`room`, where it stands fitted): one
+ * frame that grows (or goes back), uncropping on the way. `hide` is what stands at the end,
+ * unseen until the frame is there and it is ready to take its place.
  */
 export function growPicture(
   tile: HTMLImageElement | HTMLVideoElement,
@@ -273,8 +391,11 @@ export function growPicture(
 ) {
   const size = sizeOf(tile)
   if (still() || size.width === 0 || !tile.isConnected) return
-  const small = boxOf(tile)
-  if (small.width === 0) return
+  const shown = boxOf(tile)
+  if (shown.width === 0) return
+  const { objectFit, objectPosition } = getComputedStyle(tile)
+  // Shown whole in its tile, what is drawn may leave room around it.
+  const small = objectFit === 'contain' ? fitted(size, shown, Infinity) : shown
   const large = fitted(size, room)
   const copy = document.createElement('canvas')
   // Never more pixels than it is shown with.
@@ -295,7 +416,7 @@ export function growPicture(
   if (back) ends.reverse()
   Object.assign(copy.style, {
     objectFit: 'cover',
-    objectPosition: getComputedStyle(tile).objectPosition,
+    objectPosition,
     pointerEvents: 'none',
     position: 'fixed',
     zIndex: '60',
@@ -303,14 +424,17 @@ export function growPicture(
   })
   document.body.append(copy)
   const speed = back ? GLIDE : TRAVEL
-  const unseen = [hide, tile].map((el) =>
-    el?.animate([{ opacity: 0 }, { opacity: 0 }], { duration: speed.duration })
-  )
+  const none = [{ opacity: 0 }, { opacity: 0 }]
+  const unseen = [hide, tile].map((el) => el?.animate(none, { duration: Infinity }))
   const run = copy.animate(ends, speed)
   const done = () => {
     copy.remove()
     for (const a of unseen) a?.cancel()
   }
-  run.addEventListener('finish', done)
+  const landed = async () => {
+    await painted(back ? null : hide)
+    done()
+  }
+  run.addEventListener('finish', () => void landed())
   run.addEventListener('cancel', done)
 }

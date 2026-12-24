@@ -17,7 +17,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePill } from '@/lib/motion'
-import { Swap } from '@/lib/presence'
+import { Morph, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Signal } from '../model/catalog'
@@ -117,13 +117,45 @@ export function tabsToDraw<T extends { id: string }>(
   }
 }
 
+/** The tabs a bar draws: a tab closed slides shut in place, a new one slides open (`TabSlot`). */
+export function useDrawnTabs<T extends { id: string }>(
+  items: readonly T[],
+  shown: readonly T[],
+  activeId: string | undefined
+) {
+  const last = useRef<{
+    activeId: string | undefined
+    drawn: readonly T[]
+    ids: readonly string[]
+  }>({ activeId, drawn: shown, ids: items.map((t) => t.id) })
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const { drawn, entering } = tabsToDraw(last.current, items, shown, gone)
+  const prevActive = last.current.activeId
+  // One that comes back is not gone any more: closed again, it slides shut again.
+  if (items.some((t) => gone.has(t.id)))
+    setGone(new Set([...gone].filter((id) => !items.some((t) => t.id === id))))
+  useLayoutEffect(() => {
+    last.current = { activeId, drawn, ids: items.map((t) => t.id) }
+  })
+  return {
+    drawn,
+    entering,
+    onGone: (id: string) => setGone((g) => new Set(g).add(id)),
+    /** What was on screen before: a tab that leaves keeps the look it had. */
+    prevActive,
+  }
+}
+
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** What a slide sets on a slot, and gives back. */
+const SLIDING = ['max-width', 'min-width', 'opacity', 'overflow', 'transition']
 
 /**
  * A tab's slot: it grows from nothing as it opens and shrinks to nothing as it closes
  * (DESIGN.md: 160ms ease-out, width and a fade), its neighbours following.
  */
-function TabSlot({
+export function TabSlot({
   children,
   className,
   enter,
@@ -159,6 +191,7 @@ function TabSlot({
   }, [tells])
   // Each slide runs once (StrictMode runs effects twice, the second mid-slide).
   const slid = useRef<'enter' | 'leave' | null>(null)
+  const halt = useRef(() => {})
   const slide = (from: number, to: number, end: () => void) => {
     const el = box.current
     if (!el) return
@@ -166,6 +199,8 @@ function TabSlot({
       maxWidth: `${from}px`,
       minWidth: '0px',
       opacity: from === 0 ? '0' : '1',
+      // Wider than its room, its button would have the bar scroll to it.
+      overflow: 'clip',
     })
     el.getBoundingClientRect()
     el.style.transition = 'max-width 160ms ease-out, opacity 160ms ease-out'
@@ -183,26 +218,39 @@ function TabSlot({
     el.addEventListener('transitionend', onEnd)
     // A tab scrolled out of sight may never report its end.
     setTimeout(finish, 220)
+    halt.current = () => {
+      done = true
+      el.removeEventListener('transitionend', onEnd)
+    }
+  }
+  const rest = () => {
+    for (const p of SLIDING) box.current?.style.removeProperty(p)
   }
   useLayoutEffect(() => {
     const el = box.current
     if (!enter || !el || still() || slid.current !== null) return
     slid.current = 'enter'
     report.current?.(el.offsetWidth)
-    slide(0, el.offsetWidth, () => {
-      for (const p of ['max-width', 'min-width', 'opacity', 'transition'])
-        el.style.removeProperty(p)
-    })
+    slide(0, el.offsetWidth, rest)
   }, [enter])
   useLayoutEffect(() => {
     const el = box.current
-    if (!leave || !el || slid.current === 'leave') return
+    if (!el) return
+    if (!leave) {
+      // Opened again as it was closing: it is there, whole.
+      if (slid.current !== 'leave') return
+      slid.current = null
+      halt.current()
+      rest()
+      return
+    }
+    if (slid.current === 'leave') return
     slid.current = 'leave'
     if (still()) gone.current()
     else slide(el.offsetWidth, 0, () => gone.current())
   }, [leave])
   return (
-    <div ref={box} className={className} inert={leave} onContextMenu={onContextMenu}>
+    <div ref={box} className={className} inert={leave} onContextMenu={onContextMenu} data-rides>
       {children}
     </div>
   )
@@ -326,7 +374,14 @@ function TabButton({
             Close? ⌘W again
           </span>
         </span>
-        {item.signal && <StatusDot signal={item.signal} />}
+        {/* It makes its own room as it comes and goes: the tabs after it never jump. */}
+        <Morph on={item.signal ?? ''} className="-ml-1.5 flex-none">
+          {item.signal && (
+            <span className="flex pl-1.5">
+              <StatusDot signal={item.signal} />
+            </span>
+          )}
+        </Morph>
       </TooltipTrigger>
       {/* The whole title, wrapped: a tip that cuts it would only repeat the tab. */}
       <TooltipContent className="max-w-[360px] items-start whitespace-normal">
@@ -352,18 +407,7 @@ export function TabBar(props: Props) {
   const [fade, setFade] = useState({ left: false, right: false })
   const { hidden, shown } = splitTabs(items, activeId, width, activeWidth)
   const activeTitle = items.find((t) => t.id === activeId)?.title
-  // What was drawn last: a tab closed slides shut in place, a new one slides open.
-  const last = useRef<{ drawn: TabItem[]; ids: string[]; activeId: string | undefined }>({
-    activeId,
-    drawn: shown,
-    ids: items.map((t) => t.id),
-  })
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
-  const { drawn, entering } = tabsToDraw(last.current, items, shown, gone)
-  const prevActive = last.current.activeId
-  useLayoutEffect(() => {
-    last.current = { activeId, drawn, ids: items.map((t) => t.id) }
-  })
+  const { drawn, entering, onGone, prevActive } = useDrawnTabs(items, shown, activeId)
 
   // The room the tabs have: everything but the + after them.
   useEffect(() => {
@@ -414,7 +458,7 @@ export function TabBar(props: Props) {
               key={item.id}
               enter={entering.has(item.id)}
               leave={leaving}
-              onGone={() => setGone((g) => new Set(g).add(item.id))}
+              onGone={() => onGone(item.id)}
               onWidth={active && !leaving ? setActiveWidth : undefined}
               className={cn(
                 tabFrame(active),
@@ -457,6 +501,7 @@ export function TabBar(props: Props) {
                 size="xs"
                 className="text-muted-foreground my-auto flex-none px-1.5 tabular-nums"
                 aria-label={`${hidden.length} more tabs`}
+                data-rides
               />
             }
           >
@@ -483,6 +528,7 @@ export function TabBar(props: Props) {
         className="mx-1 my-auto"
         label="New tab"
         aria-haspopup="menu"
+        data-rides
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           props.onNew({ left: box.left, top: box.bottom + 4 })

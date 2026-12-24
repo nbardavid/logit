@@ -15,6 +15,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Menu, MenuContent, MenuItem, MenuShortcut, MenuTrigger } from '@/components/ui/menu'
 import { Pressable } from '@/components/ui/pressable'
 import { Tab, TabClose, tabFrame } from '@/components/ui/tab'
+import { Morph } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { type Surface, SURFACES } from './browser-tabs'
@@ -63,7 +64,7 @@ export function SurfaceTab({
   // The tab on screen stays in view, as it is picked and as the panel narrows.
   useEffect(() => {
     const el = ref.current
-    const strip = el?.parentElement
+    const strip = el?.closest<HTMLElement>('[role=tablist]')
     if (!active || !el || !strip) return
     // Only the strip scrolls (scrollIntoView would move every scrolling ancestor too).
     const show = () => {
@@ -79,11 +80,9 @@ export function SurfaceTab({
     return () => observer.disconnect()
   }, [active])
   const { icon: Icon, label } = SURFACE[surface]
+  const hasCue = cue !== undefined && cue !== null && cue !== false
   return (
-    <div
-      ref={ref}
-      className={cn(tabFrame(active), 'animate-in fade-in flex-none duration-120 ease-out')}
-    >
+    <div ref={ref} className={cn(tabFrame(active), 'min-w-0')}>
       <Tab
         active={active}
         onClick={onSelect}
@@ -93,12 +92,14 @@ export function SurfaceTab({
       >
         <Icon className="size-3.5 flex-none" />
         {label}
-        {count > 0 && (
-          <span key={count} className={cn(countClass, 'swap-in hidden @[22rem]/tabs:inline')}>
-            {count}
+        <Morph on={`${count} ${hasCue ? 'cue' : ''}`} className="-ml-1.5 flex-none">
+          <span className="flex items-center">
+            {count > 0 && (
+              <span className={cn(countClass, 'hidden pl-1.5 @[22rem]/tabs:inline')}>{count}</span>
+            )}
+            {hasCue && <span className="flex pl-1.5">{cue}</span>}
           </span>
-        )}
-        {cue}
+        </Morph>
       </Tab>
       <TabClose label={label} onClose={onClose} />
     </div>

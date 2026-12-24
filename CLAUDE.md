@@ -236,6 +236,7 @@ branding.
 ## Checks and trial runs
 
 - Checks: `bun run lint && bun run format && bun test && (cd src-tauri && cargo test)`.
+- Touched something that moves: `bun run motion` (WebKit, half a minute) fails when it jumps.
 - Build (signs the update archive): `TAURI_SIGNING_PRIVATE_KEY=~/.tauri/aimux-desktop.key bun run build`.
   Launch for a trial:
   `open --env LOGIT_PROFILE=gui-dev src-tauri/target/release/bundle/macos/logit.app`.

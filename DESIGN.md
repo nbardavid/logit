@@ -70,6 +70,7 @@ teaches none of this, it is a short fade, or nothing.
 | A picture enlarged                    | The tile itself grows to its place, and goes back into it   | `growPicture`          |
 | Merge, Merging…, Merged, Clean up     | One button: its label and width turn; a check draws itself  | `Morph`, `draw`        |
 | A workspace created or gone           | The list opens its row; closes the room it leaves           | `TreeFold`, `closeRow` |
+| What a chat writes at its end         | What is above glides up; the working line stays where it is | `useFollow`            |
 | A count                               | One more comes from below, one less from above              | `roll`                 |
 
 | What                                            | Duration  | Curve       | Movement                                                 |
@@ -116,6 +117,14 @@ teaches none of this, it is a short fade, or nothing.
 - Respect `prefers-reduced-motion`: keep fades, drop movement: nothing travels or grows.
 - What travels is a copy over the window; the real one is in its place all along, only unseen, so
   it is read, clicked and scrolled as usual. All of it is `lib/motion.ts`: no second way.
+- Nothing jumps. What appears, leaves or changes size beside something makes its room as it goes:
+  `Fold` for a block, `Morph` for what is in a line (its `on` names all that changes the width,
+  icons too), `TabSlot` for a tab, `Peek` and `Collapse` for what opens (never `<details>`). A
+  picture holds its place before it is loaded. What rides beside a `Slide` says `data-rides`; what
+  stands at a chat's end, `data-tail`.
+- `bun run motion` plays the main movements in WebKit, reads every box on every frame, and fails
+  on a jump. Run it after touching anything that moves. It says nothing of late frames.
+- A sound plays through Web Audio: an `<audio>` element holds the window for 0.1 s as it starts.
 - Messages, blocks and cards rise only when they are new (`EnterScope` and `In`,
   `app/enter.tsx`): a chat switched back to does not replay its transcript. Navigation is
   different: the page that replaces another (`Arrive`, `lib/presence.tsx`) slides in from its
@@ -349,6 +358,7 @@ Every file is in `src/components/ui/`.
 | `Tooltip`                     | `tooltip.tsx`       | A tip where `data-tip` would be clipped by what scrolls.                                                                                                                                                                             |
 | `Tab`, `TabClose`, `tabFrame` | `tab.tsx`           | A tab and its ×: over the chat, the right panel, the dock.                                                                                                                                                                           |
 | `Collapse`                    | `collapse.tsx`      | What folds in place. `Fold` (`lib/presence.tsx`) is the one for what comes and goes.                                                                                                                                                 |
+| `Peek`                        | `collapse.tsx`      | Something long cut at a height on a fade, until "Show all".                                                                                                                                                                          |
 | `Chevron`                     | `chevron.tsx`       | The mark of what folds, 14px, turned down while open.                                                                                                                                                                                |
 | `SectionLabel`                | `section-label.tsx` | A group's name over its rows, with its count and its action. `labelClass` is its ink alone.                                                                                                                                          |
 | `ErrorLine`                   | `error-line.tsx`    | What failed, under what was tried.                                                                                                                                                                                                   |

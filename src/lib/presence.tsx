@@ -158,7 +158,15 @@ export function Swap({
  * A label inside something sized by it (a button): it cross-fades as `Swap`, and the width
  * goes with it, so the button turns into the next one rather than jumping to it.
  */
-export function Morph({ children, on }: { children: ReactNode; on: string }) {
+export function Morph({
+  children,
+  className,
+  on,
+}: {
+  children: ReactNode
+  className?: string
+  on: string
+}) {
   const box = useRef<HTMLSpanElement>(null)
   const last = useRef<{ on: string; width: number } | null>(null)
   useLayoutEffect(() => {
@@ -182,7 +190,7 @@ export function Morph({ children, on }: { children: ReactNode; on: string }) {
     )
   }, [on])
   return (
-    <span ref={box} className="inline-flex justify-center">
+    <span ref={box} className={cn('inline-flex justify-center', className)}>
       <Swap on={on} className="inline-flex items-center gap-1.5 whitespace-nowrap">
         {children}
       </Swap>

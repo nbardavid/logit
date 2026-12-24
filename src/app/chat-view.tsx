@@ -17,7 +17,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { leaveField } from '@/lib/motion'
-import { Arrive, Fold } from '@/lib/presence'
+import { Arrive, Fold, Morph } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Annotated } from '../report/blocks'
@@ -837,22 +837,31 @@ export function ChatView({
               />
             )}
             {hint && <CommandHint command={hint} />}
-            <ImageStrip
-              images={images}
-              className="px-4 pt-3.5"
-              onRemove={(i) => {
-                setImages(images.filter((_, j) => j !== i))
-                field.current?.focus()
-              }}
-            />
-            <GrabChips
-              grabs={grabs}
-              className="px-4 pt-3.5"
-              onRemove={(i) => {
-                setGrabs(grabs.filter((_, j) => j !== i))
-                field.current?.focus()
-              }}
-            />
+            {/* By chat: another tab's own images are there at once, not folded in. */}
+            <Fold key={`images-${id}`}>
+              {images.length > 0 && (
+                <ImageStrip
+                  images={images}
+                  className="px-4 pt-3.5"
+                  onRemove={(i) => {
+                    setImages(images.filter((_, j) => j !== i))
+                    field.current?.focus()
+                  }}
+                />
+              )}
+            </Fold>
+            <Fold key={`grabs-${id}`}>
+              {grabs.length > 0 && (
+                <GrabChips
+                  grabs={grabs}
+                  className="px-4 pt-3.5"
+                  onRemove={(i) => {
+                    setGrabs(grabs.filter((_, j) => j !== i))
+                    field.current?.focus()
+                  }}
+                />
+              )}
+            </Fold>
             <Textarea
               ref={twin}
               aria-hidden
@@ -941,7 +950,10 @@ export function ChatView({
                   ⌘L
                 </Kbd>
               )}
-              {action}
+              {/* Its width glides from a button to words, and what stands before it with it. */}
+              <Morph on={waiting ? 'waiting' : 'act'} className="flex-none">
+                {action}
+              </Morph>
             </div>
           </div>
         </div>
