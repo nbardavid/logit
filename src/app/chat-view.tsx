@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import type { Annotated } from '../report/blocks'
 
 import { commandTokens, isAppCommand, parseCommand, rankCommands, slashAt } from '../chat/commands'
+import { type Grab, grabsOf, withGrabs } from '../chat/grab'
 import { signedOut, withoutSignInError } from '../chat/handoff'
 import {
   agentRun,
@@ -51,6 +52,7 @@ import { AnnotateContext, annotateInto } from './annotate'
 import { CommandHint, CommandMenu } from './command-menu'
 import { ContextMeter } from './context-meter'
 import { draftOf, joinDraft, keepDraft, takeAdditions } from './drafts'
+import { GrabChips } from './grab-chips'
 import { ImageStrip } from './image-strip'
 import { overlayShown } from './overlay'
 import { pasteImages } from './pasted-images'
@@ -314,6 +316,8 @@ export function ChatView({
   const [caret, setCaret] = useState(() => draft.length)
   // Pasted images, shown over the prompt until it is sent.
   const [images, setImages] = useState<Image[]>(() => draftOf(id).images)
+  // What was pointed at in the Browser: chips over the prompt until it is sent.
+  const [grabs, setGrabs] = useState<Grab[]>(() => draftOf(id).grabs ?? [])
   // Another tab: its own unsent prompt comes back (set while rendering, so never shown wrong).
   const [draftFor, setDraftFor] = useState(id)
   if (draftFor !== id) {
@@ -322,11 +326,12 @@ export function ChatView({
     setDraft(kept.text)
     setCaret(kept.text.length)
     setImages(kept.images)
+    setGrabs(kept.grabs ?? [])
   }
   useEffect(() => {
-    keepDraft(id, { images, text: draft })
-  }, [id, draft, images])
-  // Notes pinned on a screen, from this chat or its page, join the prompt.
+    keepDraft(id, { grabs, images, text: draft })
+  }, [id, draft, grabs, images])
+  // Notes pinned on a screen and elements taken in the Browser join the prompt.
   useEffect(
     () =>
       takeAdditions(id, (add) => {
@@ -335,6 +340,9 @@ export function ChatView({
         setDraft(next.text)
         setCaret(next.text.length)
         setImages(next.images)
+        setGrabs(next.grabs ?? [])
+        // Over a sub-agent's chat, the composer is out of sight.
+        if (add.grabs) setViewing(null)
         // After the viewer gave the focus back to the screen it opened from.
         setTimeout(() => {
           const el = field.current
@@ -560,6 +568,7 @@ export function ChatView({
     const words = [...text, draft].filter((t) => t !== '').join('\n\n')
     edit(words)
     setImages((prev) => [...back.flatMap(imagesOf), ...prev])
+    setGrabs((prev) => [...back.flatMap(grabsOf), ...prev])
     requestAnimationFrame(() => field.current?.focus())
   }
 
@@ -592,14 +601,15 @@ export function ChatView({
     const plain = images.length === 0 && !text.startsWith('/') && !text.startsWith('!')
     if (questions !== null && plain && !state.stopping && !off) {
       const ns = numbersOf(text)
-      if (text === '') card.current?.submit()
-      else if (ns) card.current?.numbers(ns)
-      else card.current?.type(text)
+      if (text === '' && grabs.length === 0) card.current?.submit()
+      else if (ns && grabs.length === 0) card.current?.numbers(ns)
+      else card.current?.type(withGrabs(text, grabs))
+      setGrabs([])
       edit('')
       return
     }
-    if ((text === '' && images.length === 0) || off) return
-    // `!` runs the rest in the worktree; the images wait for the next prompt.
+    if ((text === '' && images.length + grabs.length === 0) || off) return
+    // `!` runs the rest in the worktree; the images and chips wait for the next prompt.
     if (onShell && text.startsWith('!')) {
       const command = text.slice(1).trim()
       if (command === '') return
@@ -616,8 +626,9 @@ export function ChatView({
       else setAgentOpen(true)
     } else if (command && isAppCommand(command.name)) onCommand(command.name, command.args)
     else {
-      onSend(text, images)
+      onSend(withGrabs(text, grabs), images)
       setImages([])
+      setGrabs([])
     }
     edit('')
   }
@@ -660,7 +671,12 @@ export function ChatView({
       edit(shown, 0)
       return
     }
-    // ⌫ in an empty prompt takes back the last image pasted.
+    // ⌫ in an empty prompt takes back the last chip, then the last image pasted.
+    if (e.key === 'Backspace' && draft === '' && grabs.length > 0) {
+      e.preventDefault()
+      setGrabs(grabs.slice(0, -1))
+      return
+    }
     if (e.key === 'Backspace' && draft === '' && images.length > 0) {
       e.preventDefault()
       setImages(images.slice(0, -1))
@@ -675,7 +691,7 @@ export function ChatView({
 
   // A question open: the composer is its free answer, and Stop gives way to a calm state.
   const answering = questions !== null && !state.stopping && !off
-  const waiting = answering && draft.trim() === '' && images.length === 0
+  const waiting = answering && draft.trim() === '' && images.length + grabs.length === 0
   const ask = `Ask ${PROVIDER_NAMES[providerOf(agent.model)]}`
   let placeholder = `${ask}, / for a command, ! for the shell`
   if (onShell === undefined) placeholder = `${ask}, or type / for a command`
@@ -723,7 +739,7 @@ export function ChatView({
         label={shellMode ? 'Run (Enter)' : 'Send (Enter)'}
         tip={shellMode ? 'Run · Enter' : 'Send · Enter'}
         tipSide="top"
-        disabled={off || (draft.trim() === '' && images.length === 0)}
+        disabled={off || (draft.trim() === '' && images.length + grabs.length === 0)}
         onClick={() => submit()}
         variant="default"
       >
@@ -828,6 +844,14 @@ export function ChatView({
               className="px-4 pt-3.5"
               onRemove={(i) => {
                 setImages(images.filter((_, j) => j !== i))
+                field.current?.focus()
+              }}
+            />
+            <GrabChips
+              grabs={grabs}
+              className="px-4 pt-3.5"
+              onRemove={(i) => {
+                setGrabs(grabs.filter((_, j) => j !== i))
                 field.current?.focus()
               }}
             />

@@ -69,10 +69,14 @@ export type PageInput =
   | { kind: 'text'; text: string }
   | { kind: 'copy'; cut: boolean }
   | { kind: 'pick'; index: number }
+  /** The user points at an element for the agent (use-grab.ts): the page is told nothing. */
+  | { kind: 'grab'; event: 'over' | 'take' | 'off'; x: number; y: number }
 
 /** Adds `next`, a move or a scroll joining the same one just before it. */
 export function joined(waiting: PageInput[], next: PageInput): PageInput[] {
   const last = waiting.at(-1)
+  if (last?.kind === 'grab' && next.kind === 'grab' && last.event === 'over')
+    if (next.event === 'over') return [...waiting.slice(0, -1), next]
   if (last?.kind === 'mouse' && next.kind === 'mouse' && last.event === next.event) {
     const rest = waiting.slice(0, -1)
     if (next.event === 'mouseMoved') return [...rest, next]

@@ -119,6 +119,7 @@ branding.
   and come back on a new page stop, a new wait or a new finished turn. "Needs you", under
   Search, holds the ink count of unread rows; ⌘0 (or a click on it) goes to the next one in
   sidebar order, wrapping, and says "Nothing needs you" for a moment when none is left.
+  No card pops up over the app for any of it.
   Right-click Park puts a workspace aside: parked rows sit in a "Parked" group at the foot of
   their project, folded by default with its count, and never count, flash or tint. Sending a
   message unparks. Park is the catalog's `paused` flag (kept like the name); what was seen is
@@ -147,6 +148,15 @@ branding.
   panel's width), never a component taken out of it. An agent working in a page does not
   bring the Browser: a `point` does, as does a finished turn or a question about that page.
   Nothing follows the agent, no code is shown. The addresses of local servers in an answer are links into it.
+- **The user points at the page too.** Over a page of this Mac, holding ⌘ rings the element under
+  the pointer with its plain name ("Pay" button); ⌘-click takes it into the workspace's chat as
+  a chip in the composer, which takes the keyboard. Several can go in one message, × drops one,
+  nothing is sent by itself, and the page never hears the click. The bar's button does the same
+  for one click, without the key. The user only ever reads the name. The agent gets a short
+  block (`chat/grab.ts`): address, target for the `browser` tool, look, trimmed HTML, and in a
+  React dev build the components with their file and line, or none, never a guess. It is bounded
+  and marked as page content, not the user's words; what is typed in a field never goes in it.
+  The transcript shows the chips, after a reload too. Pages Chrome does not draw don't offer it.
 - **Sub-workspaces live in the sidebar.** A workspace a chat starts with logit's MCP
   (`workspace_create`) is a full row right under the workspace that started it, indented
   behind a hairline elbow (no colour bars, no avatars), its own children under it the same

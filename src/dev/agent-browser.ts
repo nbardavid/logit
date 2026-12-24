@@ -8,6 +8,7 @@ import actScript from '../../src-tauri/src/page/act.js?raw'
 import findScript from '../../src-tauri/src/page/find.js?raw'
 import pointScript from '../../src-tauri/src/page/point.js?raw'
 import { BROWSER_TOOL, POINT_TOOL } from '../chat/agent-browser'
+import { withGrabs } from '../chat/grab'
 import {
   assistant,
   initAnswer,
@@ -147,7 +148,16 @@ export const AGENT_HOSTED = {
 export const AGENT_LINES = [
   initAnswer(AGENT_CHAT),
   systemInit('session-browser', 'claude-opus-5-5'),
-  sent('browser-1', 'Does the pay button still take two clicks?'),
+  sent(
+    'browser-1',
+    withGrabs('Does this still take two clicks?', [
+      {
+        about: `page: ${PAGE}\ntarget: e4 or button\nhtml: <button type="button">Pay $48</button>`,
+        kind: 'button',
+        name: 'Pay $48',
+      },
+    ])
+  ),
   LIVE,
 ]
 

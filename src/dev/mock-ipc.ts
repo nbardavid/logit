@@ -6,7 +6,7 @@
 //   (start profiling), `?long` long names, many tabs and files (truncation), and coral's report
 //   at every limit;
 // - `?restart` a host from an older protocol holding work (the restart bar), `?update` a
-//   release waiting (the pill), `?attention` a chat asking from another tab (the toast),
+//   release waiting (the pill),
 //   `?fail` a failing call (the error toast: Setup › Write it with a chat), `?question` the
 //   busy chat asks two questions (one multi-select) with AskUserQuestion, `?question=long` one
 //   question at every limit (long question, long labels and descriptions, four options),
@@ -60,7 +60,8 @@
 //   finishes, a page then a server breaks, a PR is ready. The user's part plays by itself, or
 //   do it sooner: send, answer, merge. Type or scroll up to see it hold back;
 //   `&chrome` draws that page as Chrome sends it, `&chrome=fail` when it does not open
-//   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there);
+//   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there), where
+//   ⌘ or the bar's button takes an element into the prompt;
 //   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
 //   (pairing shows a code, a phone scans it 8 s later), a relay and two phones (src/dev/mobile.ts);
 // - `?gallery` shows the UI primitives and `?blocks` every report block (src/dev/blocks.tsx)
@@ -124,7 +125,6 @@ import {
   localOutput,
   LONG_QUESTION_ASK,
   longFixture,
-  NOTES_ASK,
   previewAnswer,
   PRS,
   QUESTION_ASK,
@@ -798,8 +798,6 @@ function handle(cmd: string, args: Args): unknown {
         )
       if (args.start === null && args.id === TOUR_CHAT)
         void playTour(hostList.chats, reports, (l) => chats.get(TOUR_CHAT)?.onmessage(l))
-      if (flags.has('attention') && args.id === 'chat-notes')
-        setTimeout(() => channel.onmessage(NOTES_ASK), 1500)
       return null
     }
     case 'setup_ran': {

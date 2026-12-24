@@ -38,19 +38,31 @@ const shown = (el) => {
 /** The part a person sees: a styled checkbox hides its input, its label stands for it. */
 const seenPart = (el) => (shown(el) ? el : ([...(el.labels ?? [])].find(shown) ?? null))
 
-/** What a thing may be called, the way it is best named first. */
-const namesOf = (el) => {
+/** What is drawn at a point, open shadow roots included. */
+const at = (x, y, doc = document) => {
+  let el = doc.elementFromPoint(x, y)
+  while (el?.shadowRoot) {
+    const inner = el.shadowRoot.elementFromPoint(x, y)
+    if (!inner || inner === el) break
+    el = inner
+  }
+  return el
+}
+
+/** What a thing may be called, the way it is best named first; `read` gives an element's words. */
+const namesOf = (el, read = (n) => n.innerText) => {
   const by = (el.getAttribute('aria-labelledby') ?? '')
     .split(/\s+/)
-    .map((id) => (id === '' ? '' : el.getRootNode().getElementById?.(id)?.textContent))
+    .map((id) => (id === '' ? null : el.getRootNode().getElementById?.(id)))
+    .map((n) => (n ? read(n) : ''))
     .join(' ')
   const button = el.localName === 'input' && /^(submit|button|reset)$/.test(el.type)
   return [
     by,
     el.getAttribute('aria-label'),
-    ...[...(el.labels ?? [])].map((l) => l.innerText),
+    ...[...(el.labels ?? [])].map((l) => read(l)),
     button ? el.value || el.type : null,
-    el.matches(FIELD) ? null : el.innerText,
+    el.matches(FIELD) ? null : read(el),
     el.getAttribute('placeholder'),
     el.getAttribute('alt'),
     el.getAttribute('title'),
@@ -150,3 +162,36 @@ const seenWords = () => [
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 /** How much smaller than life the page is drawn: our own marks keep their size on screen. */
 const life = () => 1 / (page.zoom || 1)
+
+const mark = (style) => {
+  const el = document.createElement('div')
+  Object.assign(el.style, style)
+  return el
+}
+/**
+ * A sheet over the whole page for our own marks, in the top layer, so nothing of the page (a
+ * dialog, a sticky bar) covers it; the pointer goes through. Styles are set from script: a
+ * page's CSP blocks <style>.
+ */
+const sheet = (name, ...marks) => {
+  const host = document.createElement(name)
+  host.setAttribute('popover', 'manual')
+  Object.assign(host.style, {
+    all: 'initial',
+    background: 'none',
+    border: '0',
+    height: '100%',
+    inset: '0',
+    margin: '0',
+    overflow: 'hidden',
+    padding: '0',
+    pointerEvents: 'none',
+    position: 'fixed',
+    width: '100%',
+    zIndex: '2147483647',
+  })
+  host.attachShadow({ mode: 'closed' }).append(...marks)
+  document.documentElement.append(host)
+  host.showPopover?.()
+  return host
+}

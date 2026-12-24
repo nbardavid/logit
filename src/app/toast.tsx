@@ -1,12 +1,8 @@
 import { XIcon } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
-import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
-
-import { dotClass } from './status-dot'
 
 /** "Error: Could not…" reads as "Could not…": the title already says it failed. */
 export const errorText = (error: unknown) => String(error).replace(/^(?:Error:\s*)+/i, '')
@@ -57,17 +53,6 @@ export function Toast({ children, className, onClose, role, timeout }: Props) {
   )
 }
 
-/** A chat asking for you while you look elsewhere. */
-export interface Attention {
-  chatId: string
-  projectId: string
-  workspaceId: string
-  title: string
-  /** What it asks: "Wants to run Bash", and the command. */
-  asks: { tool: string; what: string } | null
-  where: string
-}
-
 /** Something that failed: what was being done, and why it failed. */
 export interface Notice {
   title: string
@@ -76,69 +61,6 @@ export interface Notice {
 
 const TITLE = 'flex min-w-0 items-center gap-2 font-semibold'
 const TEXT = 'text-muted-foreground text-xs [overflow-wrap:anywhere]'
-
-/**
- * "Write the release notes" wants to run Bash: Open chat (⌘↩, wired in app.tsx) or Later.
- * Without `keyed` (the chat on screen has its own question, which ⌘↩ answers) no key opens it.
- */
-export function AttentionToast({
-  attention,
-  className,
-  keyed,
-  onClose,
-  onOpen,
-}: {
-  attention: Attention
-  className?: string
-  keyed: boolean
-  onOpen: () => void
-  onClose: () => void
-}) {
-  return (
-    <Toast role="status" className={className} onClose={onClose}>
-      {(close) => (
-        <>
-          <span className={TITLE}>
-            <span className={dotClass('waiting')} />
-            <span className="truncate">{attention.title}</span>
-          </span>
-          {attention.asks?.tool === 'AskUserQuestion' && (
-            <span className={cn(TEXT, 'text-foreground')}>Asks: {attention.asks.what}</span>
-          )}
-          {attention.asks && attention.asks.tool !== 'AskUserQuestion' && (
-            <span className={cn(TEXT, 'text-foreground')}>
-              Wants to run {attention.asks.tool}
-              {attention.asks.what !== '' && (
-                <>
-                  :{' '}
-                  <code className="bg-hover rounded-sm px-1 font-mono text-xs">
-                    {attention.asks.what}
-                  </code>
-                </>
-              )}
-            </span>
-          )}
-          <span className={TEXT}>{attention.where}</span>
-          <div className="mt-2 flex gap-1.5">
-            <Button
-              className={cn(keyed && 'pr-2')}
-              onClick={() => {
-                onOpen()
-                close()
-              }}
-            >
-              Open chat
-              {keyed && <Kbd onInk>⌘↩</Kbd>}
-            </Button>
-            <Button variant="outline" onClick={close}>
-              Later
-            </Button>
-          </div>
-        </>
-      )}
-    </Toast>
-  )
-}
 
 /** A failure: what was being done, and why; gone after 6s unless the pointer holds it. */
 export function NoticeToast({

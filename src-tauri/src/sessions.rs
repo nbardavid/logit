@@ -150,6 +150,8 @@ fn parse(file: &Path, id: &str, updated_at: u64, size_bytes: u64) -> Parsed {
             let text = content.as_str().or_else(|| {
                 content.as_array()?.iter().find(|b| b["type"] == "text")?["text"].as_str()
             });
+            // Its own words: what the user pointed at comes after them (src/chat/grab.ts).
+            let text = text.unwrap_or("").split("<grabbed>").next();
             let text = text.unwrap_or("").trim();
             if !text.is_empty() && !HARNESS.iter().any(|h| text.starts_with(h)) {
                 prompt = Some(text.chars().take(200).collect());
@@ -239,7 +241,11 @@ mod tests {
             &[
                 json!({ "type": "custom-title", "customTitle": "Mine" }),
                 user("/p/app", "<command-name>/clear</command-name>"),
-                user("/p/app", "fix the tests"),
+                user("/p/app", "<grabbed>\n1. button \"Pay\"\n</grabbed>"),
+                user(
+                    "/p/app",
+                    "fix the tests\n\n<grabbed>\n1. link \"Tests\"\n</grabbed>",
+                ),
                 json!({ "type": "ai-title", "aiTitle": "Auto" }),
             ],
             1_000,

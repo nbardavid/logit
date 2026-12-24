@@ -363,7 +363,7 @@ Built from the bases below (Components):
   Each workspace keeps the tabs the user opened (localStorage); the panel starts shut.
 - The Browser's bar (`browser-view.tsx`): Back, Forward, Reload, the address (quiet, no
   scheme; focused, the whole address selected: an address, a local server or a search, Enter
-  goes, Esc puts it back), the screen the page is on (its icon and width; a menu: Desktop
+  goes, Esc puts it back), Point at an element (a page of this Mac only), the screen the page is on (its icon and width; a menu: Desktop
   1240 × 1000, Wide desktop 1440, Large desktop, Tablet, Phone, Panel width), whole and zoomed down in the middle of the
   panel, tablet and phone with 16px around, Pages (the
   searchable list), Open in browser, Close. With no page, the address alone over a quiet hint;
@@ -377,6 +377,13 @@ Built from the bases below (Components):
   is zoomed down; a click or Esc clears it. In the chat it is one line, a crosshair, the
   sentence and the address, that points again when clicked. A local address in an answer is
   underlined and opens in the Browser.
+- The user pointing (`page/grab.js`, `use-grab.ts`): ⌘ held 180ms over a page of this Mac (a
+  shortcut never flashes it), or the bar's button pressed for one click, Esc letting it go. The
+  same ink ring and dark label as the agent's, without the dim: the name in white, the kind
+  fainter ("Pay" button), at the same size however far the page is zoomed down. The taken
+  elements are chips (`grab-chips.tsx`) over the composer's words: the pointer icon, the name
+  in ink, the kind in muted, ×; ⌫ in an empty prompt drops the last. Sent, the same chips
+  without × sit over the bubble; a queued row keeps the icon and a count.
 - The Pull request surface (`git-panel.tsx`): the PR as one line, a 6px dot, `#N`, `·` and its
   headline ("Checks failing", in `critical-ink` only when the merge is truly blocked; a
   loader while GitHub decides), then its title in `text-title`, a meta line (+/−, files,

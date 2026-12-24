@@ -5,6 +5,7 @@ import { type RefObject, useState } from 'react'
 
 import { ErrorLine } from '@/components/ui/error-line'
 
+import type { Grab } from '../chat/grab'
 import type { useArtifacts } from './use-artifacts'
 import type { BesideNow } from './use-beside'
 
@@ -49,6 +50,7 @@ export function RightPanel({
   errors,
   layout,
   now,
+  onGrab,
   panel,
   split,
   update,
@@ -64,6 +66,8 @@ export function RightPanel({
   layout: Layout
   update: (patch: Partial<Layout>) => void
   artifacts: ReturnType<typeof useArtifacts>
+  /** An element the user took in the Browser, for the chat. */
+  onGrab: (grab: Grab) => void
   /** The workspace's git panel, or undefined with no workspace. */
   panel: Omit<GitPanelProps, Owned> | undefined
 }) {
@@ -122,7 +126,15 @@ export function RightPanel({
   const native = local && ready !== false ? undefined : page?.url
   const loaded = useBrowser(native, placeholder, shown && native !== undefined)
   let cover = null
-  if (inChrome) cover = <ChromePage key={page.url} url={page.url} shown={open} />
+  /** The page whose next click takes an element for the chat. */
+  const [armedFor, setArmedFor] = useState<string | null>(null)
+  const grabbing = {
+    armed: page !== undefined && armedFor === page.url,
+    onArmed: (armed: boolean) => setArmedFor(armed && page ? page.url : null),
+    onGrab,
+  }
+  if (inChrome)
+    cover = <ChromePage key={page.url} url={page.url} shown={open} grabbing={grabbing} />
   else if (!nativePages && page)
     cover = isLocal(page.url) ? <PageFrame url={page.url} /> : <PageStandIn artifact={page} />
   else if (!loaded) cover = <div className="grid h-full place-items-center">{spinner}</div>
@@ -174,6 +186,7 @@ export function RightPanel({
                     onClose={artifacts.close}
                     placeholder={setPlaceholder}
                     cover={cover}
+                    grab={inChrome ? grabbing : undefined}
                   />
                   {broke !== undefined && (
                     <div className="bg-critical-wash animate-in fade-in flex-none border-t px-3 py-2 duration-160">
