@@ -309,6 +309,7 @@ impl Mapped {
                 caption: s.step.trim().to_string(),
                 before: s.before,
                 after: s.after,
+                notes: Vec::new(),
             })
             .collect();
         for chunk in steps.chunks(blocks::MAX_SCREEN_STEPS) {
@@ -804,6 +805,7 @@ pub fn save(
         for slot in blocks::images_in(blocks, list) {
             if let Some(path) = slot.path.take() {
                 let (src, ext) = image(worktree, &path, &slot.field())?;
+                blocks::notes_fit(&src, slot.notes, &slot.field())?;
                 let file = format!(
                     "{name}-{at}-{}-{}-{}.{ext}",
                     slot.block, slot.step, slot.side

@@ -356,7 +356,11 @@ mod tests {
         let (mut c, _rx) = chans(Path::new("/nonexistent/h.sock"));
         for op in ["chat_send", "servers_start", "", "term_open"] {
             let args = json!({ "ask": { "op": op } });
-            assert_eq!(call("phone_ask", &args, &mut c), Err(REFUSED.into()), "{op}");
+            assert_eq!(
+                call("phone_ask", &args, &mut c),
+                Err(REFUSED.into()),
+                "{op}"
+            );
         }
     }
 

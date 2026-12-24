@@ -13,6 +13,8 @@ export interface Zoom {
   steps: ScreenStep[]
   step: number
   side: 'before' | 'after'
+  /** Where a clip with notes was being watched: it goes on from there. */
+  at?: number
   /** The same steps by file path, when they were named so: how notes on them say which. */
   files?: readonly ScreenStep[]
 }

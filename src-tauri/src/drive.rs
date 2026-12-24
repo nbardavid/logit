@@ -14,6 +14,7 @@ use tauri::{AppHandle, Url, Webview};
 
 use crate::browser::{self, Size};
 use crate::chrome;
+use crate::film::{self, Film, Filmed};
 
 /// Under the host's own wait for the window's answer (`ASK_WAIT`): what is left is said.
 const BUDGET: Duration = Duration::from_secs(50);
@@ -41,6 +42,8 @@ pub struct Step {
     pub ms: u64,
     /// Where a screenshot is kept, or what an upload sends: a full path, checked by the caller.
     pub path: String,
+    /// What the film under way says from this step on.
+    pub note: Option<String>,
     /// The step as it came: the page reads its own options from it.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
@@ -154,6 +157,60 @@ impl Surface {
     }
 }
 
+impl Surface {
+    /// The page's film under way.
+    fn film(&self) -> Option<Arc<Film>> {
+        match self {
+            Surface::Chrome(work) => work.chrome.filming(&work.label),
+            Surface::Web(..) => None,
+        }
+    }
+
+    fn record(&self) -> Result<(), String> {
+        match self {
+            Surface::Chrome(work) => {
+                let file = shot_file("mp4")?;
+                work.chrome.film(&work.label, file.into())
+            }
+            Surface::Web(..) => Err("filming a page needs Chrome on this Mac".into()),
+        }
+    }
+
+    /// Ends the film under way.
+    fn stop(&self) -> Result<Filmed, String> {
+        let film = match self {
+            Surface::Chrome(work) => work.chrome.filmed(&work.label),
+            Surface::Web(..) => None,
+        };
+        film.ok_or(NO_FILM)?.stop()
+    }
+}
+
+/// A film as the agent hears of it: how long, how heavy, and the step that shows it.
+fn told(filmed: &Filmed, to: &str) -> Result<String, String> {
+    let moved = std::fs::copy(&filmed.file, to);
+    let _ = std::fs::remove_file(&filmed.file);
+    let bytes = moved.map_err(|e| format!("{to}: {e}"))?;
+    let mut said = format!("{:.1} s, {} KB.", filmed.seconds, bytes / 1024);
+    if filmed.cut {
+        said += &format!(
+            " It is full at {} s: what came after is not in it.",
+            film::LONGEST
+        );
+    }
+    if filmed.lost > 0 {
+        said += &format!(
+            " It holds no more notes: the last {} are left out.",
+            filmed.lost
+        );
+    }
+    let step = json!({ "caption": "…", "after": to, "notes": filmed.notes });
+    said += &format!(" Show it as this step of a screens block, its caption written: {step}");
+    Ok(said)
+}
+
+const NO_FILM: &str = "nothing is being filmed here: start with {do: record}";
+
 struct Page {
     on: Surface,
     /// The last console line reported, so each error is told once.
@@ -260,8 +317,55 @@ impl Page {
         }
     }
 
+    /// Runs `step`, its place marked in the film under way.
+    fn filmed(&mut self, step: &Step, raw: &Value, end: Instant) -> Value {
+        if step.kind == "record" {
+            return self.record(step, end);
+        }
+        let film = self.on.film();
+        let note = step.note.clone().filter(|n| !n.is_empty());
+        if film.is_none() && note.is_some() {
+            return failed(NO_FILM);
+        }
+        if let Some(film) = film.filter(|_| step.kind != "stop") {
+            let for_words = !step.target.is_empty() || !step.text.is_empty();
+            film.step(film::budget(&step.kind, note.is_some(), for_words), note);
+            let result = self.step(step, raw, end);
+            if result["ok"] != true {
+                film.unsaid();
+            }
+            return result;
+        }
+        self.step(step, raw, end)
+    }
+
+    /// Films from here on, its first picture there before anything else happens.
+    fn record(&mut self, step: &Step, end: Instant) -> Value {
+        if let Err(away) = self.local() {
+            return away;
+        }
+        if let Err(e) = self.on.record() {
+            return failed(&e);
+        }
+        if let Some(film) = self.on.film() {
+            film.step(
+                film::budget("record", step.note.is_some(), false),
+                step.note.clone(),
+            );
+        }
+        let until = (Instant::now() + SETTLE).min(end);
+        while Instant::now() < until && !self.on.film().is_some_and(|f| f.rolls()) {
+            std::thread::sleep(POLL);
+        }
+        ok("")
+    }
+
     fn step(&mut self, step: &Step, raw: &Value, end: Instant) -> Value {
         match step.kind.as_str() {
+            "stop" => match self.on.stop().and_then(|f| told(&f, &step.path)) {
+                Ok(said) => ok(&said),
+                Err(e) => failed(&e),
+            },
             "point" => match self.pointed(&format!(
                 "point({}, {})",
                 // No target puts the page back.
@@ -637,17 +741,20 @@ fn run(
                 break;
             }
             let step: Step = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
-            let result = page.step(&step, raw, end);
+            let result = page.filmed(&step, raw, end);
             left -= 1;
             let fine = result["ok"] == true;
             done.push(result);
             if !fine {
                 break;
             }
-            if !matches!(step.kind.as_str(), "read" | "logs" | "screenshot") {
+            if !matches!(step.kind.as_str(), "read" | "logs" | "screenshot" | "stop") {
                 page.settle(SETTLE);
             }
         }
+    }
+    if let Some(film) = page.on.film() {
+        film.rest();
     }
     let now = page.settle(Duration::ZERO).unwrap_or_default();
     let away = done.last().and_then(|r| r.get("away")).cloned();
@@ -784,5 +891,48 @@ mod tests {
         chrome.leave();
         let _ = std::fs::remove_dir_all(&profile);
         let _ = std::fs::remove_file(&shot);
+    }
+
+    /// A film of the same page, over two calls: `cargo test drive -- --ignored`.
+    #[test]
+    #[ignore = "starts Chrome"]
+    fn an_agent_films_what_it_does() {
+        let url = chrome::tests::serve();
+        let profile = std::env::temp_dir().join("logit-film-test");
+        let _ = std::fs::remove_dir_all(&profile);
+        let clip = std::env::temp_dir().join("logit-film-test.mp4");
+        let _ = std::fs::remove_file(&clip);
+        let chrome = Arc::new(chrome::Chrome::default());
+        let call = |steps: &[Value]| {
+            let work = chrome::Work::begin(chrome.clone(), &profile, "a", &url).unwrap();
+            let end = Instant::now() + Duration::from_secs(40);
+            let said = run(Surface::Chrome(work), &url, None, steps, end).unwrap();
+            println!("{said:#}");
+            said
+        };
+        let early = call(&[json!({ "do": "click", "target": "Pay", "note": "You pay." })]);
+        assert_eq!(early["steps"][0]["error"], NO_FILM);
+        call(&[
+            json!({ "do": "record", "note": "The form is empty." }),
+            json!({ "do": "type", "target": "input", "text": "Ada", "note": "You write a name." }),
+            json!({ "do": "click", "target": "Nowhere", "note": "This never happens." }),
+        ]);
+        // The agent thinks: none of it is in the film.
+        std::thread::sleep(Duration::from_secs(5));
+        let said = call(&[
+            json!({ "do": "select", "target": "select", "text": "Two", "note": "You pick the second one." }),
+            json!({ "do": "stop", "path": clip }),
+        ]);
+        let said = said["steps"][1]["text"].as_str().unwrap();
+        let step: Value = serde_json::from_str(&said[said.find('{').unwrap()..]).unwrap();
+        let notes: Vec<crate::blocks::ClipNote> =
+            serde_json::from_value(step["notes"].clone()).unwrap();
+        assert_eq!(notes.len(), 3, "{notes:?}");
+        assert!(notes[0].at < 0.01 && notes.windows(2).all(|w| w[1].at > w[0].at));
+        let length = film::length(&clip).unwrap();
+        assert!(length > notes[2].at && length < 5.0, "{length}");
+        chrome.leave();
+        let _ = std::fs::remove_dir_all(&profile);
+        let _ = std::fs::remove_file(&clip);
     }
 }

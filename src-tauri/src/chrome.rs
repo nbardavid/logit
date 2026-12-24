@@ -22,6 +22,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State, Url};
 
 use crate::browser::{self, Bounds, Size};
+use crate::film::{self, Film};
 
 const APPS: [&str; 4] = [
     "Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -315,6 +316,11 @@ impl Tab {
     }
 }
 
+struct Filming {
+    session: String,
+    film: Arc<Film>,
+}
+
 #[derive(Default)]
 pub struct Chrome {
     app: Option<AppHandle>,
@@ -324,6 +330,8 @@ pub struct Chrome {
     sizes: Mutex<HashMap<String, Size>>,
     /// Where each page closed for room or for rest was, to open it there again.
     places: Mutex<HashMap<String, String>>,
+    /// The films under way, each with a session of its own on its page.
+    films: Mutex<HashMap<String, Filming>>,
     clock: AtomicU64,
     /// One page made, or Chrome sent away, at a time.
     making: Mutex<()>,
@@ -492,6 +500,7 @@ impl Chrome {
             }
             *running = None;
             lock(&self.tabs).clear();
+            lock(&self.films).clear();
         }
         self.emit("browser-gone", json!({}));
     }
@@ -789,6 +798,7 @@ impl Chrome {
 
     pub fn close(self: &Arc<Self>, label: &str) {
         lock(&self.places).remove(label);
+        self.filmed(label);
         let Some(tab) = lock(&self.tabs).remove(label) else {
             return;
         };
@@ -825,6 +835,56 @@ impl Chrome {
         }
         let taken = wire.call(&session, "Page.captureScreenshot", asked)?;
         decode(&taken["data"]).ok_or_else(|| "the page could not be pictured".into())
+    }
+
+    /// Films page `label` into `file` until `filmed`; a film already under way there is dropped.
+    /// It has its own session: what the panel shows of the page changes nothing to it.
+    pub fn film(&self, label: &str, file: PathBuf) -> Result<(), String> {
+        let (wire, _) = self.top(label).ok_or("the page is closed")?;
+        let (target, page) = {
+            let tabs = lock(&self.tabs);
+            let tab = tabs.get(label).ok_or("the page is closed")?;
+            let view = tab.top().ok_or("the page is closed")?;
+            (view.target, tab.laid().0)
+        };
+        let attached = wire.call(
+            "",
+            "Target.attachToTarget",
+            json!({ "targetId": target, "flatten": true }),
+        )?;
+        let session = attached["sessionId"].as_str().unwrap_or_default();
+        let (on, theirs) = (wire.clone(), session.to_string());
+        let film = Film::start(file, move || {
+            on.post(
+                "",
+                "Target.detachFromTarget",
+                json!({ "sessionId": theirs }),
+            );
+        });
+        let filming = Filming {
+            session: session.to_string(),
+            film: Arc::new(film),
+        };
+        lock(&self.films).insert(label.to_string(), filming);
+        let (width, height) = film::scaled(page, DENSITY);
+        let cast =
+            json!({ "format": "jpeg", "quality": 90, "maxWidth": width, "maxHeight": height });
+        wire.call(session, "Page.enable", json!({}))
+            .and_then(|_| wire.call(session, "Page.startScreencast", cast))
+            .map(|_| ())
+            .inspect_err(|_| {
+                self.filmed(label);
+            })
+    }
+
+    /// The film under way in page `label`.
+    pub fn filming(&self, label: &str) -> Option<Arc<Film>> {
+        lock(&self.films).get(label).map(|f| f.film.clone())
+    }
+
+    /// The same, taken away from the page: it films nothing more.
+    pub fn filmed(&self, label: &str) -> Option<Arc<Film>> {
+        lock(&self.films).remove(label).map(|f| f.film)
     }
 
     fn input(&self, label: &str, inputs: Vec<Input>) {
@@ -874,6 +934,23 @@ impl Chrome {
     }
 
     fn heard(self: &Arc<Self>, wire: &Arc<Wire>, method: &str, session: &str, params: &Value) {
+        let film = lock(&self.films)
+            .values()
+            .find(|f| f.session == session)
+            .map(|f| f.film.clone());
+        if let Some(film) = film {
+            // The page's other events come through its own session too.
+            if let (true, Some(picture)) =
+                (method == "Page.screencastFrame", decode(&params["data"]))
+            {
+                let (wire, session) = (wire.clone(), session.to_string());
+                let ack = json!({ "sessionId": params["sessionId"] });
+                film.picture(picture, move || {
+                    wire.post(&session, "Page.screencastFrameAck", ack);
+                });
+            }
+            return;
+        }
         let on = || self.label_of(|v| v.session == session);
         match method {
             "Page.screencastFrame" => {

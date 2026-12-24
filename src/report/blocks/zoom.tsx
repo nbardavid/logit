@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import type { ScreenStep } from './types'
 
 import { isClip } from './media'
+import { type ClipKeys, LargeClip } from './noted-clip'
 import { type Pin, Pins, written } from './pins'
 import { has, type Zoom } from './primitives'
 
@@ -82,6 +83,7 @@ export function ZoomedShot({
   const [actual, setActual] = useState(false)
   // Opens on the screen itself: no control lights up under the pointer that opened it.
   const body = useRef<HTMLDivElement>(null)
+  const film = useRef<ClipKeys>(null)
   const picture = useRef<HTMLImageElement>(null)
   // Notes by screen: they stay while the viewer goes from one to the next.
   const [notes, setNotes] = useState<Record<string, Pin[]>>({})
@@ -96,6 +98,9 @@ export function ZoomedShot({
   const steps = zoom.steps.length
   const spot = `${zoom.step}:${zoom.side}`
   const clip = src !== undefined && isClip(src)
+  // A clip with notes has its own moments to go through, and its own keys for them.
+  const notesOf = clip && sides.length === 1 ? (screen.notes ?? []) : []
+  const told = notesOf.length > 0
   const canNote = onAnnotate !== undefined && src !== undefined && !clip
   const shots = annotated(zoom, notes)
   const count = shots.reduce((n, s) => n + s.pins.length, 0)
@@ -107,7 +112,7 @@ export function ZoomedShot({
     setActual(false)
     setEditing(null)
     setLeaving(false)
-    onZoom(next)
+    onZoom({ ...next, at: undefined })
   }
   const toggle = () => {
     setEditing(null)
@@ -128,6 +133,8 @@ export function ZoomedShot({
   else if (noting && canNote) hint = 'Click where it matters, then say what should change'
   else
     hint = [
+      told && '↑ ↓ moments',
+      told && 'Space plays',
       sides.length > 1 && '← → before / after',
       steps > 1 && (sides.length > 1 ? '↑ ↓ steps' : `← → ${onPick ? 'options' : 'steps'}`),
     ]
@@ -149,7 +156,13 @@ export function ZoomedShot({
             // Skips the question under it: never from here.
           } else if (key === 'Enter' && onPick && !(e.target as Element).closest('button')) pick()
           else if (key === 'c' && plain && canNote) toggle()
-          else if (key === ' ' && clip && !(e.target as Element).closest('button, video')) {
+          else if (told && (key === 'ArrowUp' || key === 'ArrowDown'))
+            film.current?.step(key === 'ArrowDown' ? 1 : -1)
+          else if (told && key === ' ') {
+            // A button in focus keeps its Space.
+            if ((e.target as Element).closest('button')) return
+            film.current?.toggle()
+          } else if (key === ' ' && clip && !(e.target as Element).closest('button, video')) {
             const video = body.current?.querySelector('video')
             if (video?.paused === true) video.play().catch(() => {})
             else video?.pause()
@@ -227,7 +240,17 @@ export function ZoomedShot({
             !actual && 'grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center'
           )}
         >
-          {clip && (
+          {told && src !== undefined && (
+            <LargeClip
+              key={spot}
+              src={src}
+              alt={screen.caption}
+              notes={notesOf}
+              at={zoom.at}
+              keys={film}
+            />
+          )}
+          {clip && !told && (
             <video
               key={spot}
               src={src}

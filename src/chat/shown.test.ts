@@ -56,6 +56,33 @@ test('the kinds an agent may send map onto blocks; anything else is left out', (
   expect(shownBlocks({ blocks: 'nope' })).toEqual([])
 })
 
+test('a clip keeps its notes, without the ones that say nothing', () => {
+  const step = { after: 'demo.mp4', caption: 'In action' }
+  const notes = [
+    { at: 0, text: ' It asks. ' },
+    { at: 2.5, text: 'You answer.' },
+    { at: 'soon', text: 'x' },
+    { at: 4, text: ' ' },
+  ]
+  expect(shownBlocks({ blocks: [{ kind: 'screens', steps: [{ ...step, notes }] }] })).toEqual([
+    {
+      kind: 'screens',
+      steps: [
+        {
+          ...step,
+          notes: [
+            { at: 0, text: 'It asks.' },
+            { at: 2.5, text: 'You answer.' },
+          ],
+        },
+      ],
+    },
+  ])
+  expect(shownBlocks({ blocks: [{ kind: 'screens', steps: [{ ...step, notes: 'x' }] }] })).toEqual([
+    { kind: 'screens', steps: [step] },
+  ])
+})
+
 test('a show call stands as its blocks once it went through; in flight or refused, a tool row', () => {
   const blocks = { blocks: [{ items: ['Merge'], kind: 'left' }] }
   expect(isShown(call(blocks, ok))).toBe(true)
