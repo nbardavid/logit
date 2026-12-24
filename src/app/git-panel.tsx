@@ -17,6 +17,8 @@ import { TextLink } from '@/components/ui/text-link'
 import { Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
+import type { BesideView } from './beside'
+import type { PanelView, Surface } from './browser-tabs'
 import type { BranchState, FileChange } from './use-git'
 
 import { announceMerged } from '../cards/pr-store'
@@ -31,7 +33,6 @@ import {
   uncommittedRefusal,
 } from '../git/pr'
 import { REPORT_STATE, type ReportState } from '../model/report'
-import { isBrowser, type PanelView, type Surface } from './browser-tabs'
 import { NoPage } from './browser-view'
 import { EnterScope, In } from './enter'
 import { Empty, type FileActions, FileList } from './file-list'
@@ -73,8 +74,11 @@ export interface GitPanelProps {
   setup: ReactNode
   /** The workspace's artifacts: how many, and whether one waits unread (the tab's dot). */
   artifacts: { count: number; unread: boolean }
-  /** What the panel shows; null with no surface open (the "Open a surface" list). */
-  view: PanelView | null
+  /** What the panel shows: `servers` is the dock alone, null no surface open (the "Open a
+   * surface" list). */
+  view: BesideView | null
+  /** A surface that has something for the user, and could not come forward. */
+  waits: Surface | null
   onView: (view: PanelView) => void
   /** An address typed in the Browser with no page: open it. */
   onVisit: (url: string) => void
@@ -528,14 +532,24 @@ export function GitPanel(props: GitPanelProps) {
         />
       </span>
     )
-  const pageCue = props.artifacts.unread && !isBrowser(shown) && shown !== 'artifacts' && (
+  const pageCue = props.artifacts.unread && surfaces.active !== 'browser' && (
     <span className="swap-in flex">
       <Dot tone="done" label="New" />
     </span>
   )
   const cues: SurfaceCues = {
     count: { browser: props.artifacts.count, git: changes?.length ?? 0 },
-    cue: { browser: pageCue, report: reportCue },
+    cue: {
+      browser: pageCue,
+      report: reportCue,
+      ...(props.waits !== null && {
+        [props.waits]: (
+          <span className="swap-in flex">
+            <Dot tone="done" label="Ready to look at" />
+          </span>
+        ),
+      }),
+    },
     disabled: new Set(report === null ? ['report'] : []),
   }
   const askSeen = useRef(0)
@@ -582,7 +596,8 @@ export function GitPanel(props: GitPanelProps) {
     // The right panel's sheet: white, inset from the ground like the chat's.
     <aside
       className="bg-background shadow-sheet @container flex min-h-0 flex-none flex-col overflow-hidden rounded-xl"
-      aria-label="Git"
+      aria-label="Right panel"
+      data-beside
       style={{ width }}
     >
       <div
@@ -609,7 +624,10 @@ export function GitPanel(props: GitPanelProps) {
         </div>
         <AddSurface
           cues={cues}
-          dot={props.artifacts.unread && !surfaces.tabs.includes('browser')}
+          dot={
+            (props.artifacts.unread && !surfaces.tabs.includes('browser')) ||
+            (props.waits !== null && !surfaces.tabs.includes(props.waits))
+          }
           onOpen={surfaces.show}
         />
       </div>
@@ -623,7 +641,7 @@ export function GitPanel(props: GitPanelProps) {
           <OpenSurface cues={cues} onOpen={surfaces.show} />
         </div>
       )}
-      {isBrowser(shown) && (
+      {typeof shown === 'object' && shown !== null && (
         <div key={`${path ?? ''}:browser`} className="nav-in flex min-h-0 flex-1 flex-col">
           {props.browser}
         </div>
@@ -635,9 +653,9 @@ export function GitPanel(props: GitPanelProps) {
       )}
       {/* A fresh container per workspace and view: WKWebView kept painting the old one. */}
       <div
-        key={`${path ?? ''}:list:${isBrowser(shown) ? 'browser' : String(shown)}`}
+        key={`${path ?? ''}:list:${typeof shown === 'object' ? 'browser' : shown}`}
         className="nav-in min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4"
-        hidden={shown === null || shown === 'artifacts' || isBrowser(shown) || shown === 'report'}
+        hidden={shown !== 'changes' && shown !== 'checks'}
       >
         {/* A workspace or view shown draws at once; what arrives after (the list, a PR) fades in. */}
         <EnterScope>
@@ -681,7 +699,7 @@ export function GitPanel(props: GitPanelProps) {
           </div>
         </EnterScope>
       </div>
-      {!isBrowser(shown) && setup}
+      {typeof shown !== 'object' || shown === null ? setup : null}
     </aside>
   )
 }

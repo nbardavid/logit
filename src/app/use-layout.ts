@@ -2,19 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 
 export interface Layout {
   sideOpen: boolean
-  gitOpen: boolean
   /** Null until the sidebar is dragged: it then follows the window (`SIDE_WIDTH`). */
   sideWidth: number | null
   /** Null until the panel is dragged: it then follows the window (`GIT_WIDTH`). */
   gitWidth: number | null
-  /** The panel's width while it shows the task page or a published page; null gives it 40% of
-   * the area right of the sidebar, at most 560px (`splitWidth`). */
+  /** The panel's width while it shows the task page or a published page; null gives it what the
+   * chat's column leaves (`splitWidth`). */
   splitWidth: number | null
 }
 
 const KEY = 'logit.layout'
 const DEFAULTS: Layout = {
-  gitOpen: true,
   gitWidth: null,
   sideOpen: true,
   sideWidth: null,
@@ -28,21 +26,29 @@ export const LIMITS = {
 /** The panels' widths until dragged: a share of the window, within reason. */
 export const SIDE_WIDTH = 'clamp(220px, 18vw, 260px)'
 export const GIT_WIDTH = 'clamp(280px, 24vw, 420px)'
-const between = (min: number, share: number, max: number, of = window.innerWidth) =>
-  Math.min(max, Math.max(min, Math.round(of * share)))
+const between = (min: number, share: number, max: number) =>
+  Math.min(max, Math.max(min, Math.round(window.innerWidth * share)))
 /** The same in pixels, for the splitters to say. */
 export const sideWidthNow = () => between(220, 0.18, 260)
 export const gitWidthNow = () => between(280, 0.24, 420)
 /**
  * A page's width until dragged: 40% of the area right of the sidebar (`side` px, its hairline
- * included), at most 560px, so the chat beside it keeps the room to read; as CSS and in px.
+ * included), at most 560px, and no more than the chat's column leaves (728px and the three gaps)
+ * while that is 400px or more: the panel coming or going then wraps no line of the chat's text
+ * again. As CSS and in px.
  */
 export const SPLIT_SHARE = 0.4
 export const SPLIT_MAX = 560
+const SPLIT_ROOM = 400
+const COLUMN = 728
+const GAP = 10
 export const splitWidth = (side: string) =>
-  `clamp(${LIMITS.split[0]}px, (100vw - ${side}) * ${SPLIT_SHARE}, ${SPLIT_MAX}px)`
-export const splitWidthNow = (side: number) =>
-  between(LIMITS.split[0], SPLIT_SHARE, SPLIT_MAX, window.innerWidth - side)
+  `clamp(${LIMITS.split[0]}px, min((100vw - ${side}) * ${SPLIT_SHARE}, max(${SPLIT_ROOM}px, 100vw - ${side} - ${COLUMN}px - 3 * var(--gap))), ${SPLIT_MAX}px)`
+export const splitWidthNow = (side: number, windowWidth = window.innerWidth) => {
+  const area = windowWidth - side
+  const wanted = Math.min(area * SPLIT_SHARE, Math.max(SPLIT_ROOM, area - COLUMN - 3 * GAP))
+  return Math.min(SPLIT_MAX, Math.max(LIMITS.split[0], Math.round(wanted)))
+}
 /** What earlier versions saved as the default widths: a width equal to one was never dragged. */
 const OLD_GIT_DEFAULT = 280
 const OLD_SIDE_DEFAULTS = new Set([232, 260])

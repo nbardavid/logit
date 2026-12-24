@@ -6,6 +6,7 @@ test('a pinned column goes back to its bottom on any resize; an unpinned one sta
   let fire = () => {}
   const watched: unknown[] = []
   let disconnected = false
+  let resized = 0
   class FakeObserver {
     constructor(callback: () => void) {
       fire = callback
@@ -24,6 +25,7 @@ test('a pinned column goes back to its bottom on any resize; an unpinned one sta
     scroller,
     content,
     () => pinned,
+    () => (resized += 1),
     FakeObserver as unknown as typeof ResizeObserver
   )
   expect(watched).toEqual([scroller, content])
@@ -33,6 +35,8 @@ test('a pinned column goes back to its bottom on any resize; an unpinned one sta
   scroller.scrollTop = 100
   fire()
   expect(scroller.scrollTop).toBe(100)
+  // The line being read is held by whoever knows it.
+  expect(resized).toBe(1)
   stop()
   expect(disconnected).toBe(true)
 })

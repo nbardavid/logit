@@ -53,7 +53,7 @@ import { ImageStrip } from './image-strip'
 import { useLoaderChoice } from './loader-choice'
 import { MentionCode, MentionLink, PointLine } from './mentions'
 import { AskedRecord, askedText, QuestionBar, useInView } from './question-line'
-import { LatestButton, useLeftSpot, useScrollMemory } from './scroll-memory'
+import { LatestButton, readingLine, useLeftSpot, useScrollMemory } from './scroll-memory'
 import { SeenImages } from './seen-images'
 import { ShownBlocks } from './shown-blocks'
 import { useSmoothText } from './smooth-text'
@@ -835,16 +835,19 @@ interface Props {
 
 /**
  * Keeps a pinned column at its bottom when it or its content changes size: a composer that
- * grows, a shorter window, a block that unfolds. Returns the disconnect.
+ * grows, a shorter window, a block that unfolds. `resized` runs when it isn't pinned. Returns the
+ * disconnect.
  */
 export function stickToBottom(
   scroller: { scrollTop: number; scrollHeight: number } & Element,
   content: Element,
   pinned: () => boolean,
+  resized: () => void = () => {},
   Observer: typeof ResizeObserver = ResizeObserver
 ): () => void {
   const observer = new Observer(() => {
     if (pinned()) scroller.scrollTop = scroller.scrollHeight
+    else resized()
   })
   observer.observe(scroller)
   observer.observe(content)
@@ -900,6 +903,7 @@ export const Transcript = memo(function Transcript({
   // The column's size at the last scroll event: tells a reader's scroll from a resize's.
   const size = useRef({ clientHeight: 0, scrollHeight: 0 })
   const [following, setFollowing] = useState(left === null)
+  const [line] = useState(() => readingLine(() => scroller.current))
   const working = state.status === 'working' || state.status === 'starting'
   const permission = state.pending[0]
 
@@ -922,8 +926,18 @@ export const Transcript = memo(function Transcript({
   useEffect(() => {
     const el = scroller.current
     const inner = content.current
-    if (el && inner) return stickToBottom(el, inner, () => pinned.current)
-  }, [])
+    if (!el || !inner) return
+    const stop = stickToBottom(
+      el,
+      inner,
+      () => pinned.current,
+      () => line.restore(true)
+    )
+    return () => {
+      stop()
+      line.stop()
+    }
+  }, [line])
 
   const last = state.turns.at(-1)
   const streamingText = last?.role === 'assistant' && last.blocks.at(-1)?.kind === 'text'
@@ -987,21 +1001,26 @@ export const Transcript = memo(function Transcript({
   return (
     // What was there when the chat came back shows at once; only what arrives rises in.
     <EnterScope quiet={first}>
-      <div className="@container relative flex min-h-0 flex-1 flex-col">
+      <div className="@container relative flex min-h-0 flex-1 flex-col" data-rides>
         {/* Everything in the chat reads as text (I-beam, selectable); its buttons keep the hand. */}
         <div
           className="min-h-0 flex-1 cursor-text overflow-auto select-text"
           ref={scroller}
+          // Scrolled up, the user is reading back: nothing opens beside them (use-busy.ts).
+          data-reading-back={following ? undefined : ''}
           onScroll={(e) => {
             const el = e.currentTarget
             pinned.current = pinnedAfterScroll(pinned.current, size.current, el)
             size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
             setFollowing(pinned.current)
             keep()
+            if (pinned.current) line.restore(false)
+            line.mark()
           }}
         >
           <div
             ref={content}
+            data-column
             className={cn(
               'mx-auto flex max-w-[728px] flex-col gap-6 px-6 pt-8 pb-8 select-text',
               empty && 'min-h-full'

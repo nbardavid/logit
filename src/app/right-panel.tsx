@@ -1,8 +1,12 @@
 // The right panel: the git panel's lists, or a page (an artifact) at its own wider width. A
-// workspace with a task page splits the area with its chat instead, whatever the tab.
-import { useState } from 'react'
+// workspace with a task page splits the area with its chat instead, whatever the tab. When it
+// opens and on what is the rule's (beside.ts) or the user's.
+import { type RefObject, useState } from 'react'
+
+import { ErrorLine } from '@/components/ui/error-line'
 
 import type { useArtifacts } from './use-artifacts'
+import type { BesideNow } from './use-beside'
 
 import { isLocal } from '../chat/agent-browser'
 import { isNew } from '../model/catalog'
@@ -41,13 +45,20 @@ const sideCss = (layout: Layout) =>
 
 export function RightPanel({
   artifacts,
+  beside,
+  errors,
   layout,
-  open,
+  now,
   panel,
   split,
   update,
 }: {
-  open: boolean
+  /** What the panel shows, and whether it is open. */
+  now: BesideNow
+  /** The chat's sheet, which moves with it. */
+  beside: RefObject<HTMLElement | null>
+  /** What broke in the pages, by page id: said over the page itself. */
+  errors: Readonly<Record<string, string>>
   /** The workspace has a task page: its Report tab takes about half the area beside its chat. */
   split: boolean
   layout: Layout
@@ -63,14 +74,17 @@ export function RightPanel({
   const [addresses, setAddresses] = useState<Record<string, string>>({})
   usePageUrls((id, url) => setAddresses((a) => (a[id] === url ? a : { ...a, [id]: url })))
   const tabs = withPageTitles(artifacts.tabs, titles)
-  const { view } = artifacts
-  const page = isBrowser(view) ? tabs.find((a) => a.url === view.browser) : undefined
+  const { open, view } = now
+  const shownPage = view === 'servers' ? null : view
+  const page = isBrowser(shownPage) ? tabs.find((a) => a.url === shownPage.browser) : undefined
 
   // A page never leaves the chat less than its minimum, whatever was dragged or the window does.
   const side = layout.sideWidth === null ? SIDE_WIDTH : `${layout.sideWidth}px`
   const sideNow = layout.sideOpen ? (layout.sideWidth ?? sideWidthNow()) + 1 : 0
-  // Report and a published page read wide, at one width the user sets; the other tabs stay narrow.
-  const wide = page !== undefined || (split && view === 'report')
+  // Report and a published page read wide, at one width the user sets; the other tabs stay
+  // narrow. What comes by itself is all of that one width: one thing after another, the chat
+  // beside it does not move.
+  const wide = page !== undefined || (split && view === 'report') || now.itself
   const kind = wide ? 'split' : 'list'
   const wideWanted =
     layout.splitWidth === null ? splitWidth(sideCss(layout)) : `${layout.splitWidth}px`
@@ -92,7 +106,14 @@ export function RightPanel({
   const [dragging, setDragging] = useState(false)
   const covered = useCovered(placeholder)
   const settled = !sliding && !dragging
-  const shown = browserShown({ covered, mode: 'normal', panelOpen: open, sliding: !settled, view })
+  const shown = browserShown({
+    covered,
+    mode: 'normal',
+    panelOpen: open,
+    sliding: !settled,
+    view: shownPage,
+  })
+  const broke = page === undefined ? undefined : errors[browserId(page.url)]
   // This Mac's pages run in Chrome, drawn in the panel; the rest of the web in a native webview
   // laid over it.
   const ready = useChromeReady()
@@ -109,6 +130,8 @@ export function RightPanel({
   return (
     <Slide
       open={open}
+      beside={beside}
+      instant={now.arriving}
       side="right"
       width={`calc(${width} + var(--gap))`}
       widthKey={kind}
@@ -131,26 +154,33 @@ export function RightPanel({
             width={width}
             artifacts={{ count: tabs.length, unread: tabs.some(isNew) }}
             view={view}
-            onView={artifacts.setView}
+            onView={now.setView}
             onVisit={artifacts.visit}
             surfaces={{
-              active: artifacts.surfaces.active,
-              close: artifacts.closeTab,
-              show: artifacts.open,
-              tabs: artifacts.surfaces.open,
+              active: now.surfaces.active,
+              close: now.closeTab,
+              show: now.show,
+              tabs: now.surfaces.open,
             }}
             browser={
               page && (
-                <BrowserView
-                  artifact={page}
-                  address={addresses[browserId(page.url)] ?? page.url}
-                  list={tabs}
-                  chatOf={artifacts.chatOf}
-                  onPick={(url) => artifacts.setView({ browser: url })}
-                  onClose={artifacts.close}
-                  placeholder={setPlaceholder}
-                  cover={cover}
-                />
+                <>
+                  <BrowserView
+                    artifact={page}
+                    address={addresses[browserId(page.url)] ?? page.url}
+                    list={tabs}
+                    chatOf={artifacts.chatOf}
+                    onPick={(url) => now.setView({ browser: url })}
+                    onClose={artifacts.close}
+                    placeholder={setPlaceholder}
+                    cover={cover}
+                  />
+                  {broke !== undefined && (
+                    <div className="bg-critical-wash animate-in fade-in flex-none border-t px-3 py-2 duration-160">
+                      <ErrorLine className="line-clamp-2">{broke}</ErrorLine>
+                    </div>
+                  )}
+                </>
               )
             }
           />

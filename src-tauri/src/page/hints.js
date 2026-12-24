@@ -1,9 +1,16 @@
 // Runs before a page's own scripts, in Chrome only (chrome.rs): tells the panel what a page
-// without a window of its own cannot show there, the pointer's shape and a native list's menu.
+// without a window of its own cannot show there, the pointer's shape and a native list's menu,
+// and an error its own code let through (null as it loads: whatever broke before is over).
 ;(() => {
   if (window !== window.top || typeof window.logitHint !== 'function') return
   const send = window.logitHint
   const hint = (value) => send(JSON.stringify(value))
+
+  hint({ broke: null })
+  addEventListener('error', (e) => {
+    if (!(e instanceof ErrorEvent) || /^Script error|ResizeObserver loop/.test(e.message)) return
+    hint({ broke: e.message.replace(/^Uncaught /, '').slice(0, 300) })
+  })
 
   let cursor = ''
   const FIELD = 'textarea, [contenteditable=""], [contenteditable=true], input'

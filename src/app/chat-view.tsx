@@ -768,10 +768,13 @@ export function ChatView({
         )}
       </Arrive>
       {/* Toasts float at the pane's right, above the question and the composer. */}
-      <div className={cn('relative flex-none', run && 'hidden')}>
+      <div className={cn('relative flex-none', run && 'hidden')} data-rides>
         {above}
         {/* The column's 680px and 16px either side: 712px of composer. */}
-        <div className="relative mx-auto flex w-full max-w-[744px] flex-col gap-3 px-4 pb-5">
+        <div
+          className="relative mx-auto flex w-full max-w-[744px] flex-col gap-3 px-4 pb-5"
+          data-column
+        >
           <RunningAgents runs={runningAgents(state)} onOpen={openAgent} onStop={onStopTask} />
           {/* The `/` menu floats over the composer: the composer itself never moves. */}
           <div

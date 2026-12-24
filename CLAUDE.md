@@ -69,14 +69,40 @@ branding.
   gives: a section given replaces that section, the rest stays; `reset` starts a new page.
   Sections are blocks (text, callout, steps, table, decisions, screens, left), the same ones
   `show` draws in the chat without storing anything. Old pages load mapped onto the
-  sections. A workspace with a page splits the area: its chat on the left, the right panel
-  on the right at about half the width while the Report tab (or a published page) is shown, the
-  other tabs keeping the narrow panel (the divider drags, each width is kept, ⌥⌘B folds it),
-  the Report open from the start. Switching workspace
-  switches both halves. The question is asked only in the chat's inline card; the page shows
+  sections. The page comes beside the chat only when it has something to say (see the next
+  point), and is one click away the rest of the time. Shown, it splits the area: the chat on the
+  left, the page on the right at about half the width, as a published page does; what the user
+  opens among the other tabs keeps the narrow panel (the divider drags, each width is kept).
+  Switching workspace switches both halves. The question is asked only in the chat's inline card; the page shows
   its state, never the question a second time. A page is never greyed: only a stopped state
   (question, review, ready, blocked) whose chat clearly went on is outdated, and then only its
   state line falls back to the chat's own signal; working never is.
+- **The right thing comes by itself, then goes.** At most two things on screen: the chat, and
+  one thing beside it. The right panel is shut by default and opens by itself at these moments.
+  A page that came stays while the agent works on, to look at and try:
+
+  | Moment                    | What comes beside the chat                                  | What makes it leave    |
+  | ------------------------- | ----------------------------------------------------------- | ---------------------- |
+  | The agent works           | Nothing new; the page already up stays                      |                        |
+  | It shows something        | The page it points at or publishes, or the task page        | Something else to show |
+  | It asks a question        | What it is about: that page, else the task page at its plan | Something else to show |
+  | It has finished           | The result: what it showed last, else the page it worked in | Something else to show |
+  | A page or a server breaks | The page with its error under it, or the servers            | It is fixed (it runs)  |
+  | The PR can be merged      | The PR with its Merge button                                | The merge              |
+  - Two at once: the question, then what is broken, the PR, the result, what it shows. While the
+    agent works, only what it shows or asks comes; the rest waits for its end.
+  - Nothing opens or changes while the user types (3 s after the last key), clicks or scrolls
+    (1.5 s), reads back, selects, drags or works in the panel. It comes after, if still true.
+  - The next message or an answer never shuts the panel. An error fixed gives the page back; the
+    merge leaves the chat alone. What the user opened stays until they close it or open
+    something else. What they closed does not come back for the same reason.
+  - It never takes the keyboard. Arriving at a workspace, it is already as it should be, without
+    sliding. When nothing fits, nothing shows.
+  - What could not come is a dot on the panel's button (its tooltip says what); a click or ⌥⌘B
+    opens it.
+  - The rule is one pure function, `beside.ts`; nothing else opens the panel by itself. `?beside`
+    in the preview plays every moment.
+
 - **Showing, not telling.** An option of Claude's question can carry a picture (`preview`, a
   file in the worktree): it is drawn as a small tile, whose words pick
   and whose picture opens every option side by side over the window, to compare and pick there. Any
@@ -97,7 +123,8 @@ branding.
   their project, folded by default with its count, and never count, flash or tint. Sending a
   message unparks. Park is the catalog's `paused` flag (kept like the name); what was seen is
   kept per window in localStorage.
-- **The right panel holds surfaces the user opens**, as tabs: Git (the files), Pull request
+- **The right panel holds surfaces**, as tabs, one shown at a time, opened by the user or come
+  by itself: Git (the files), Pull request
   (the PR, its checks, Push / Merge / Ask for PR), Report and Browser, each with its letter.
   Nothing open shows "Open a surface", the same list "+" gives. No terminal on the right.
   The Browser is a real one (address bar, back/forward, any web page or local server, a
@@ -117,9 +144,9 @@ branding.
   pointed at. A page is the project's real app, whole, on a real screen shown in the middle of
   the panel, zoomed down to it: a 1240 × 1000 desktop by default (a laptop's, less a browser's
   sidebar), or the one picked in the bar's menu (1440, large desktop, tablet, phone, the
-  panel's width), never a component taken out of it. The Browser comes forward for the first
-  page an agent opens in a workspace and for each `point`, not at every step: nothing follows
-  the agent, no code is shown. The addresses of local servers in an answer are links into it.
+  panel's width), never a component taken out of it. An agent working in a page does not
+  bring the Browser: a `point` does, as does a finished turn or a question about that page.
+  Nothing follows the agent, no code is shown. The addresses of local servers in an answer are links into it.
 - **Sub-workspaces live in the sidebar.** A workspace a chat starts with logit's MCP
   (`workspace_create`) is a full row right under the workspace that started it, indented
   behind a hairline elbow (no colour bars, no avatars), its own children under it the same

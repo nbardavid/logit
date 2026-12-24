@@ -34,10 +34,9 @@
 //   `?report-fail` every read fails (the error state), `?report-new` amber's page just started
 //   (its head only: the empty sections fold), `?report-live` amber's chat fills its page live
 //   (5 s in the result's first screen, 9 s in progress moves on and it asks for a review: the
-//   tab's cue, the section's wash, no jump), `?report-ask` amber's page asks (AskUserQuestion
+//   mark on the panel's button, the section's wash, no jump), `?report-ask` amber's page asks (AskUserQuestion
 //   waiting in its chat), `?report-answered` it was answered, `?report-done` violet finished
-//   without a PR, `?report-live-ask` amber's chat writes a question 5 s in (go elsewhere first:
-//   coming back to amber opens its Report tab), `?merged` amber shipped and merged;
+//   without a PR, `?report-live-ask` amber's page says it asks, 5 s in, `?merged` amber shipped and merged;
 // - the sidebar's needs: twelve workspaces over three projects, their pages in every stop
 //   (src/dev/atlas.ts), so rows say Question, To review, PR ready and Blocked; each asks
 //   (amber tint, the count by Needs you, ⌘0) until opened, then is seen (kept in localStorage
@@ -56,6 +55,10 @@
 //   goes through 15 s after the app opens) and gives teal a report made of the agent's blocks;
 //   `?browser` adds amber a chat "Check the pay button" whose agent works by itself in the
 //   Browser (src/dev/agent-browser.ts): it opens a page, reads, clicks and points;
+//   `?beside` every moment that brings something beside the chat, one after the other in a
+//   workspace of its own (src/dev/beside-tour.ts, about two minutes): it works, shows, asks,
+//   finishes, a page then a server breaks, a PR is ready. The user's part plays by itself, or
+//   do it sooner: send, answer, merge. Type or scroll up to see it hold back;
 //   `&chrome` draws that page as Chrome sends it, `&chrome=fail` when it does not open
 //   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there);
 //   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
@@ -97,6 +100,7 @@ import {
   atlasReports,
   withAtlas,
 } from './atlas'
+import { playTour, TOUR_CHAT, TOUR_HOSTED, TOUR_LINES, tourHears, withTour } from './beside-tour'
 import { chromePage } from './chrome-page'
 import { CODEX_MODELS } from './codex'
 import { usageAnswer } from './context-usage'
@@ -145,7 +149,7 @@ import { KID_HOST_CHATS, kidReports, KIDS_FOLDED, withKids } from './orchestra'
 import { PR_CHAT, prMergeUrl, prReport, prViewUrl } from './pull-requests'
 import { IMAGE_QUESTIONS, IMAGE_QUESTIONS_3, IMAGE_QUESTIONS_4 } from './questions'
 import { answeredText, liveCalls, REPORT_QUESTION, reportFixtures } from './reports'
-import { SERVER_OUTPUT, serversAnswer } from './servers'
+import { serverOutput, serversAnswer } from './servers'
 import {
   blocksReport,
   SHOWN_CHAT,
@@ -183,6 +187,10 @@ if (flags.has('show')) {
   store.chats.push(SHOWN_CHAT(Date.now()))
   HOSTED_LINES['chat-shown'] = SHOWN_LINES
 }
+if (flags.has('beside')) {
+  Object.assign(store, withTour(store, Date.now()))
+  HOSTED_LINES[TOUR_CHAT] = TOUR_LINES
+}
 if (flags.has('browser')) {
   store.chats.push(AGENT_RECORD(Date.now()))
   HOSTED_LINES[AGENT_CHAT] = AGENT_LINES
@@ -214,6 +222,7 @@ let scanTimer: ReturnType<typeof setTimeout> | null = null
 const hostList = structuredClone(HOST_STATUS.list)
 hostList.chats.unshift(...KID_HOST_CHATS)
 if (flags.has('show')) hostList.chats.push(structuredClone(SHOWN_HOSTED))
+if (flags.has('beside')) hostList.chats.unshift(structuredClone(TOUR_HOSTED))
 if (flags.has('browser')) hostList.chats.push(structuredClone(AGENT_HOSTED))
 if (!flags.has('no-atlas') && !flags.has('empty')) {
   hostList.chats.push(...ATLAS_HOST_CHATS)
@@ -605,6 +614,9 @@ function chatSend(args: Args) {
     const [ack, end] = interrupted(str(message.request_id))
     if (busy) turn(id, [ack ?? '', end ?? ''], 4000)
     else later(channel, [ack])
+  } else if (message.type === 'control_response' && id === TOUR_CHAT) {
+    const answers = message.response?.response?.updatedInput?.answers ?? {}
+    tourHears(Object.values(answers).join(', ') || 'No answer')
   } else if (message.type === 'control_response') {
     const requestId = str(message.response?.request_id)
     const ask = asked.get(requestId)
@@ -627,6 +639,11 @@ function chatSend(args: Args) {
     const text =
       message.message?.content?.find((part) => part.type === 'text')?.text ??
       'What is in this image?'
+    if (id === TOUR_CHAT) {
+      tourHears(text)
+      later(channel, [startedLine({ text, uuid: message.uuid ?? '' })])
+      return
+    }
     answerPrompt(id, [{ text, uuid: message.uuid ?? crypto.randomUUID() }])
   }
 }
@@ -779,6 +796,8 @@ function handle(cmd: string, args: Args): unknown {
             if (hosted) hosted.working = false
           }
         )
+      if (args.start === null && args.id === TOUR_CHAT)
+        void playTour(hostList.chats, reports, (l) => chats.get(TOUR_CHAT)?.onmessage(l))
       if (flags.has('attention') && args.id === 'chat-notes')
         setTimeout(() => channel.onmessage(NOTES_ASK), 1500)
       return null
@@ -830,7 +849,7 @@ function handle(cmd: string, args: Args): unknown {
       terms.set(str(args.id), channel)
       const start = args.start as { command?: string | null; tag?: string | null } | null
       if (str(args.id).startsWith('srv-')) {
-        later(channel, [SERVER_OUTPUT])
+        later(channel, [serverOutput(str(args.id))])
       } else if (start?.tag === 'run') {
         // A dev server: it says where it listens, and keeps running.
         later(channel, [RUN_OUTPUT])
@@ -1102,7 +1121,7 @@ function handle(cmd: string, args: Args): unknown {
       return null
     }
     case 'browser_drive':
-      return driveFrame(str(args.id), args.steps as Parameters<typeof driveFrame>[1])
+      return driveFrame(str(args.id), str(args.url), args.steps as Parameters<typeof driveFrame>[2])
     case 'browser_size':
       void emit('browser-size', { id: args.id, size: args.size })
       return flags.has('chrome') ? chromePage(cmd, args, false) : null

@@ -8,7 +8,6 @@ import { Arrive, Presences } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { notify, playChosenSound, waitingAttention } from './app/attention'
-import { browserId } from './app/browser-tabs'
 import { readChatSettings, saveChatSettings } from './app/chat-settings'
 import { ChatView, LiveChatView } from './app/chat-view'
 import { cleanupOf, useCardCleanup } from './app/cleanup-effect'
@@ -37,7 +36,7 @@ import { stepPane } from './app/settings-pane'
 import { SidePeek } from './app/side-peek'
 import { colourWord, diffStat, type RowMenu, Sidebar } from './app/sidebar'
 import { parentsOf, signalsOf, treeRows } from './app/sidebar-tree'
-import { Slide, Splitter } from './app/splitter'
+import { SheetGround, Slide, Splitter } from './app/splitter'
 import { TabBar, type TabItem } from './app/tab-bar'
 import { TerminalView } from './app/terminal-view'
 import { type Attention, AttentionToast, errorText, type Notice, NoticeToast } from './app/toast'
@@ -45,8 +44,6 @@ import { TopBar } from './app/top-bar'
 import { UpdateButton, useUpdate } from './app/update-button'
 import { accountFor } from './app/use-accounts'
 import { type AgentAsk, followUp, isPhoneAsk, phoneAsk, useAgentAsks } from './app/use-agent-asks'
-import { useAgentBrowser } from './app/use-agent-browser'
-import { useArtifacts } from './app/use-artifacts'
 import { useCatalog } from './app/use-catalog'
 import { chatSignal, type ChatTab, turnsEnded, useChats } from './app/use-chats'
 import { type FileChange, useGit } from './app/use-git'
@@ -57,6 +54,7 @@ import { useModels } from './app/use-models'
 import { needsOf, useNeedsSeen } from './app/use-needs'
 import { useQuotas } from './app/use-quotas'
 import { useReports } from './app/use-reports'
+import { closePages, useRightPanel } from './app/use-right-panel'
 import { useSetupRun } from './app/use-setup-run'
 import { useTerminals } from './app/use-terminals'
 import { useAttentionKey, useWatching } from './app/use-window-watch'
@@ -105,6 +103,8 @@ export function App() {
   const renameTells = useRef<string | null>(null)
   /** The content right of the sidebar: it slides with it (⌘S). */
   const content = useRef<HTMLDivElement>(null)
+  /** The chat's sheet: its edge and its text move with the right panel. */
+  const sheet = useRef<HTMLElement>(null)
   const [commandPick, setCommandPick] = useState<CommandPick | null>(null)
   // A tab whose agent is working closes on the second ask: ⌘W twice, or × twice.
   const [armed, setArmed] = useState<string | null>(null)
@@ -154,7 +154,7 @@ export function App() {
   placeRef.current = placeOf
 
   // Set once the panel's hook exists, below: a chat's publish reaches it.
-  const publish = useRef<ReturnType<typeof useArtifacts>['published']>(() => {})
+  const publish = useRef<ReturnType<typeof useRightPanel>['artifacts']['published']>(() => {})
   const reports = useReports(ws?.id)
   const chats = useChats({
     accountOf: accountFor,
@@ -277,26 +277,20 @@ export function App() {
   const git = useGit(ws?.path, paths, settled)
   const quotas = useQuotas()
   const { layout, update } = useLayout()
-  const artifacts = useArtifacts({
-    addArtifact: store.addArtifact,
+  const { agentBrowser, artifacts, errors, panel } = useRightPanel({
     catalog,
-    closeArtifact: store.closeArtifact,
-    onClosed: (url) => void invoke('browser_close', { id: browserId(url) }).catch(() => {}),
-    openPanel: () => update({ gitOpen: true }),
+    chat,
+    covered: [composeIn, overlay, commandPick, ctxMenu].some((x) => x !== null) || settingsOpen,
+    git,
+    hostReady: host.state.kind === 'ready',
+    normal: mode === 'normal',
+    onPageError: fail('Could not open the page'),
     reports,
-    seeArtifact: store.seeArtifact,
-    visible: layout.gitOpen && mode === 'normal',
+    store,
+    tabId: active?.id,
     workspaceId: ws?.id,
   })
   publish.current = artifacts.published
-  const agentBrowser = useAgentBrowser({
-    addArtifact: store.addArtifact,
-    catalog,
-    onError: fail('Could not open the page'),
-    showPage: artifacts.showPage,
-    workspaceId: ws?.id,
-  })
-  reports.watch(artifacts.view === 'report' && layout.gitOpen && mode === 'normal')
   const changes = ws === undefined ? undefined : git.changes[ws.path]
   const diffs = useMemo(
     () => Object.fromEntries(Object.entries(git.changes).map(([path, c]) => [path, diffStat(c)])),
@@ -323,7 +317,7 @@ export function App() {
         keys.current.stepWorkspace(e.key === 'ArrowDown' ? 1 : -1)
       }
       // e.code: with Option held, e.key is the composed character.
-      else if (e.code === 'KeyB' && e.altKey) update({ gitOpen: !layout.gitOpen })
+      else if (e.code === 'KeyB' && e.altKey) panel.toggle()
       else if (e.code === 'KeyS' || e.code === 'KeyB') update({ sideOpen: !layout.sideOpen })
       else if (e.code === 'Digit0') keys.current.nextNeed()
       else if (e.key === 'p') setOverlay('projects')
@@ -469,8 +463,7 @@ export function App() {
 
   const closeRemoved = (w: Workspace) => {
     terminals.closeWorkspace(w.id)
-    const pages = (w.artifacts ?? []).map((a) => browserId(a.url))
-    void invoke('browser_close_many', { ids: pages }).catch(() => {})
+    closePages(w)
     for (const c of chats.chats) if (c.record.workspaceId === w.id) chats.close(c.record.id)
   }
 
@@ -692,6 +685,7 @@ export function App() {
       chats: chats.chats.map((c) => c.record),
       here,
       layout,
+      panelOpen: panel.open,
       pr: git.pr,
       projects,
       recent: visited,
@@ -705,8 +699,7 @@ export function App() {
       askForPr,
       askMerge: () => {
         setMode('normal')
-        update({ gitOpen: true })
-        artifacts.setView('checks')
+        panel.setView('checks')
         setMergeAsk((n) => n + 1)
       },
       compose: () => keys.current.compose(),
@@ -714,11 +707,11 @@ export function App() {
       fail,
       openFolder: () => void newProject(),
       openSettings: () => setSettingsOpen(true),
-      panelOpen: layout.gitOpen,
       pr: git.pr,
       pushed: git.refresh,
       showDiff: () => setMode('git'),
       sideOpen: layout.sideOpen,
+      togglePanel: panel.toggle,
       update,
       ws,
     })
@@ -763,11 +756,12 @@ export function App() {
       place={mode === 'normal' ? ws?.name : undefined}
       sideOpen={layout.sideOpen}
       gitOpen={gitOpen}
+      mark={panel.cue}
       canDiff={ws !== undefined}
       noChanges={mode === 'normal' && changes?.length === 0}
       gitMode={mode === 'git'}
       onShowSide={() => update({ sideOpen: true })}
-      onToggleGit={() => update({ gitOpen: !layout.gitOpen })}
+      onToggleGit={panel.toggle}
       onGitMode={() => setMode((m) => (m === 'git' ? 'normal' : 'git'))}
       tools={<UpdateButton update={appUpdate} />}
     >
@@ -876,11 +870,15 @@ export function App() {
             {mode !== 'normal' && bars(topBar(pageTitle, null, null))}
             {mode === 'normal' && (
               <>
-                <main className="bg-background shadow-sheet relative ml-[calc(var(--gap)-1px)] flex min-h-0 min-w-[360px] flex-1 flex-col rounded-xl">
+                <main
+                  ref={sheet}
+                  className="relative isolate ml-[calc(var(--gap)-1px)] flex min-h-0 min-w-[360px] flex-1 flex-col"
+                >
+                  <SheetGround />
                   {bars(
                     topBar(
                       undefined,
-                      ws === undefined ? null : layout.gitOpen,
+                      ws === undefined ? null : panel.open,
                       ws !== undefined && (
                         <TabBar
                           items={tabItems}
@@ -977,7 +975,9 @@ export function App() {
                   {(ws === undefined || (!chat && active !== undefined)) && toasts}
                 </main>
                 <RightPanel
-                  open={layout.gitOpen && ws !== undefined}
+                  beside={sheet}
+                  errors={errors}
+                  now={panel}
                   split={reports.has}
                   layout={layout}
                   update={update}
@@ -998,10 +998,12 @@ export function App() {
                       pr: git.pr,
                       report: reportTab(reports, wsChats, git.pr, (id) => selectTab(ws.id, id), {
                         colour: colourWord(ws.path),
+                        landing: panel.landing,
                         project: project?.name,
                       }),
                       setup: (
                         <Dock
+                          alone={panel.view === 'servers'}
                           ws={ws}
                           projectName={project?.name ?? ''}
                           terminals={terminals}
@@ -1013,6 +1015,7 @@ export function App() {
                           onAskAgent={(prompt) => newChat(ws, prompt)}
                         />
                       ),
+                      waits: panel.waits,
                       wsBranch: ws.branch,
                     }
                   }
