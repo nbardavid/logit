@@ -291,7 +291,7 @@ export function NewWorkspace(props: Props) {
               ? 'Starts without a prompt'
               : '⇧↩ new line'}
           </span>
-          <Button disabled={busy} onClick={create}>
+          <Button variant="lit" disabled={busy} onClick={create}>
             {/* Both labels share one cell: the button keeps its width as they cross-fade. */}
             <span className="grid">
               <span

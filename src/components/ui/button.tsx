@@ -5,15 +5,17 @@ import { cn } from '@/lib/utils'
 
 /**
  * The app's buttons: flat fills, an 8px corner (`rounded-lg`), no shadow,
- * a press that shrinks a hair. Focus shows only from the keyboard: the base layer's inset tan
+ * a press that shrinks a hair; but `lit`, `default` and `merge`, the ones that count, are 3D keys
+ * (`.key`, styles.css). Focus shows only from the keyboard: the base layer's inset tan
  * outline, like every other button.
  *
- * - `default`: the ink button, the one action that matters (Create, Allow, Open chat).
+ * - `lit`: the 3D key lit red, the next move (Send, Allow, Create); grey with nothing to send.
+ * - `default`: the black lacquered key, the action that counts (Open chat, Stop, Save).
  * - `secondary`: the soft grey button (Deny, Run, Edit).
  * - `outline`: white with a hairline (Later).
  * - `ghost`: nothing at rest, grey under the pointer; with an `icon` size it is `.icon-btn`.
  * - `destructive`: the red fill for what cannot be undone.
- * - `merge`: GitHub's green, for Merge alone; no hover change while disabled.
+ * - `merge`: GitHub's green, for Merge alone, a 3D key too.
  * - `quiet`: words alone, faint then ink, no fill (Skip, Show all, Stage all).
  *
  * Two heights: 28px (`default`, `icon`, and `sm`, small text for a bar's quiet facts), and
@@ -23,14 +25,14 @@ import { cn } from '@/lib/utils'
  * A button never sets its own height, corner or text size. An icon alone is an `IconButton`.
  */
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-120 select-none active:not-disabled:scale-[0.96] disabled:cursor-default disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,scale] duration-120 select-none active:not-disabled:not-[.key]:scale-[0.96] disabled:cursor-default disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     defaultVariants: { size: 'default', variant: 'default' },
     variants: {
       size: {
         'default': "h-7 px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         'icon': 'size-7',
-        'icon-dot': "size-5 rounded-full [&_svg:not([class*='size-'])]:size-3",
+        'icon-dot': "[--up:1px] size-5 rounded-full [&_svg:not([class*='size-'])]:size-3",
         // Beside a 32px bar: a sound's Play.
         'icon-lg': "size-8 [&_svg:not([class*='size-'])]:size-3.5",
         // The phone's: a round 44px target in a bar, and Send in the message field.
@@ -44,14 +46,15 @@ const buttonVariants = cva(
         'touch': 'h-9 px-3.5 text-touch',
         'touch-field': 'h-11 rounded-xl px-4 text-touch font-semibold',
         'touch-lg': 'h-12 rounded-xl px-4 text-touch-lg font-semibold',
-        'xs': "h-6 gap-1 rounded-md px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+        'xs': "[--up:2px] h-6 gap-1 rounded-md px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
       },
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-line-ink',
+        default: 'key key-lacquer text-white',
         destructive: 'bg-critical hover:bg-critical/88 text-white',
         ghost:
           'text-faint hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground aria-pressed:bg-active aria-pressed:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground',
-        merge: 'bg-merge hover:not-disabled:bg-merge-hover text-white',
+        lit: 'key key-lit text-white disabled:opacity-100',
+        merge: 'key key-merge text-white',
         outline: 'border-border bg-background hover:border-line-strong hover:bg-hover border',
         quiet: 'text-faint hover:text-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-active',

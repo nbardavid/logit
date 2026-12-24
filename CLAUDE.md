@@ -197,7 +197,8 @@ branding.
   repo from prod.
 - **Open source**: public at `nbardavid/logit`, MIT, crediting BrimVeyn/aimux where
   it started (its `desktop/` history is kept).
-- **The look**: light, flat, white surfaces, system font, warm neutrals. Never a hatched or
+- **The look**: light, flat, white surfaces (3D only for the few buttons that count, in the
+  icon's style), system font, warm neutrals. Never a hatched or
   decorative background, except the chat background the user picks in Settings › Appearance:
   living scenes drawn in characters, None by default. Dark mode is not done yet.
 - **Backgrounds are the user's files**, not built in: each is a `.js` in the profile's

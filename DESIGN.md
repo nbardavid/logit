@@ -34,8 +34,12 @@ that moment: a field of black lacquered keys, and the one that stands out, lit r
 - **The mark** is a real 3D render (`docs/design/identity/studio.py`, Blender), never redrawn by
   hand or flattened. `icons.sh` beside it makes every file from it: the Mac's icon, the phone's,
   and the one inside the window. 16 and 32px have their own render, with fewer, bigger keys.
-- **Its colours**: ground `#0b0b0d`, keys `#26262c`, red `#ff2a1a`. They belong to the mark. In the
-  app red still only means failing, and the ink stays the one accent.
+- **Its colours**: ground `#0b0b0d`, keys `#26262c`, red `#ff2a1a`. In the app
+  they are the 3D buttons' alone (below): everywhere else red only means failing, and the ink stays
+  the one accent.
+- **The app is flat; only the buttons that count are 3D.** Three of them, pressed to move on:
+  `lit` (Send, Allow, Create), `default` (black lacquer, Stop among them) and `merge`. A row, a
+  tab, a card or a panel never has a side or a gloss.
 - **Where it shows**: the Dock, the phone's Home Screen and first screens, the first launch (no project yet), and
   Settings › About (`app/mark.tsx`). Never in a bar, a row or a chat: it signs the app, it does
   not decorate it.
@@ -48,7 +52,7 @@ never in the way. Every state change that would otherwise "pop" gets a transitio
 
 Motion is alive, never bouncy: anything that appears, leaves or changes in place fades
 (a short fade, a few pixels of rise at most), on one soft landing curve (`--ease-soft`, which
-every `ease-out` uses). No overshoot, no scale pops. Heights and panels glide (`--glide`).
+every `ease-out` uses). No overshoot, no scale pops, except a 3D key coming back up (`--spring`). Heights and panels glide (`--glide`).
 Fades never hold input: what is clicked or typed acts at once. Exits stay short and plain.
 
 | What                                            | Duration  | Curve       | Movement                                                |
@@ -64,7 +68,9 @@ Fades never hold input: what is clicked or typed acts at once. Exits stay short 
 | Panels (sidebar ⌘S, right panel ⌥⌘B)            | 350ms     | glide       | layout lands at once; transform slide (FLIP), no reflow |
 | Status changes (dots, badges, counts)           | 160ms     | ease-out    | cross-fade; waiting dots breathe (opacity only)         |
 | Navigation (workspace, chat, panel page)        | 260ms     | soft out    | fade + 4px rise of the new page (`Arrive`, `nav-in`)    |
-| A control swaps (Send ↔ Stop, a label)          | 200ms     | soft out    | fade in place (`swap-in`)                               |
+| A 3D key pressed (`.key`)                       | 60 / 260  | spring      | goes down its own height, springs back                  |
+| Send becomes Stop (`key-tap`)                   | 260ms     | spring      | the same key goes down red, comes back black            |
+| A control swaps (a label)                       | 200ms     | soft out    | fade in place (`swap-in`)                               |
 | A row appears or leaves (queue, permission)     | 300ms     | glide       | grid rows + fade (`Fold`), kept drawn while it folds    |
 | Sidebar row finishes / waits (flash)            | 1.2s      | ease-out    | opacity only: swell, hold, fade back to nothing         |
 | Inline confirmations (⌘W twice, discard, merge) | 120ms     | ease-out    | label cross-fade in place, no layout shift              |
@@ -221,34 +227,34 @@ once per window. `text-2xs` and `text-lg` carry their weight; the others take `f
 
 ### Colour
 
-| Token                                                        | Value                             | Use                                                                                                              |
-| ------------------------------------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `background`, `card`, `popover`                              | `#ffffff`                         | the sheets (chat, right panel), popups, dialogs, the selected sidebar row's pill                                 |
-| `ground`, `sidebar`                                          | `#efeeec`                         | the window's ground, which the sidebar sits on                                                                   |
-| `ground-hover`                                               | `#e7e6e3`                         | a hovered row on the ground                                                                                      |
-| `ground-paint`                                               | `ground`                          | what the window paints: the picked ground at its opacity                                                         |
-| `well`                                                       | `#efeeec`                         | a panel's own neutral list (Settings' nav, git's files); never the picked ground                                 |
-| `foreground`, `primary`                                      | `#1d1c1a`                         | ink: text, the ink button (the one accent)                                                                       |
-| `ink-soft`                                                   | `#2e2c2a`                         | a tool's target, command output                                                                                  |
-| `sidebar-foreground`                                         | `#3b3936`                         | sidebar rows                                                                                                     |
-| `muted-foreground`                                           | `#6f6b67`                         | secondary text, work lines                                                                                       |
-| `faint`                                                      | `#8f8a85`                         | icons, meta, hints, shortcuts, section labels                                                                    |
-| `label`                                                      | `#a29d97`                         | placeholders, a file row's status square                                                                         |
-| `chrome`                                                     | `#fbfaf9`                         | the permission row on top of the composer                                                                        |
-| `code`, `bubble`                                             | `#f7f6f4`                         | code blocks, tool output, command cards (no border)                                                              |
-| `muted`, `accent`, `secondary`, `hover`                      | `#f4f3f1`                         | hover, the current tab's pill, the segmented control's track, inline code, the secondary button                  |
-| `active`                                                     | `#efeeec`                         | a selected row inside a sheet                                                                                    |
-| `border`                                                     | `#efeeec`                         | hairlines inside sheets (under a bar)                                                                            |
-| `sidebar-border`                                             | transparent                       | the sidebar has no edges: the sheets do the separating                                                           |
-| `input`, `line-strong`                                       | `#e8e6e3`                         | field borders, the composer's ring, a disabled send                                                              |
-| `tick`                                                       | `#dcdbd9`                         | the turn ruler's ticks                                                                                           |
-| `line-ink`                                                   | `#4a4744`                         | the ink button's hover                                                                                           |
-| `tan`, `ring`                                                | `#c29c87`                         | the caret, ::selection; focus ring                                                                               |
-| `good` / `good-ink` / `good-wash`                            | `#3c9a5f` / `#2f6b3e` / `#f3f8f3` | done, passed, added; green text                                                                                  |
-| `warn` / `warn-ink` / `warn-wash`                            | `#d6951c` / `#7a5a08` / `#fbf4e2` | waiting; amber text; an assumption callout, a warning mark                                                       |
-| `critical`, `destructive` / `critical-ink` / `critical-wash` | `#d04a3c` / `#b8463a` / `#fbf3f2` | failing, deleted, destructive fills; red text (a failed tool line, a truly blocked PR's headline), the error box |
-| `merge` / `merge-hover`                                      | `#2a8045` / `#23713b`             | the Merge button (4.9:1 under white text)                                                                        |
-| `neutral`                                                    | `#b4b8bf`                         | a setup script never run                                                                                         |
+| Token                                                        | Value                                        | Use                                                                                                              |
+| ------------------------------------------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `background`, `card`, `popover`                              | `#ffffff`                                    | the sheets (chat, right panel), popups, dialogs, the selected sidebar row's pill                                 |
+| `ground`, `sidebar`                                          | `#efeeec`                                    | the window's ground, which the sidebar sits on                                                                   |
+| `ground-hover`                                               | `#e7e6e3`                                    | a hovered row on the ground                                                                                      |
+| `ground-paint`                                               | `ground`                                     | what the window paints: the picked ground at its opacity                                                         |
+| `well`                                                       | `#efeeec`                                    | a panel's own neutral list (Settings' nav, git's files); never the picked ground                                 |
+| `foreground`, `primary`                                      | `#1d1c1a`                                    | ink: text, the ink button (the one accent)                                                                       |
+| `ink-soft`                                                   | `#2e2c2a`                                    | a tool's target, command output                                                                                  |
+| `sidebar-foreground`                                         | `#3b3936`                                    | sidebar rows                                                                                                     |
+| `muted-foreground`                                           | `#6f6b67`                                    | secondary text, work lines                                                                                       |
+| `faint`                                                      | `#8f8a85`                                    | icons, meta, hints, shortcuts, section labels                                                                    |
+| `label`                                                      | `#a29d97`                                    | placeholders, a file row's status square                                                                         |
+| `chrome`                                                     | `#fbfaf9`                                    | the permission row on top of the composer                                                                        |
+| `code`, `bubble`                                             | `#f7f6f4`                                    | code blocks, tool output, command cards (no border)                                                              |
+| `muted`, `accent`, `secondary`, `hover`                      | `#f4f3f1`                                    | hover, the current tab's pill, the segmented control's track, inline code, the secondary button                  |
+| `active`                                                     | `#efeeec`                                    | a selected row inside a sheet                                                                                    |
+| `border`                                                     | `#efeeec`                                    | hairlines inside sheets (under a bar)                                                                            |
+| `sidebar-border`                                             | transparent                                  | the sidebar has no edges: the sheets do the separating                                                           |
+| `input`, `line-strong`                                       | `#e8e6e3`                                    | field borders, the composer's ring, a disabled send                                                              |
+| `tick`                                                       | `#dcdbd9`                                    | the turn ruler's ticks                                                                                           |
+| `lit` / `lit-side`, `lacquer` / `lacquer-side`               | `#e2210f` / `#96130a`, `#26262c` / `#08080a` | the 3D keys' faces and sides (4.7:1 under white text, 15:1)                                                      |
+| `tan`, `ring`                                                | `#c29c87`                                    | the caret, ::selection; focus ring                                                                               |
+| `good` / `good-ink` / `good-wash`                            | `#3c9a5f` / `#2f6b3e` / `#f3f8f3`            | done, passed, added; green text                                                                                  |
+| `warn` / `warn-ink` / `warn-wash`                            | `#d6951c` / `#7a5a08` / `#fbf4e2`            | waiting; amber text; an assumption callout, a warning mark                                                       |
+| `critical`, `destructive` / `critical-ink` / `critical-wash` | `#d04a3c` / `#b8463a` / `#fbf3f2`            | failing, deleted, destructive fills; red text (a failed tool line, a truly blocked PR's headline), the error box |
+| `merge` / `merge-side`                                       | `#2a8045` / `#185229`                        | the Merge button (4.9:1 under white text)                                                                        |
+| `neutral`                                                    | `#b4b8bf`                                    | a setup script never run                                                                                         |
 
 Text on a wash uses the ink, never the plain status colour.
 
@@ -304,34 +310,34 @@ When a screen needs something, in this order:
 
 Every file is in `src/components/ui/`.
 
-| Component                     | File                | Use it for                                                                                                                                                                                              |
-| ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                      | `button.tsx`        | An action in words. `default` ink, the one that matters; `secondary`; `outline`; `ghost`; `destructive`; `merge`, for Merge alone; `quiet`, words alone (Skip, Stage all); `touch`, the phone's bars.   |
-| `IconButton`                  | `icon-button.tsx`   | An action that is an icon alone. Its `label` is its name and its tip. 28, 24 or 20px, 32 (`icon-lg`) beside a sound's bar; `icon-dot` on a picture's corner; `icon-touch` and `icon-send` on the phone. |
-| `Pressable`                   | `pressable.tsx`     | What is clicked and is not a button: a `row`, an `option` the arrows drive, a transcript `line`, a `chip`, a `picture`, the phone's `touch-row`.                                                        |
-| `TextLink`                    | `text-link.tsx`     | Words that open something. `quiet`: underlined under the pointer only (a title, an address).                                                                                                            |
-| `CopyButton`                  | `copy-button.tsx`   | Copies and shows a check for 1.2s. `useCopy` and `CopyMark` for one with words.                                                                                                                         |
-| `Input`                       | `input.tsx`         | One line of text. `bare` inside a surface that is the field; `touch` on the phone.                                                                                                                      |
-| `Textarea`                    | `textarea.tsx`      | Several lines, the same three looks.                                                                                                                                                                    |
-| `SearchRow`, `NoMatch`        | `search-row.tsx`    | The search at the top of a list, and what the list says when nothing matches.                                                                                                                           |
-| `Switch`                      | `switch.tsx`        | On or off, applied at once.                                                                                                                                                                             |
-| `Slider`                      | `slider.tsx`        | A value by feel. `SeekBar`: the bar to move in along a sound, drawn by its caller.                                                                                                                      |
-| `Stepper`                     | `stepper.tsx`       | An exact number.                                                                                                                                                                                        |
-| `Segmented`                   | `segmented.tsx`     | Two to five short values, side by side; `touch` on the phone.                                                                                                                                           |
-| `SelectMenu`                  | `select-menu.tsx`   | One of a list of values.                                                                                                                                                                                |
-| `NativeSelect`                | `native-select.tsx` | The same on the phone, with the system's wheel.                                                                                                                                                         |
-| `RadioGroup`, `Radio`         | `radio-group.tsx`   | One choice among tiles or swatches: one tab stop, the arrows, no look of its own.                                                                                                                       |
-| `Combobox`                    | `combobox.tsx`      | A list to search. In the app, through `Combo` (`app/combo.tsx`).                                                                                                                                        |
-| `Menu`                        | `menu.tsx`          | Actions under a button. A right-click opens `app/context-menu.tsx`, the same look.                                                                                                                      |
-| `Popover`                     | `popover.tsx`       | A small panel under a button.                                                                                                                                                                           |
-| `Dialog`                      | `dialog.tsx`        | The composer, ⌘P, Settings, a zoomed screen. Nothing quick.                                                                                                                                             |
-| `Tooltip`                     | `tooltip.tsx`       | A tip where `data-tip` would be clipped by what scrolls.                                                                                                                                                |
-| `Tab`, `TabClose`, `tabFrame` | `tab.tsx`           | A tab and its ×: over the chat, the right panel, the dock.                                                                                                                                              |
-| `Collapse`                    | `collapse.tsx`      | What folds in place. `Fold` (`lib/presence.tsx`) is the one for what comes and goes.                                                                                                                    |
-| `Chevron`                     | `chevron.tsx`       | The mark of what folds, 14px, turned down while open.                                                                                                                                                   |
-| `SectionLabel`                | `section-label.tsx` | A group's name over its rows, with its count and its action. `labelClass` is its ink alone.                                                                                                             |
-| `ErrorLine`                   | `error-line.tsx`    | What failed, under what was tried.                                                                                                                                                                      |
-| `Kbd`                         | `kbd.tsx`           | A shortcut.                                                                                                                                                                                             |
+| Component                     | File                | Use it for                                                                                                                                                                                                                           |
+| ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Button`                      | `button.tsx`        | An action in words. `lit`, the 3D key lit red, the next move; `default`, black lacquer; `secondary`; `outline`; `ghost`; `destructive`; `merge`, for Merge alone; `quiet`, words alone (Skip, Stage all); `touch`, the phone's bars. |
+| `IconButton`                  | `icon-button.tsx`   | An action that is an icon alone. Its `label` is its name and its tip. 28, 24 or 20px, 32 (`icon-lg`) beside a sound's bar; `icon-dot` on a picture's corner; `icon-touch` and `icon-send` on the phone.                              |
+| `Pressable`                   | `pressable.tsx`     | What is clicked and is not a button: a `row`, an `option` the arrows drive, a transcript `line`, a `chip`, a `picture`, the phone's `touch-row`.                                                                                     |
+| `TextLink`                    | `text-link.tsx`     | Words that open something. `quiet`: underlined under the pointer only (a title, an address).                                                                                                                                         |
+| `CopyButton`                  | `copy-button.tsx`   | Copies and shows a check for 1.2s. `useCopy` and `CopyMark` for one with words.                                                                                                                                                      |
+| `Input`                       | `input.tsx`         | One line of text. `bare` inside a surface that is the field; `touch` on the phone.                                                                                                                                                   |
+| `Textarea`                    | `textarea.tsx`      | Several lines, the same three looks.                                                                                                                                                                                                 |
+| `SearchRow`, `NoMatch`        | `search-row.tsx`    | The search at the top of a list, and what the list says when nothing matches.                                                                                                                                                        |
+| `Switch`                      | `switch.tsx`        | On or off, applied at once.                                                                                                                                                                                                          |
+| `Slider`                      | `slider.tsx`        | A value by feel. `SeekBar`: the bar to move in along a sound, drawn by its caller.                                                                                                                                                   |
+| `Stepper`                     | `stepper.tsx`       | An exact number.                                                                                                                                                                                                                     |
+| `Segmented`                   | `segmented.tsx`     | Two to five short values, side by side; `touch` on the phone.                                                                                                                                                                        |
+| `SelectMenu`                  | `select-menu.tsx`   | One of a list of values.                                                                                                                                                                                                             |
+| `NativeSelect`                | `native-select.tsx` | The same on the phone, with the system's wheel.                                                                                                                                                                                      |
+| `RadioGroup`, `Radio`         | `radio-group.tsx`   | One choice among tiles or swatches: one tab stop, the arrows, no look of its own.                                                                                                                                                    |
+| `Combobox`                    | `combobox.tsx`      | A list to search. In the app, through `Combo` (`app/combo.tsx`).                                                                                                                                                                     |
+| `Menu`                        | `menu.tsx`          | Actions under a button. A right-click opens `app/context-menu.tsx`, the same look.                                                                                                                                                   |
+| `Popover`                     | `popover.tsx`       | A small panel under a button.                                                                                                                                                                                                        |
+| `Dialog`                      | `dialog.tsx`        | The composer, ⌘P, Settings, a zoomed screen. Nothing quick.                                                                                                                                                                          |
+| `Tooltip`                     | `tooltip.tsx`       | A tip where `data-tip` would be clipped by what scrolls.                                                                                                                                                                             |
+| `Tab`, `TabClose`, `tabFrame` | `tab.tsx`           | A tab and its ×: over the chat, the right panel, the dock.                                                                                                                                                                           |
+| `Collapse`                    | `collapse.tsx`      | What folds in place. `Fold` (`lib/presence.tsx`) is the one for what comes and goes.                                                                                                                                                 |
+| `Chevron`                     | `chevron.tsx`       | The mark of what folds, 14px, turned down while open.                                                                                                                                                                                |
+| `SectionLabel`                | `section-label.tsx` | A group's name over its rows, with its count and its action. `labelClass` is its ink alone.                                                                                                                                          |
+| `ErrorLine`                   | `error-line.tsx`    | What failed, under what was tried.                                                                                                                                                                                                   |
+| `Kbd`                         | `kbd.tsx`           | A shortcut.                                                                                                                                                                                                                          |
 
 ### Primitives
 
