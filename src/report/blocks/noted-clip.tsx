@@ -447,6 +447,7 @@ export function LargeClip({
   return (
     <div className="flex h-full w-full flex-col">
       <Pressable
+        data-room
         className="animate-in fade-in grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center duration-160 ease-out"
         aria-label={f.playing ? 'Pause' : 'Play'}
         tabIndex={-1}

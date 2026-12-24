@@ -64,6 +64,8 @@
 //   ⌘ or the bar's button takes an element into the prompt;
 //   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
 //   (pairing shows a code, a phone scans it 8 s later), a relay and two phones (src/dev/mobile.ts);
+// - `?motion` two workspaces with a long, heavy past (src/dev/motion.ts) and `window.motion(chat,
+//   line)`, the host saying any line on cue: what `bun run motion` plays (scripts/motion.ts);
 // - `?gallery` shows the UI primitives and `?blocks` every report block (src/dev/blocks.tsx)
 //   instead of the app.
 // Replies stream in over about two seconds; every other one asks to run a tool first. Stage,
@@ -144,6 +146,7 @@ import {
 import { heavyFixture } from './heavy'
 import { mcpAnswer } from './mcp'
 import { fakeQr, mobileState } from './mobile'
+import { motionFixture } from './motion'
 import { KID_HOST_CHATS, kidReports, KIDS_FOLDED, withKids } from './orchestra'
 import { PR_CHAT, prMergeUrl, prReport, prViewUrl } from './pull-requests'
 import { IMAGE_QUESTIONS, IMAGE_QUESTIONS_3, IMAGE_QUESTIONS_4 } from './questions'
@@ -243,6 +246,16 @@ if (flags.has('heavy')) {
   store.chats.push(...heavy.chats)
   hostList.chats.push(...heavy.hosted)
   Object.assign(HOSTED_LINES, heavy.lines)
+}
+if (flags.has('motion')) {
+  const motion = motionFixture(Date.now(), Number(flags.get('motion')) || 40)
+  store.projects.push(motion.project)
+  store.workspaces.push(...motion.workspaces)
+  store.chats.push(...motion.chats)
+  hostList.chats.push(...motion.hosted)
+  Object.assign(HOSTED_LINES, motion.lines)
+  // The host says `line` in a chat, when the script driving the page wants it to.
+  Object.assign(window, { motion: (id: string, line: string) => chats.get(id)?.onmessage(line) })
 }
 if (flags.has('empty-inbox')) {
   for (const c of hostList.chats) Object.assign(c, { unread: false, waiting: false })

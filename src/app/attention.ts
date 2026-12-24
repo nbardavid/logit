@@ -24,7 +24,45 @@ export function shouldPlayNow(now: number, previous: number): boolean {
 }
 
 let lastPlayedAt = Number.NEGATIVE_INFINITY
-let playing: HTMLAudioElement | null = null
+
+// Through Web Audio: an `<audio>` element holds the window for a tenth of a second as it starts,
+// right when the chat's end is drawn.
+const RATE = 44_100
+let player: AudioContext | null = null
+let playing: AudioBufferSourceNode | null = null
+const decoded = new Map<string, Promise<AudioBuffer>>()
+const decode = async (file: string) => {
+  const known = decoded.get(file)
+  if (known) return known
+  const sound = fetch(file)
+    .then(async (r) => r.arrayBuffer())
+    .then(async (bytes) => new OfflineAudioContext(2, 1, RATE).decodeAudioData(bytes))
+  decoded.set(file, sound)
+  sound.catch(() => decoded.delete(file))
+  return sound
+}
+
+async function play(file: string, volume: number) {
+  const sound = await decode(file)
+  // Cut the previous one rather than layer on top of it.
+  playing?.stop()
+  player ??= new AudioContext()
+  const context = player
+  const source = context.createBufferSource()
+  const gain = context.createGain()
+  source.buffer = sound
+  gain.gain.value = volume
+  source.connect(gain).connect(context.destination)
+  playing = source
+  source.addEventListener('ended', () => {
+    if (playing !== source) return
+    playing = null
+    // Silent, it lets go of the Mac's sound output.
+    void context.suspend()
+  })
+  await context.resume()
+  source.start()
+}
 
 /** Plays `sound` (Plane, Bell, Ding; anything else is silence) at `volume` percent. */
 export function playSound(sound: string, volume: number): void {
@@ -32,11 +70,7 @@ export function playSound(sound: string, volume: number): void {
   const now = Date.now()
   if (file === undefined || !shouldPlayNow(now, lastPlayedAt)) return
   lastPlayedAt = now
-  // Cut the previous one rather than layer on top of it.
-  playing?.pause()
-  playing = new Audio(file)
-  playing.volume = Math.min(100, Math.max(0, volume)) / 100
-  void playing.play().catch(() => {})
+  void play(file, Math.min(100, Math.max(0, volume)) / 100).catch(() => {})
 }
 
 /** Plays the sound and volume `settings` hold (Settings › Notifications). */

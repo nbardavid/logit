@@ -12,12 +12,11 @@ import remarkGfm from 'remark-gfm'
 
 import { Button } from '@/components/ui/button'
 import { Chevron } from '@/components/ui/chevron'
-import { Collapse } from '@/components/ui/collapse'
+import { Collapse, Peek } from '@/components/ui/collapse'
 import { CopyButton } from '@/components/ui/copy-button'
 import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
-import { slideFrom, still } from '@/lib/motion'
 import { Sent, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
@@ -56,6 +55,7 @@ import { BrailleSpinner } from './braille-spinner'
 import { EnterScope, In, useEnter } from './enter'
 import { useExchangeCards } from './exchange-cards'
 import { FileChip } from './file-chip'
+import { type Hold, holdBottom, readScroll, useFollow, useHand } from './follow'
 import { GrabChips } from './grab-chips'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
@@ -110,38 +110,27 @@ const MD: Components = {
 // How a message or a block comes in: a short rise. (Written out whole: Tailwind only sees
 // complete class names.)
 export const ENTER = 'animate-in fade-in slide-in-from-bottom-[6px] duration-200 ease-out'
-// The same, for a <details>' body as it opens (`[open] > *`).
-const OPENING =
-  '[[open]>&]:animate-in [[open]>&]:fade-in [[open]>&]:slide-in-from-bottom-[6px] [[open]>&]:duration-200 [[open]>&]:ease-out'
-// A quiet line of work (a tool, a thought, a run): a small icon, muted words, no box. Under
-// the pointer only its ink deepens.
-const SUMMARY =
-  'flex h-7 w-max max-w-full cursor-pointer list-none items-center gap-2.5 text-sm text-muted-foreground transition-colors duration-120 hover:text-foreground [&::-webkit-details-marker]:hidden'
 const Markdown = markdownWith({ components: MD, remarkPlugins: [remarkGfm] })
 
 // A command's output past this many lines folds, with "Show all".
 const OUTPUT_LINES = 12
 
 // 20px lines: 12 of them, or (`/context`) its title and totals, the table on demand.
-const FOLDED = 'max-h-[240px]'
-const COLLAPSED = 'max-h-[90px]'
+const FOLDED = 240
+const COLLAPSED = 90
 
 function OutputCard({ collapsed = false, text }: { text: string; collapsed?: boolean }) {
   const long = collapsed || text.split('\n').length > OUTPUT_LINES
   const [open, setOpen] = useState(false)
   return (
     <div className="bg-code text-ink-soft relative rounded-lg px-4 py-3">
-      <div
-        className={cn(
-          'md text-sm leading-5',
-          long &&
-            !open &&
-            'overflow-hidden [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]',
-          long && !open && (collapsed ? COLLAPSED : FOLDED)
-        )}
+      <Peek
+        open={!long || open}
+        peek={collapsed ? COLLAPSED : FOLDED}
+        className="md text-sm leading-5"
       >
         <Markdown text={text} />
-      </div>
+      </Peek>
       {long && (
         <Button
           type="button"
@@ -157,7 +146,41 @@ function OutputCard({ collapsed = false, text }: { text: string; collapsed?: boo
   )
 }
 
-const TOOL_OUT = `my-1 max-h-[320px] overflow-auto rounded-lg bg-code px-3.5 py-3 font-mono text-xs leading-4.5 whitespace-pre-wrap wrap-anywhere ${OPENING}`
+const TOOL_OUT =
+  'my-1 max-h-[320px] overflow-auto rounded-lg bg-code px-3.5 py-3 font-mono text-xs leading-4.5 whitespace-pre-wrap wrap-anywhere'
+
+/**
+ * A quiet line of work (a tool, a thought), and what it unfolds under it: drawn from its first
+ * opening on (a whole file, a long output), never before.
+ */
+function WorkLine({
+  body,
+  children,
+  className,
+}: {
+  body: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
+  return (
+    <div className="flex flex-col">
+      <Pressable
+        look="line"
+        aria-expanded={open}
+        className={cn('w-max', className)}
+        onClick={() => {
+          setOpened(true)
+          setOpen((o) => !o)
+        }}
+      >
+        {children}
+      </Pressable>
+      <Collapse open={open}>{opened && body}</Collapse>
+    </div>
+  )
+}
 
 /** What a file write changed, line by line: removed lines, then added ones, edit by edit. */
 function diffOf(name: string, input: Record<string, unknown>) {
@@ -318,40 +341,34 @@ const ToolRow = memo(function ToolRow({
         )}
       />
     )
-  // Its body (a whole file, a long output) is drawn once it is first opened, never before.
-  const [seen, setSeen] = useState(false)
   return (
-    <details onToggle={(e) => e.currentTarget.open && setSeen(true)}>
-      <summary className={cn(SUMMARY, failed && 'text-critical-ink hover:text-critical-ink')}>
-        <span className="grid size-3.5 flex-none place-items-center">{mark}</span>
-        <span className="flex-none">{toolVerb(block.name)}</span>
-        <span className={cn('truncate font-mono text-xs', !failed && 'text-ink-soft')}>
-          {toolSummary(block.name, block.input, cwd)}
-        </span>
-        {failed && <span className="swap-in flex-none text-xs">· failed</span>}
-        {stopped && <span className="text-faint swap-in flex-none text-xs">· stopped</span>}
-      </summary>
-      {seen && <ToolBody block={block} />}
-    </details>
+    <WorkLine
+      className={cn(failed && 'text-critical-ink hover:text-critical-ink')}
+      body={<ToolBody block={block} />}
+    >
+      <span className="grid size-3.5 flex-none place-items-center">{mark}</span>
+      <span className="flex-none">{toolVerb(block.name)}</span>
+      <span className={cn('truncate font-mono text-xs', !failed && 'text-ink-soft')}>
+        {toolSummary(block.name, block.input, cwd)}
+      </span>
+      {failed && <span className="swap-in flex-none text-xs">· failed</span>}
+      {stopped && <span className="text-faint swap-in flex-none text-xs">· stopped</span>}
+    </WorkLine>
   )
 })
 
 function Thought({ text }: { text: string }) {
   return (
-    <details>
-      <summary className={SUMMARY}>
-        <LightbulbIcon className={LINE_ICON} />
-        Thought
-      </summary>
-      <div
-        className={cn(
-          'text-muted-foreground pt-0.5 pr-2 pb-1.5 pl-6 text-sm whitespace-pre-wrap',
-          OPENING
-        )}
-      >
-        {text}
-      </div>
-    </details>
+    <WorkLine
+      body={
+        <div className="text-muted-foreground pt-0.5 pr-2 pb-1.5 pl-6 text-sm whitespace-pre-wrap">
+          {text}
+        </div>
+      }
+    >
+      <LightbulbIcon className={LINE_ICON} />
+      Thought
+    </WorkLine>
   )
 }
 
@@ -360,7 +377,8 @@ function AnswerText({ live, text }: { live: boolean; text: string }) {
   const shown = useSmoothText(text, live)
   return (
     <Streaming value={live || shown !== text}>
-      <div className="md">
+      {/* Its first line is there before its first word: the working line it follows left its place. */}
+      <div className={cn('md', live && 'min-h-6')}>
         <Markdown text={shown} live={live || shown !== text} />
       </div>
     </Streaming>
@@ -796,53 +814,6 @@ interface Props {
   notice?: ReactNode
 }
 
-/** The chat pushed up `by` px glides there: what was on screen, not what pushes it (the last). */
-function glideUp(scroller: Element, column: Element, by: number) {
-  const view = scroller.getBoundingClientRect()
-  if (by <= 0 || by > view.height || still()) return
-  for (const el of [...column.children].slice(0, -1)) {
-    if (!(el instanceof HTMLElement)) continue
-    const box = el.getBoundingClientRect()
-    if (box.bottom + by > view.top && box.top < view.bottom) slideFrom(el, 0, by)
-  }
-}
-
-interface Scrolled {
-  scrollTop: number
-  scrollHeight: number
-  clientHeight: number
-}
-
-/** Whether the column follows its bottom, and the scroll offset last known. */
-interface Follow {
-  pinned: boolean
-  top: number
-}
-
-/**
- * Takes in where the column is now. Text that comes in or a size that changes never moves it up,
- * short of its bottom: only the reader does, and then it lets go at once, even mid-answer. Back
- * down near the bottom, it follows again.
- */
-export function readScroll(follow: Follow, el: Scrolled) {
-  const bottom = el.scrollHeight - el.clientHeight
-  // macOS bounces past the bottom: that is still the bottom.
-  const top = Math.min(el.scrollTop, bottom)
-  if (bottom - top <= 1) follow.pinned = true
-  else if (top < follow.top) follow.pinned = false
-  else if (top > follow.top && bottom - top < 48) follow.pinned = true
-  follow.top = top
-}
-
-/** Takes a column that follows to its bottom, unless the reader just moved up. Whether it did. */
-export function followBottom(follow: Follow, el: Scrolled): boolean {
-  readScroll(follow, el)
-  if (!follow.pinned) return false
-  el.scrollTop = el.scrollHeight
-  follow.top = el.scrollTop
-  return true
-}
-
 /**
  * An exchange of the column. Off screen, one that `rests` is neither laid out nor painted: a long
  * chat scrolls as lightly as a short one. It is drawn once first, so its real height holds its
@@ -894,7 +865,9 @@ export const Transcript = memo(function Transcript({
   const left = useLeftSpot(memory)
   // Follow the conversation unless the user scrolled up to read (the ref, for the layout
   // effect; the state, for the ↓ button).
-  const follow = useRef<Follow>({ pinned: left === null, top: 0 })
+  const hold = useRef<Hold>({ pinned: left === null, top: 0 })
+  // The column's size at the last scroll event: tells a move from a resize's.
+  const size = useRef({ clientHeight: 0, scrollHeight: 0 })
   const [following, setFollowing] = useState(left === null)
   const [line] = useState(() => readingLine(() => scroller.current))
   const working = state.status === 'working' || state.status === 'starting'
@@ -906,25 +879,26 @@ export const Transcript = memo(function Transcript({
   useLayoutEffect(() => {
     if (sentBefore.current === sent) return
     sentBefore.current = sent
-    follow.current = { pinned: true, top: scroller.current?.scrollTop ?? 0 }
+    hold.current = { pinned: true, top: scroller.current?.scrollTop ?? 0 }
     setFollowing(true)
   }, [sent])
 
   // "Stopping…" and the error count too: they appear below the last exchange; a question or a
   // queued prompt over the composer shrinks the column.
-  // A prompt or a question pushes the chat up: it glides there, in place of jumping.
-  const asks = permission?.requestId
-  const pushed = useRef({ asks, sent })
+  const follow = useFollow(scroller, content)
+  const { toBottom } = follow
+  const hand = useHand(scroller)
+  const drawn = useRef(0)
+  const turns = state.turns.length
   useLayoutEffect(() => {
     const el = scroller.current
-    const grew = sent > pushed.current.sent || (asks !== undefined && asks !== pushed.current.asks)
-    pushed.current = { asks, sent }
-    if (!el) return
-    const was = el.scrollTop
-    if (!followBottom(follow.current, el)) return
-    if (grew && content.current) glideUp(el, content.current, el.scrollTop - was)
+    if (el)
+      holdBottom(hold.current, el, hand(), () => toBottom(drawn.current === 0 ? 'still' : 'glide'))
+    drawn.current = turns
   }, [
-    asks,
+    hand,
+    toBottom,
+    turns,
     sent,
     state.turns,
     state.pending,
@@ -940,7 +914,7 @@ export const Transcript = memo(function Transcript({
     // A composer that grows, a shorter window, a block that unfolds: still at the bottom, or on
     // the line being read.
     const observer = new ResizeObserver(() => {
-      if (!followBottom(follow.current, el)) line.restore(true)
+      if (!holdBottom(hold.current, el, hand(), () => toBottom('along'))) line.restore(true)
     })
     observer.observe(el)
     observer.observe(inner)
@@ -948,7 +922,7 @@ export const Transcript = memo(function Transcript({
       observer.disconnect()
       line.stop()
     }
-  }, [line])
+  }, [hand, line, toBottom])
 
   const last = state.turns.at(-1)
   const streamingText = last?.role === 'assistant' && last.blocks.at(-1)?.kind === 'text'
@@ -970,7 +944,8 @@ export const Transcript = memo(function Transcript({
     left,
     memory,
     restored: (el) => {
-      follow.current.top = el.scrollTop
+      hold.current.top = el.scrollTop
+      size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
     },
     scroller,
     turns: state.turns,
@@ -984,7 +959,7 @@ export const Transcript = memo(function Transcript({
   const toLatest = () => {
     const el = scroller.current
     if (!el) return
-    follow.current = { pinned: true, top: el.scrollTop }
+    hold.current = { pinned: true, top: el.scrollTop }
     setFollowing(true)
     el.scrollTo({ behavior: smooth(), top: el.scrollHeight })
   }
@@ -1022,70 +997,89 @@ export const Transcript = memo(function Transcript({
           data-reading-back={following ? undefined : ''}
           onScroll={(e) => {
             const el = e.currentTarget
-            readScroll(follow.current, el)
-            setFollowing(follow.current.pinned)
+            const { clientHeight, scrollHeight } = size.current
+            const same = el.clientHeight === clientHeight && el.scrollHeight === scrollHeight
+            // No size changed: whatever moved it up, it was the reader.
+            readScroll(hold.current, el, same || hand())
+            // Held and moved by a size (a composer that shrinks), it is `toBottom`'s to glide.
+            if (same || !hold.current.pinned) follow.at(el.scrollTop)
+            size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
+            setFollowing(hold.current.pinned)
             keep()
             // At the bottom, no line is being read: nothing to measure.
-            if (follow.current.pinned) line.restore(false)
+            if (hold.current.pinned) line.restore(false)
             else line.mark()
           }}
         >
-          <div
-            ref={content}
-            data-column
-            className={cn(
-              'mx-auto flex max-w-[728px] flex-col gap-6 px-6 pt-8 pb-8 select-text',
-              empty && 'min-h-full'
-            )}
-          >
-            {empty && (
-              // The question sits at 30% of the pane.
-              <div className="flex flex-1 flex-col items-center text-center">
-                <span className="flex-[3_3_0]" />
-                <span className="text-foreground text-lg text-balance">
-                  What are we doing in {name}?
-                </span>
-                <span className="text-faint mt-1.5 text-base text-balance">
-                  {intro ?? 'Claude Code, in this workspace’s folder. Enter sends, Esc stops.'}
-                </span>
-                <span className="flex-[7_7_0]" />
-              </div>
-            )}
-            {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
-            {all.slice(first).map((exchange, i, drawn) => (
-              // The last ones are always drawn: they are the ones that change.
-              <ExchangeBox key={exchange.key} id={exchange.key} rests={i < drawn.length - 3}>
-                <ExchangeView
-                  exchange={exchange}
-                  cards={cards.get(exchange.key) ?? NO_CARDS}
-                  cwd={cwd}
-                  crew={exchange.blocks.some(isAgentCall) ? crew : null}
-                  onOpenAgent={onOpenAgent}
-                  onOpenFile={onOpenFile}
-                />
-              </ExchangeBox>
-            ))}
-            {((working && !streamingText && permission === undefined) || state.stopping) && (
-              <In enter="animate-in fade-in duration-160 ease-out">
-                <LiveLine cwd={cwd} state={state} watch={watch} />
-              </In>
-            )}
-            {notice !== undefined && <In enter={ENTER}>{notice}</In>}
-            {notice === undefined && state.errors.length > 0 && (
-              <In
-                key={state.errors.length}
-                enter={ENTER}
-                className="bg-critical-wash text-critical-ink rounded-lg px-3 py-2.5 text-sm leading-5 whitespace-pre-wrap"
-              >
-                {state.errors.at(-1)}
-              </In>
-            )}
-            {tailQuestion !== null && (
-              // The column's gap folds with it (-mt-6 / pt-6): nothing jumps once it is gone.
-              <Collapse ref={tail} glide open={asking} className="-mx-6 -mt-6" inner="px-6">
-                <div className="flex flex-col pt-6">{tailQuestion}</div>
-              </Collapse>
-            )}
+          {/* Clipped to its own height: gliding, it adds nothing to scroll to. */}
+          <div className="flex min-h-full flex-col overflow-clip">
+            <div
+              ref={content}
+              data-column
+              className={cn(
+                'mx-auto flex w-full max-w-[728px] flex-col gap-6 px-6 pt-8 pb-8 select-text',
+                empty && 'flex-1'
+              )}
+            >
+              {empty && (
+                // The question sits at 30% of the pane.
+                <div className="flex flex-1 flex-col items-center text-center">
+                  <span className="flex-[3_3_0]" />
+                  <span className="text-foreground text-lg text-balance">
+                    What are we doing in {name}?
+                  </span>
+                  <span className="text-faint mt-1.5 text-base text-balance">
+                    {intro ?? 'Claude Code, in this workspace’s folder. Enter sends, Esc stops.'}
+                  </span>
+                  <span className="flex-[7_7_0]" />
+                </div>
+              )}
+              {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
+              {all.slice(first).map((exchange, i, drawn) => (
+                // The last ones are always drawn: they are the ones that change.
+                <ExchangeBox key={exchange.key} id={exchange.key} rests={i < drawn.length - 3}>
+                  <ExchangeView
+                    exchange={exchange}
+                    cards={cards.get(exchange.key) ?? NO_CARDS}
+                    cwd={cwd}
+                    crew={exchange.blocks.some(isAgentCall) ? crew : null}
+                    onOpenAgent={onOpenAgent}
+                    onOpenFile={onOpenFile}
+                  />
+                </ExchangeBox>
+              ))}
+              {((working && !streamingText && permission === undefined) || state.stopping) && (
+                // On its own ground: a row that lands comes out from behind it.
+                <div data-tail className="bg-background">
+                  <In enter="animate-in fade-in duration-160 ease-out">
+                    <LiveLine cwd={cwd} state={state} watch={watch} />
+                  </In>
+                </div>
+              )}
+              {notice !== undefined && <In enter={ENTER}>{notice}</In>}
+              {notice === undefined && state.errors.length > 0 && (
+                <In
+                  key={state.errors.length}
+                  enter={ENTER}
+                  className="bg-critical-wash text-critical-ink rounded-lg px-3 py-2.5 text-sm leading-5 whitespace-pre-wrap"
+                >
+                  {state.errors.at(-1)}
+                </In>
+              )}
+              {tailQuestion !== null && (
+                // The column's gap folds with it (-mt-6 / pt-6): nothing jumps once it is gone.
+                <Collapse
+                  ref={tail}
+                  data-tail
+                  glide
+                  open={asking}
+                  className="-mx-6 -mt-6"
+                  inner="px-6"
+                >
+                  <div className="flex flex-col pt-6">{tailQuestion}</div>
+                </Collapse>
+              )}
+            </div>
           </div>
         </div>
         <LatestButton

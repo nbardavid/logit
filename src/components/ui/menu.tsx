@@ -41,6 +41,9 @@ function MenuContent({
         alignOffset={alignOffset}
         className="isolate z-50 outline-none"
         collisionPadding={8}
+        // It stays where it opened: what is picked often moves the button it hangs from, and the
+        // menu would jump after it as it fades.
+        disableAnchorTracking
         side={side}
         sideOffset={sideOffset}
       >

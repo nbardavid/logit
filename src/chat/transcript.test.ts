@@ -46,6 +46,14 @@ const shape = (items: Item[]) =>
     i.kind === 'group' ? `G${i.blocks.length}${i.shown > 0 ? `+${i.shown}` : ''}` : i.block.kind
   )
 
+test('an answer Claude goes on with by itself, after its end, is live again until the next', () => {
+  const done = [user('u1'), said('a1', [text('Done.')])]
+  expect(exchanges(done, true)[0]?.live).toBe(false)
+  const again = [...done, said('a2', [text('The build is through')], false)]
+  expect(exchanges(again, true)[0]?.live).toBe(true)
+  expect(exchanges(again, false)[0]?.live).toBe(false)
+})
+
 describe('keepExchanges', () => {
   test('an exchange that did not change keeps its object; the live one is new', () => {
     const done = [user('u1'), said('a1', [tool('Read'), text('Done.')])]

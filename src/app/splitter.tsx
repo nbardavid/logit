@@ -106,7 +106,8 @@ const drawnLeft = (el: HTMLElement | null | undefined) =>
   el ? el.getBoundingClientRect().left : null
 
 /** What stands in a sheet beside a right panel and moves as the sheet narrows: the chat's text,
- * its composer (by their column), the top bar's tools. */
+ * its composer (by their column), the tabs, the top bar's tools. One may stand in another (the
+ * button over the chat): it is carried by it, and moves by what is left. */
 const riders = (sheet: HTMLElement | null | undefined) => [
   ...(sheet?.querySelectorAll<HTMLElement>('[data-rides]') ?? []),
 ]
@@ -223,10 +224,16 @@ export function Slide({
       const by = before.edge - sheet.getBoundingClientRect().right
       if (by !== 0) runs.push(sheet.animate([{ right: `${-by}px` }, { right: '0px' }], SLIDE))
     }
-    for (const [el, left] of before.rode) {
-      const at = riderLeft(el)
-      const by = left === null || at === null ? 0 : left - at
-      if (by !== 0 && el.isConnected)
+    const shifts = new Map(
+      [...before.rode].map(([el, left]) => {
+        const at = el.isConnected ? riderLeft(el) : null
+        return [el, left === null || at === null ? 0 : left - at]
+      })
+    )
+    for (const [el, shift] of shifts) {
+      const under = el.parentElement?.closest<HTMLElement>('[data-rides]')
+      const by = shift - ((under && shifts.get(under)) ?? 0)
+      if (by !== 0)
         runs.push(el.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], SLIDE))
     }
     const pushed = follow?.current
