@@ -81,7 +81,7 @@ async function paint(w: number, h: number, scale: number): Promise<Blob | null> 
   const copy = doc.documentElement.cloneNode(true) as HTMLElement
   for (const el of copy.querySelectorAll('script, logit-grab')) el.remove()
   for (const style of copy.querySelectorAll('style'))
-    style.textContent = style.textContent.replace(':root', 'html')
+    style.textContent = (style.textContent ?? '').replace(':root', 'html')
   const fields = [...doc.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')]
   for (const [i, el] of copy.querySelectorAll('input,select').entries()) {
     const value = fields[i]?.value ?? ''
