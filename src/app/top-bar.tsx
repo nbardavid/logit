@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
 import { cn } from '@/lib/utils'
 
+import { Dot, type Tone } from './status-dot'
+
 interface Props {
   /** The page on screen (Settings, a diff), set in bold. */
   title: string | undefined
@@ -16,6 +18,8 @@ interface Props {
   sideOpen: boolean
   /** Shown only beside the terminal, where the git panel can sit. */
   gitOpen: boolean | null
+  /** Something waits in the shut panel: what it says, and its dot's colour. */
+  mark?: { text: string; tone: Tone } | null
   /** Whether there is a workspace whose diff to review. */
   canDiff: boolean
   /** A clean tree: Diff has nothing to show, and says so. */
@@ -39,7 +43,11 @@ export const barButtonClass = (on: boolean) =>
 export function TopBar(props: Props) {
   return (
     <header
-      className="border-border bg-background flex h-bar flex-none items-center gap-1.5 rounded-t-xl border-b pr-2 pl-3"
+      className={cn(
+        'flex h-bar flex-none items-center gap-1.5 border-b pr-2 pl-3',
+        // Beside the right panel, the sheet draws its own hairline (`SheetGround`).
+        !props.gitMode && 'border-transparent'
+      )}
       data-tauri-drag-region
     >
       {/* With the sidebar hidden: room for the traffic lights, its toggle, the workspace. It
@@ -90,7 +98,7 @@ export function TopBar(props: Props) {
         </span>
       )}
       <div className="flex min-w-0 flex-1 self-stretch">{props.children}</div>
-      <span className="ml-2 flex flex-none items-center gap-1.5">
+      <span className="ml-2 flex flex-none items-center gap-1.5" data-rides>
         {props.tools}
         {props.canDiff && (
           // A disabled button gets no hover of its own: the tip says why on its wrapper.
@@ -114,14 +122,19 @@ export function TopBar(props: Props) {
           <IconButton
             size="icon"
             // The panel itself says it is open: the button only darkens.
-            className="swap-in aria-pressed:bg-transparent aria-pressed:hover:bg-hover"
-            label="Git panel (⌥⌘B)"
+            className="swap-in relative aria-pressed:bg-transparent aria-pressed:hover:bg-hover"
+            label={props.mark ? `${props.mark.text} (⌥⌘B)` : 'Right panel (⌥⌘B)'}
             aria-pressed={props.gitOpen}
-            tip="Git panel · ⌥⌘B"
+            tip={`${props.mark?.text ?? 'Right panel'} · ⌥⌘B`}
             tipAlign="end"
             onClick={props.onToggleGit}
           >
             <PanelRightIcon className="size-4" />
+            {props.mark && (
+              <span className="swap-in absolute top-1 right-1 flex">
+                <Dot tone={props.mark.tone} />
+              </span>
+            )}
           </IconButton>
         )}
       </span>

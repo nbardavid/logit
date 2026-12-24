@@ -1,6 +1,7 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { CircleAlertIcon, MessageSquareIcon } from 'lucide-react'
 import {
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
   type RefObject,
@@ -32,6 +33,7 @@ import {
   type ReportLink,
   type ReportProgress,
   type ReportState,
+  type SectionName,
   ticketLink,
 } from '../model/report'
 import { type Annotated, Blocks, type Zoom, ZoomedShot } from '../report/blocks'
@@ -557,6 +559,7 @@ export function ReportPane({
   chatActiveAt,
   cwd,
   entry,
+  landing = null,
   merged,
   meta,
   onAnnotate,
@@ -577,6 +580,8 @@ export function ReportPane({
   onRetry: () => void
   meta?: ReactNode
   showAsk?: boolean
+  /** It came by itself for one section: it opens there, once per `key`. */
+  landing?: { at: SectionName; key: string } | null
 }) {
   const [zoom, setZoom] = useState<Zoom | null>(null)
   const from = useRef<HTMLButtonElement | null>(null)
@@ -586,6 +591,15 @@ export function ReportPane({
   const at = report?.at
   useEffect(() => setZoom(null), [at])
   const remember = useSectionAnchor(scroller, at)
+  const landed = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const s = landing && el?.querySelector<HTMLElement>(`[data-section="${landing.at}"]`)
+    if (!el || !s || landed.current === landing.key) return
+    landed.current = landing.key
+    const [box, view] = [s.getBoundingClientRect(), el.getBoundingClientRect()]
+    if (box.bottom > view.bottom) el.scrollTop += box.top - view.top - 12
+  }, [landing, at])
   const close = () => {
     setZoom(null)
     // Back on the screen that opened it.
@@ -665,6 +679,12 @@ export function ReportPane({
 }
 
 /** The git panel's Report tab for the workspace on screen, or null while it has none. */
+interface Where {
+  project?: string
+  colour?: string
+  landing?: ComponentProps<typeof ReportPane>['landing']
+}
+
 export function reportTab(
   reports: { entry: ReportEntry | undefined; has: boolean; retry: () => void },
   /** The workspace's open chats: the page's own tells where its question stands. */
@@ -672,8 +692,8 @@ export function reportTab(
   pr: Pick<PullRequest, 'state'> | null,
   /** Puts a chat's tab on screen. */
   open: (chatId: string) => void,
-  /** The workspace's project and colour word, for the page's meta line. */
-  where: { project?: string; colour?: string } = {},
+  /** The workspace's project and colour word, for the page's meta line; where it opens. */
+  { landing = null, ...where }: Where = {},
   /** Its screens take notes, for the composer of the chat beside it (the phone has none there). */
   notes = true
 ) {
@@ -723,6 +743,7 @@ export function reportTab(
         }
         cwd={chats[0]?.cwd}
         ask={ask}
+        landing={landing}
         merged={pr?.state === 'Merged'}
         // The question is asked once, by its card in the chat beside: the page says its state.
         showAsk={false}

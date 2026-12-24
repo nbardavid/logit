@@ -26,23 +26,39 @@ const PAGE = `${location.origin}/src/dev/checkout.html`
 type Frame = Window & { eval: (js: string) => unknown }
 const wait = async (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-/** The frame that stands for a page, once it is on screen and loaded. */
-async function frameOf(id: string): Promise<Frame> {
-  for (let i = 0; i < 40; i++) {
-    const frame = document.querySelector<HTMLIFrameElement>(`iframe[data-page="${id}"]`)
-    const page = frame?.contentWindow as Frame | null | undefined
-    if (page?.document.readyState === 'complete' && page.location.href !== 'about:blank')
-      return page
+const onScreen = (id: string) =>
+  document.querySelector<HTMLIFrameElement>(`iframe[data-page="${id}"]`)
+/** Pages worked in without being on screen, as the app keeps them. */
+const offScreen = new Map<string, HTMLIFrameElement>()
+
+/** The frame that stands for a page, loaded: the one on screen, else one kept out of sight. */
+async function frameOf(id: string, url: string, patience: number): Promise<HTMLIFrameElement> {
+  const until = Date.now() + 4000 + patience
+  while (Date.now() < until) {
+    let frame = onScreen(id) ?? offScreen.get(id)
+    if (frame === undefined && Date.now() > until - 4000) {
+      frame = document.createElement('iframe')
+      Object.assign(frame.style, { height: '1000px', left: '-3000px', position: 'fixed' })
+      Object.assign(frame, { inert: true, src: url, tabIndex: -1, width: '1240' })
+      document.body.append(frame)
+      offScreen.set(id, frame)
+    }
+    const page = frame?.contentWindow
+    if (
+      frame &&
+      page?.document.readyState === 'complete' &&
+      page.location.href !== 'about:blank' &&
+      (Date.now() > until - 4000 || frame === onScreen(id))
+    )
+      return frame
     await wait(100)
   }
   throw new Error('the page did not finish loading')
 }
 
 /** How far the frame is drawn down, as drive.rs tells the page (the pointing note stays readable). */
-function zoomOf(id: string): number {
-  const frame = document.querySelector<HTMLIFrameElement>(`iframe[data-page="${id}"]`)
-  return frame ? frame.getBoundingClientRect().width / frame.offsetWidth : 1
-}
+const zoomOf = (frame: HTMLIFrameElement) =>
+  frame.getBoundingClientRect().width / frame.offsetWidth || 1
 
 interface Step {
   do: string
@@ -50,21 +66,32 @@ interface Step {
   text?: string
 }
 
+function runStep(frame: HTMLIFrameElement, step: Step) {
+  const call =
+    step.do === 'point'
+      ? `point(${JSON.stringify(step.target)}, ${JSON.stringify(step.text)})`
+      : `act(${JSON.stringify(step)})`
+  const js = `(() => {\n${findScript}\npage.zoom = ${zoomOf(frame)}\n${pointScript}\n${actScript}\nreturn ${call}\n})()`
+  return (frame.contentWindow as Frame).eval(js) as { ok: boolean }
+}
+
 /** `browser_drive`, as drive.rs answers it, for the steps a page runs itself. */
-export async function driveFrame(id: string, steps: Step[]): Promise<object> {
-  const page = await frameOf(id)
+export async function driveFrame(id: string, url: string, steps: Step[]): Promise<object> {
+  // A place pointed at: the panel is coming with the page, unless the user is busy.
+  const points = steps.some((s) => s.do === 'point')
+  const frame = await frameOf(id, url, points ? 1500 : 0)
+  const page = frame.contentWindow as Frame
   const done: { ok: boolean }[] = []
   for (const step of steps) {
-    const call =
-      step.do === 'point'
-        ? `point(${JSON.stringify(step.target)}, ${JSON.stringify(step.text)})`
-        : `act(${JSON.stringify(step)})`
-    const js = `(() => {\n${findScript}\npage.zoom = ${zoomOf(id)}\n${pointScript}\n${actScript}\nreturn ${call}\n})()`
-    const answer = page.eval(js) as { ok: boolean }
+    // Chrome's page has a focus of its own; a frame would take the window's.
+    const focus = document.activeElement
+    const answer = runStep(frame, step)
+    if (document.activeElement !== focus && focus instanceof HTMLElement) focus.focus()
     done.push(answer)
     if (!answer.ok) break
     await wait(400)
   }
+  if (points && frame !== onScreen(id)) void pointLater(id, steps)
   return {
     asked: [],
     errors: [],
@@ -73,6 +100,18 @@ export async function driveFrame(id: string, steps: Step[]): Promise<object> {
     steps: done,
     title: page.document.title,
     url: page.location.href,
+  }
+}
+
+/** Pointed at out of sight: a frame on screen is another one here, which gets the ring too. */
+async function pointLater(id: string, steps: Step[]) {
+  for (let i = 0; i < 300; i++) {
+    await wait(200)
+    const frame = onScreen(id)
+    if (frame?.contentDocument?.readyState !== 'complete') continue
+    if (frame.contentWindow?.location.href === 'about:blank') continue
+    for (const step of steps) runStep(frame, step)
+    return
   }
 }
 
@@ -122,6 +161,16 @@ export const AGENT_LINES = [
   LIVE,
 ]
 
+let asks = 9000
+/** Asks the window as the host does for a call of logit's MCP, and waits for its answer. */
+export async function askWindow(ask: object): Promise<Answer> {
+  const askId = ++asks
+  return new Promise((done) => {
+    answers.set(askId, done)
+    void emit('host-ask', { ...ask, askId })
+  })
+}
+
 let playing = false
 
 /** Plays the agent once, each line through `say` (the chat's open channel). */
@@ -143,16 +192,11 @@ export async function playAgent(say: (line: string) => void, ended: () => void) 
   const ask = async (name: string, input: object, more: object) => {
     const id = `browser-tool-${++n}`
     put(assistant(`m-${id}`, [{ id, input, name, type: 'tool_use' }]))
-    const askId = 9000 + n
-    const answer = await new Promise<Answer>((done) => {
-      answers.set(askId, done)
-      void emit('host-ask', {
-        askId,
-        chatId: AGENT_CHAT,
-        workspaceId: 'ws-amber',
-        ...input,
-        ...more,
-      })
+    const answer = await askWindow({
+      chatId: AGENT_CHAT,
+      workspaceId: 'ws-amber',
+      ...input,
+      ...more,
     })
     const said = answer.steps?.map((s, i) => `${i + 1}. ${s.text ?? ''}`).join('\n') ?? 'ok'
     put(toolResult(id, answer.error ?? said, answer.error !== undefined))

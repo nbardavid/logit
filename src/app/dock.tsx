@@ -24,6 +24,8 @@ import { useSetup } from './use-setup'
 import { isDockTag, WorkspaceDock } from './workspace-dock'
 
 interface Props {
+  /** A server broke and the panel shows only this: its Servers pane, whole, on that server. */
+  alone: boolean
   ws: Workspace
   projectName: string
   terminals: ReturnType<typeof useTerminals>
@@ -38,7 +40,7 @@ interface Props {
   onAskAgent: (prompt: string) => void
 }
 
-export function Dock({ fail, hostReady, onBlocked, terminals, ws, ...props }: Props) {
+export function Dock({ alone, fail, hostReady, onBlocked, terminals, ws, ...props }: Props) {
   // The workspace's dock terminals (setup, run, quick ones, servers' output).
   const terms = terminals.tabs.filter((t) => t.workspaceId === ws.id && isDockTag(t.tag))
   const setup = useSetup(ws.projectId)
@@ -47,6 +49,12 @@ export function Dock({ fail, hostReady, onBlocked, terminals, ws, ...props }: Pr
   const serverRuns = useServerRuns(hostReady)
   const serverRun = serverRuns.runs[ws.id]
   const [selected, setSelected] = useState<string | null>(null)
+
+  // What failed is what shows.
+  const failed = serverRun?.apps.find((a) => a.status === 'failed')?.name
+  useEffect(() => {
+    if (alone && failed !== undefined) setSelected(failed)
+  }, [alone, failed])
 
   // The selected server's output: its host terminal, attached (again once it restarted).
   const app = serverRun?.apps.find((a) => a.name === selected)
@@ -128,6 +136,7 @@ export function Dock({ fail, hostReady, onBlocked, terminals, ws, ...props }: Pr
 
   return (
     <WorkspaceDock
+      alone={alone}
       workspace={ws}
       projectName={props.projectName}
       setup={setup.status}
@@ -142,6 +151,7 @@ export function Dock({ fail, hostReady, onBlocked, terminals, ws, ...props }: Pr
       }}
       onCloseTerminal={terminals.close}
       serversDeclared={declared}
+      serversFailed={failed !== undefined}
       serversRunning={isRunning(serverRun)}
       serversBusy={
         serverRun?.preparing === true ||

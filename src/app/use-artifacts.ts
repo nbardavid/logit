@@ -1,5 +1,5 @@
 // The right panel's surfaces per workspace (kept in localStorage), the page its Browser
-// shows, and what a published artifact does to them.
+// shows. What the user opens and closes there; what comes by itself is beside.ts's.
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Published } from '../chat/model'
@@ -27,11 +27,8 @@ interface Options {
   catalog: Catalog
   /** The workspace on screen. */
   workspaceId: string | undefined
-  /** The panel is on screen (open, normal mode): a page shown there is seen. */
-  visible: boolean
-  /** The workspace's report: `has` one (or a failed read of one) to show; `asks`, it waits on
-   * the user, unseen, so arriving at the workspace opens the Report surface. */
-  reports: { has: boolean; asks: boolean }
+  /** The workspace has a report (or a failed read of one) to show. */
+  hasReport: boolean
   addArtifact: (
     wsId: string,
     url: string,
@@ -41,8 +38,8 @@ interface Options {
   ) => Promise<void>
   closeArtifact: (wsId: string, url: string) => Promise<void>
   seeArtifact: (wsId: string, url: string) => Promise<void>
-  /** Opens the panel (⌥⌘B's state) for a page that just arrived. */
-  openPanel: () => void
+  /** The user opened a page in a workspace: its panel is theirs. */
+  onOpened: (wsId: string) => void
   /** A page closed for good: its native webview can go. */
   onClosed: (url: string) => void
 }
@@ -98,7 +95,7 @@ export function useArtifacts(o: Options) {
   const ws = o.catalog.workspaces.find((w) => w.id === o.workspaceId)
   const tabs = browserTabs([...(ws?.artifacts ?? []), ...fake.fakes])
   const id = o.workspaceId
-  const hasReport = o.reports.has
+  const { hasReport } = o
   const surfaces = shownSurfaces(
     (id === undefined ? undefined : all[id]) ?? firstSurfaces(hasReport),
     hasReport
@@ -117,15 +114,6 @@ export function useArtifacts(o: Options) {
       }),
     [id, hasReport]
   )
-
-  // Arriving at a workspace whose report asks something unseen: its Report comes first, set
-  // while rendering so the old surface never flashes. Only on arrival, never mid-work (the
-  // tab's dot is the cue there), and the keyboard stays where it was.
-  const [arrived, setArrived] = useState(id)
-  if (arrived !== id) {
-    setArrived(id)
-    if (id !== undefined && o.reports.asks) edit(id, (s) => openSurface(s, 'report'))
-  }
 
   /** Shows `next`, opening its surface if it was not. */
   const setView = useCallback(
@@ -149,45 +137,41 @@ export function useArtifacts(o: Options) {
     [id, edit]
   )
   // A page on screen is read (its "new" dot goes), and is the one Artifacts opens next time.
-  const onScreen = isBrowser(view) ? tabs.find((a) => a.url === view.browser) : undefined
-  const unseen = o.visible && onScreen !== undefined && isNew(onScreen)
+  const [watched, setWatched] = useState<string | null>(null)
+  const onScreen = tabs.find((a) => a.url === watched)
+  const unseen = onScreen !== undefined && isNew(onScreen)
   const { seeArtifact } = o
   const { edit: editFake, isFake } = fake
   useEffect(() => {
-    if (onScreen === undefined || id === undefined) return
-    setLasts((s) => (s[id] === onScreen.url ? s : { ...s, [id]: onScreen.url }))
-    if (!unseen) return
+    if (watched === null || id === undefined) return
+    setLasts((s) => (s[id] === watched ? s : { ...s, [id]: watched }))
+    if (!unseen || onScreen === undefined) return
     if (isFake(onScreen.url)) editFake(onScreen.url, { seenAt: Date.now() })
     else void seeArtifact(id, onScreen.url).catch(() => {})
-  }, [unseen, id, onScreen, seeArtifact, isFake, editFake])
+  }, [unseen, id, watched, onScreen, seeArtifact, isFake, editFake])
 
   const latest = useRef(o)
   latest.current = o
 
-  /** Brings a page forward in the Browser of a workspace, on screen or not. */
+  /** The user opens a page: forward in its workspace's Browser, on screen or not. */
   const showPage = useCallback((wsId: string, url: string) => {
-    const here = latest.current.workspaceId === wsId
-    if (here) latest.current.openPanel()
+    latest.current.onOpened(wsId)
     setLasts((s) => ({ ...s, [wsId]: url }))
     // Not on screen, whether it has a report is not known: its tab only draws if it does.
-    const first = firstSurfaces(!here || latest.current.reports.has)
+    const first = firstSurfaces(latest.current.workspaceId !== wsId || latest.current.hasReport)
     setAll((a) => ({ ...a, [wsId]: openSurface(a[wsId] ?? first, 'browser') }))
   }, [])
 
-  /** A chat published `artifact`: listed; a live one on the workspace on screen comes forward. */
+  /** A chat published `artifact`: listed; what shows it is the rule's (beside.ts). */
   const published = useCallback(
     (wsId: string, chatId: string, artifact: Published, live: boolean) => {
       const { addArtifact, catalog } = latest.current
       const known = catalog.workspaces.find((w) => w.id === wsId)?.artifacts
       // A new version of a page already open: it reloads.
       if (live && republished(known, artifact.url)) reloadPage(artifact.url)
-      void addArtifact(wsId, artifact.url, artifact.title, chatId, live)
-        .then(() => {
-          if (live && latest.current.workspaceId === wsId) showPage(wsId, artifact.url)
-        })
-        .catch(() => {})
+      void addArtifact(wsId, artifact.url, artifact.title, chatId, live).catch(() => {})
     },
-    [showPage]
+    []
   )
 
   const close = (url: string) => {
@@ -215,6 +199,8 @@ export function useArtifacts(o: Options) {
     chatOf,
     close,
     closeTab,
+    /** The page last on screen there. */
+    last,
     open,
     published,
     setView,
@@ -223,5 +209,10 @@ export function useArtifacts(o: Options) {
     tabs,
     view,
     visit,
+    /** The page on screen right now, or null. */
+    watch: (url: string | null) => {
+      // Same component, so React allows it mid-render: it renders again before committing.
+      if (url !== watched) setWatched(url)
+    },
   }
 }
