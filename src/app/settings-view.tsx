@@ -9,7 +9,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
 } from 'lucide-react'
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -34,7 +34,6 @@ import {
   changedRows,
   effectiveValue,
   type Row,
-  rowById,
   type Section,
   SECTIONS,
   type SettingValue,
@@ -43,7 +42,6 @@ import { ProjectAccounts } from './accounts-pane'
 import { playSettingsSound } from './attention'
 import { BOAT_UNSAVED, ProjectBoat } from './boat-pane'
 import { previewCleanup } from './cleanup-effect'
-import { ContextMenu, type MenuState } from './context-menu'
 import { GROUND_SETTING } from './ground'
 import { GroundSwatch, ToneField } from './ground-picker'
 import { Mark } from './mark'
@@ -56,10 +54,9 @@ import {
   PROJECT_TONES,
   useProjects,
 } from './project-look'
-import { EDIT_BACKGROUND_PROMPT, NEW_BACKGROUND_PROMPT } from './prompts'
 import { noteSetting } from './setting-notes'
 import { cardClass, groupFoot, groupTitle, rowClass, rowHelp } from './settings-card'
-import { BackgroundTiles, LoaderPicker, TextField } from './settings-controls'
+import { LoaderPicker, TextField } from './settings-controls'
 import {
   currentPane,
   paneProject,
@@ -75,16 +72,6 @@ import { ProjectAvatar } from './sidebar'
 import { SimplePane } from './simple-panes'
 import { DEFAULT_FONT } from './terminal-font'
 import { devBuild, type Update } from './update-button'
-import { deleteScene, useWallpaperState } from './wallpaper'
-import {
-  NO_WALLPAPER,
-  pickedScene,
-  type SceneFile,
-  WALLPAPER_BLUR_SETTING,
-  WALLPAPER_SETTING,
-  WALLPAPER_TEXT_BLUR_SETTING,
-  WALLPAPER_VEIL_SETTING,
-} from './wallpapers'
 
 type Stored = Record<string, SettingValue>
 
@@ -131,78 +118,6 @@ function Label({ help, label }: { label: ReactNode; help?: ReactNode }) {
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="text-sm">{label}</span>
       {help !== undefined && <span className={rowHelp}>{help}</span>}
-    </div>
-  )
-}
-
-/** Appearance › Background: the tiles (a right-click changes or deletes a scene), and the blurs. */
-function Background({
-  onAsk,
-  stored,
-  write,
-}: {
-  stored: Stored
-  write: (id: string, value: SettingValue | null) => void
-  /** Opens a chat on this prompt, over Settings' close. */
-  onAsk: (prompt: string) => void
-}) {
-  const { dir, error, picked, scenes } = useWallpaperState()
-  const [menu, setMenu] = useState<MenuState | null>(null)
-  const value = pickedScene(scenes, picked)?.id ?? NO_WALLPAPER
-
-  const sceneMenu = (scene: SceneFile, e: MouseEvent) =>
-    setMenu({
-      items: [
-        { label: 'Change with Claude…', run: () => onAsk(EDIT_BACKGROUND_PROMPT(dir, scene.id)) },
-        'separator',
-        {
-          confirm: { button: 'Delete', text: `Delete ${scene.name}? Its file goes for good.` },
-          danger: true,
-          label: 'Delete',
-          run: () => deleteScene(scene.id),
-        },
-      ],
-      x: e.clientX,
-      y: e.clientY,
-    })
-
-  // No divide-y: the rows below slide in with their own top line.
-  return (
-    <div className="bg-background overflow-hidden rounded-lg border">
-      <div className="px-4 pt-4 pb-3.5">
-        <BackgroundTiles
-          scenes={scenes}
-          value={value}
-          onChange={(id) => write(WALLPAPER_SETTING, id)}
-          onMenu={sceneMenu}
-          onAsk={dir === '' ? undefined : () => onAsk(NEW_BACKGROUND_PROMPT(dir))}
-        />
-        {error !== null && (
-          <ErrorLine className="mt-3">{`Couldn't read the backgrounds folder: ${error}`}</ErrorLine>
-        )}
-      </div>
-      {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
-      <Collapse open={value !== NO_WALLPAPER}>
-        {[WALLPAPER_BLUR_SETTING, WALLPAPER_TEXT_BLUR_SETTING, WALLPAPER_VEIL_SETTING].map((id) => {
-          const row = rowById(id)
-          if (row.kind !== 'number') return null
-          const unit = row.unit ?? ''
-          return (
-            <div key={id} className={cn(rowClass, 'border-t')}>
-              <Label label={row.label} />
-              <Slider
-                label={row.label}
-                value={Number(effectiveValue(row, stored[id]))}
-                min={row.min}
-                max={row.max}
-                step={row.step}
-                format={(v) => (v === 0 ? 'Off' : `${v}${unit}`)}
-                onCommit={(v) => write(id, v)}
-              />
-            </div>
-          )
-        })}
-      </Collapse>
     </div>
   )
 }
@@ -256,7 +171,7 @@ function Control({
             max={row.max}
             step={row.step}
             disabled={silent}
-            format={(v) => (row.zeroOff === true && v === 0 ? 'Off' : `${v}${row.unit ?? ''}`)}
+            format={(v) => `${v}${row.unit ?? ''}`}
             onCommit={onChange}
           />
         </span>
@@ -274,13 +189,11 @@ function Control({
 
 /** A pane made of the schema's groups. */
 function SectionPane({
-  onAsk,
   page,
   section,
   stored,
   write,
 }: {
-  onAsk: (prompt: string) => void
   section: Section
   stored: Stored
   write: (id: string, value: SettingValue | null) => void
@@ -298,44 +211,40 @@ function SectionPane({
       {section.groups.map((group) => (
         <section key={group.label}>
           <h2 className={groupTitle}>{group.label}</h2>
-          {group.rows.some((r) => r.id === WALLPAPER_SETTING) ? (
-            <Background stored={stored} write={write} onAsk={onAsk} />
-          ) : (
-            <div className={cardClass}>
-              {group.rows.map((row) => {
-                const value = effectiveValue(row, stored[row.id])
-                return (
-                  <div key={row.id}>
-                    <div className={rowClass}>
-                      <Label label={row.label} help={row.help} />
-                      <div className="flex flex-none items-center gap-1.5">
-                        {row.id === 'ui.cleanupEffect' && value !== 'None' && (
-                          <IconButton
-                            label="Play the clean up effect"
-                            tip="Play it"
-                            onClick={() => void previewCleanup(String(value), page)}
-                          >
-                            <PlayIcon />
-                          </IconButton>
-                        )}
-                        {row.id === GROUND_SETTING ? (
-                          <GroundSwatch />
-                        ) : (
-                          <Control
-                            row={row}
-                            value={value}
-                            stored={stored}
-                            onChange={(v) => change(row, v)}
-                          />
-                        )}
-                      </div>
+          <div className={cardClass}>
+            {group.rows.map((row) => {
+              const value = effectiveValue(row, stored[row.id])
+              return (
+                <div key={row.id}>
+                  <div className={rowClass}>
+                    <Label label={row.label} help={row.help} />
+                    <div className="flex flex-none items-center gap-1.5">
+                      {row.id === 'ui.cleanupEffect' && value !== 'None' && (
+                        <IconButton
+                          label="Play the clean up effect"
+                          tip="Play it"
+                          onClick={() => void previewCleanup(String(value), page)}
+                        >
+                          <PlayIcon />
+                        </IconButton>
+                      )}
+                      {row.id === GROUND_SETTING ? (
+                        <GroundSwatch />
+                      ) : (
+                        <Control
+                          row={row}
+                          value={value}
+                          stored={stored}
+                          onChange={(v) => change(row, v)}
+                        />
+                      )}
                     </div>
-                    {row.id === 'terminal.fontFamily' && <FontSample family={String(value)} />}
                   </div>
-                )
-              })}
-            </div>
-          )}
+                  {row.id === 'terminal.fontFamily' && <FontSample family={String(value)} />}
+                </div>
+              )
+            })}
+          </div>
         </section>
       ))}
     </>
@@ -799,7 +708,6 @@ function RestoreDefaults({ changed, onRestore }: { changed: number; onRestore: (
 /** Writes straight into settings.json; a new workspace reads it when it is made. */
 export function SettingsView({
   chats,
-  onAsk,
   onClose,
   onRestartHost,
   onSetProjectAccounts,
@@ -815,8 +723,6 @@ export function SettingsView({
   onSetProjectBoat: (id: string, boat: BoatTarget | null) => Promise<void>
   /** Settings › Projects: a project's name, tone or icon changed. */
   onUpdateProject: (id: string, look: ProjectLook) => void
-  /** Opens a chat on this prompt in the workspace on screen: Settings closes for it. */
-  onAsk: (prompt: string) => void
   /** The app's update, which About checks and installs. */
   update: Update
   onRestartHost: () => Promise<void>
@@ -876,7 +782,7 @@ export function SettingsView({
   const changed = section !== undefined && stored !== null ? changedRows(section, stored) : []
 
   // A window over the app, not a page: an opaque sheet on a faint veil, so it reads as
-  // anchored, while the chat around it stays clear enough to see a background picked.
+  // anchored, while the app around it stays clear.
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -925,13 +831,7 @@ export function SettingsView({
                 />
               )}
               {project === undefined && section !== undefined && stored !== null && (
-                <SectionPane
-                  section={section}
-                  stored={stored}
-                  write={write}
-                  page={page.current}
-                  onAsk={onAsk}
-                />
+                <SectionPane section={section} stored={stored} write={write} page={page.current} />
               )}
               {project === undefined && <SimplePane id={pane.id} />}
               {project === undefined && pane.id === 'host' && (

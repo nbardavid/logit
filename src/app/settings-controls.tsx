@@ -1,20 +1,17 @@
-// The controls only Settings has: a text written when it is left, the loaders and the chat
-// backgrounds to pick from. Every other kind of value has its control in components/ui.
+// The controls only Settings has: a text written when it is left, the loaders to pick
+// from. Every other kind of value has its control in components/ui.
 
-import { ChevronsUpDownIcon, SparklesIcon } from 'lucide-react'
-import { type MouseEvent, useEffect, useState } from 'react'
+import { ChevronsUpDownIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Pressable } from '@/components/ui/pressable'
 import { Radio, RadioGroup } from '@/components/ui/radio-group'
 import { selectTrigger } from '@/components/ui/select-menu'
 import { cn } from '@/lib/utils'
 
 import { BrailleDots, BrailleSpinner } from './braille-spinner'
 import { isLoader, type Loader, LOADER_LABELS } from './loaders'
-import { SceneCanvas } from './wallpaper'
-import { NO_WALLPAPER, type SceneFile } from './wallpapers'
 
 /** A loader, picked from a grid of them all playing; the trigger plays the current one. */
 export function LoaderPicker({
@@ -100,73 +97,5 @@ export function TextField({
       onBlur={() => draft !== value && onChange(draft)}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
-  )
-}
-
-const tileFrame = cn(
-  'border-border bg-background relative aspect-[16/10] w-full overflow-hidden rounded-md border transition-[outline-color,border-color] duration-120 ease-out',
-  'outline-2 outline-offset-2 outline-transparent',
-  'group-hover/tile:border-line-strong group-aria-checked/tile:outline-foreground',
-  'group-focus-visible/tile:outline-ring'
-)
-const tileClass =
-  'group/tile text-muted-foreground hover:text-foreground aria-checked:text-foreground flex min-w-0 flex-col gap-2 text-left transition-[color] duration-120 ease-out outline-none'
-
-/**
- * The chat backgrounds as tiles: None, every scene in the backgrounds folder (right-click one
- * to change or delete it), and Ask Claude, which opens a chat that makes a new one.
- */
-export function BackgroundTiles({
-  onAsk,
-  onChange,
-  onMenu,
-  scenes,
-  value,
-}: {
-  scenes: readonly SceneFile[]
-  /** 'None' or the picked scene's id. */
-  value: string
-  onChange: (id: string) => void
-  onMenu: (scene: SceneFile, e: MouseEvent) => void
-  /** Undefined while the backgrounds folder is unknown: Claude would not know where to write. */
-  onAsk?: () => void
-}) {
-  return (
-    <div className="grid grid-cols-4 gap-3">
-      <RadioGroup label="Background" className="contents">
-        {[undefined, ...scenes].map((scene) => {
-          const id = scene?.id ?? NO_WALLPAPER
-          return (
-            <Radio
-              key={id}
-              checked={value === id}
-              className={tileClass}
-              onClick={() => onChange(id)}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                if (scene) onMenu(scene, e)
-              }}
-            >
-              <span className={tileFrame}>
-                {scene && (
-                  <SceneCanvas key={scene.code} code={scene.code} cols={90} className="size-full" />
-                )}
-              </span>
-              <span className="truncate text-xs font-medium">{scene?.name ?? 'None'}</span>
-            </Radio>
-          )
-        })}
-      </RadioGroup>
-      <Pressable
-        className={cn(tileClass, 'disabled:opacity-50')}
-        disabled={onAsk === undefined}
-        onClick={onAsk}
-      >
-        <span className={cn(tileFrame, 'bg-chrome text-faint grid place-items-center')}>
-          <SparklesIcon className="size-4" />
-        </span>
-        <span className="text-xs font-medium">Ask Claude…</span>
-      </Pressable>
-    </div>
   )
 }
