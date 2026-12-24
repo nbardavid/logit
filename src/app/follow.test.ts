@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { pinnedAfterScroll, stickToBottom } from './transcript'
+import { pinnedAfterScroll, stickToBottom } from './follow'
 
 test('a pinned column goes back to its bottom on any resize; an unpinned one stays put', () => {
   let fire = () => {}

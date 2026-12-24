@@ -64,7 +64,7 @@ export function SeenImages({ cwd, images }: { images: readonly SeenImage[]; cwd:
         {drawn.map((image, step) => {
           const shot = shots.image(image.src)
           return (
-            <In key={image.src} enter={RISE} className="w-24 flex-none">
+            <In key={image.src} enter={RISE} className="aspect-[16/10] w-24 flex-none">
               {shot.state === 'ready' ? (
                 <Pressable
                   look="picture"

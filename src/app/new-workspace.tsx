@@ -11,6 +11,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Textarea } from '@/components/ui/textarea'
 import { keyedCache, useCached } from '@/lib/keyed-cache'
 import { leaveField } from '@/lib/motion'
+import { Fold } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { Image } from '../chat/model'
@@ -236,14 +237,18 @@ export function NewWorkspace(props: Props) {
             </span>
           )}
         </div>
-        <ImageStrip
-          images={images}
-          className="px-4 pt-4"
-          onRemove={(i) => {
-            setImages(images.filter((_, j) => j !== i))
-            field.current?.focus()
-          }}
-        />
+        <Fold>
+          {images.length > 0 && (
+            <ImageStrip
+              images={images}
+              className="px-4 pt-4"
+              onRemove={(i) => {
+                setImages(images.filter((_, j) => j !== i))
+                field.current?.focus()
+              }}
+            />
+          )}
+        </Fold>
         <Textarea
           ref={field}
           look="bare"

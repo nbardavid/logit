@@ -105,28 +105,32 @@ function Frame({
     )
   return (
     <figure className="group/frame min-w-0">
-      {shot.state === 'ready' ? (
-        <Pressable
-          look="picture"
-          disabled={onOpen === null}
-          className="frame bg-background overflow-hidden rounded-lg"
-          aria-label={`${word ?? 'Screen'}: view larger`}
-          onClick={(e) => onOpen?.(e.currentTarget)}
-        >
-          <Media
-            src={shot.url}
-            alt={word ?? 'Screen'}
-            onError={() => imageFailed?.(src)}
-            className={cn(
-              'block aspect-[16/10] w-full object-cover object-top',
-              // Read from disk after the block rose: it fades in over its placeholder's place.
-              image !== undefined && 'animate-in fade-in duration-160'
-            )}
-          />
-        </Pressable>
-      ) : (
-        <Placeholder shot={shot} src={src} />
-      )}
+      {/* The place itself, whatever is drawn in it: WebKit lays out between one drawing and the
+          next (a picture that fails), and a chat at its end would be left above it. */}
+      <div className="aspect-[16/10]">
+        {shot.state === 'ready' ? (
+          <Pressable
+            look="picture"
+            disabled={onOpen === null}
+            className="frame bg-background overflow-hidden rounded-lg"
+            aria-label={`${word ?? 'Screen'}: view larger`}
+            onClick={(e) => onOpen?.(e.currentTarget)}
+          >
+            <Media
+              src={shot.url}
+              alt={word ?? 'Screen'}
+              onError={() => imageFailed?.(src)}
+              className={cn(
+                'block aspect-[16/10] w-full object-cover object-top',
+                // Read from disk after the block rose: it fades in over its placeholder's place.
+                image !== undefined && 'animate-in fade-in duration-160'
+              )}
+            />
+          </Pressable>
+        ) : (
+          <Placeholder shot={shot} src={src} />
+        )}
+      </div>
       {word !== null && (
         <figcaption className="mt-2 flex items-center gap-1.5 text-xs leading-4">
           <span

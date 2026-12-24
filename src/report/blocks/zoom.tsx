@@ -67,6 +67,11 @@ function stepTo(steps: readonly ScreenStep[], zoom: Zoom, by: 1 | -1): Zoom | nu
 
 const NONE: Pin[] = []
 
+/** Where a screen stands whole, in the middle: one cell of the room's own size, so that what is
+ * in it can be held to it (WebKit gives `max-h-full` nothing to hold to in an `auto` row). */
+const ROOM =
+  'grid h-full w-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center'
+
 export function ZoomedShot({
   onAnnotate,
   onClose,
@@ -98,11 +103,9 @@ export function ZoomedShot({
   const tile = useRef<{ at: string; el: HTMLImageElement | HTMLVideoElement } | null>(null)
   const grow = useCallback((back: boolean) => {
     const from = tile.current
-    const room = body.current
-    if (from === null || room === null) return
-    const { height, left, top, width } = boxOf(room)
-    const inside = { height: height - 48, left: left + 24, top: top + 24, width: width - 48 }
-    growPicture(from.el, inside, back, room.querySelector<HTMLElement>('img, video'))
+    const room = body.current?.querySelector('[data-room]')
+    if (from === null || !room) return
+    growPicture(from.el, boxOf(room), back, room.querySelector<HTMLElement>('img, video'))
   }, [])
   const opened = useRef(at)
   const place = useCallback(
@@ -269,7 +272,7 @@ export function ZoomedShot({
           tabIndex={-1}
           className={cn(
             'min-h-0 flex-1 overflow-auto p-6 outline-none',
-            !actual && 'grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center'
+            !actual && 'grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
           )}
         >
           {told && src !== undefined && (
@@ -283,23 +286,28 @@ export function ZoomedShot({
             />
           )}
           {clip && !told && (
-            <video
-              key={spot}
-              src={src}
-              aria-label={screen.caption}
-              controls
-              autoPlay={!matchMedia('(prefers-reduced-motion: reduce)').matches}
-              muted
-              loop
-              playsInline
-              className="frame animate-in fade-in block max-h-full max-w-full rounded-lg duration-160 ease-out"
-            />
+            <div data-room className={ROOM}>
+              <video
+                key={spot}
+                src={src}
+                aria-label={screen.caption}
+                controls
+                autoPlay={!matchMedia('(prefers-reduced-motion: reduce)').matches}
+                muted
+                loop
+                playsInline
+                className="frame animate-in fade-in block max-h-full max-w-full rounded-lg duration-160 ease-out"
+              />
+            </div>
           )}
           {src !== undefined && !clip && (
-            <div className={cn('relative', actual ? 'w-max min-w-full' : 'h-full w-full')}>
+            <div
+              data-room={actual ? undefined : ''}
+              className={cn('relative', actual ? 'w-max min-w-full' : 'h-full w-full')}
+            >
               <Pressable
                 look="picture"
-                className={cn(!actual && 'grid h-full place-items-center')}
+                className={cn(!actual && ROOM)}
                 aria-label={actual ? 'Fit to the window' : 'Show at actual size'}
                 aria-pressed={actual}
                 onClick={() => setActual(!actual)}

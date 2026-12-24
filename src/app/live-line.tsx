@@ -1,7 +1,8 @@
 // Under the last exchange while Claude works: what plays, what it does, for how long.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Kbd } from '@/components/ui/kbd'
+import { useSlideAlong } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 import { type ChatState, formatDuration, liveStep } from '../chat/model'
@@ -28,6 +29,9 @@ export function LiveLine({ cwd, state, watch }: { cwd: string; state: ChatState;
   const { target, verb } = liveStep(state, cwd)
   const elapsed = useElapsed(state.startedAt)
   const loaders = useLoaderChoice()
+  // The time and the key slide along as the words before them change.
+  const after = useRef<HTMLSpanElement>(null)
+  useSlideAlong(after, `${verb} ${target}`)
   const stoppable = !watch && state.status === 'working' && !state.stopping
   const line = (
     <div className="flex h-7 min-w-0 items-center gap-2.5 text-base">
@@ -39,14 +43,14 @@ export function LiveLine({ cwd, state, watch }: { cwd: string; state: ChatState;
         <span className="flex-none">{target === '' ? `${verb}…` : verb}</span>
         {target !== '' && <span className="truncate font-mono text-mono">{target}</span>}
       </span>
-      {elapsed !== null && (
-        <span className="text-label flex-none text-xs tabular-nums">{elapsed}</span>
-      )}
-      {stoppable && (
-        <span className="text-label flex-none text-xs">
-          <Kbd className="text-label">esc</Kbd> to stop
-        </span>
-      )}
+      <span ref={after} className="text-label flex flex-none items-center gap-2.5 text-xs">
+        {elapsed !== null && <span className="tabular-nums">{elapsed}</span>}
+        {stoppable && (
+          <span>
+            <Kbd className="text-label">esc</Kbd> to stop
+          </span>
+        )}
+      </span>
     </div>
   )
   if (!state.compacting) return line

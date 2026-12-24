@@ -41,6 +41,7 @@ import { Empty, type FileActions, FileList } from './file-list'
 import { ReportDot } from './report-view'
 import { Dot } from './status-dot'
 import { AddSurface, OpenSurface, type SurfaceCues, SurfaceTab } from './surface-tabs'
+import { TabSlot, useDrawnTabs } from './tab-bar'
 
 export interface GitPanelProps {
   /** Pixels once dragged, or a CSS width that follows the window. */
@@ -239,6 +240,8 @@ function Head({
   if (action === 'merge') label = blocked ?? 'Merge'
   if (asking && action !== 'merge') label = refused ? 'Delete anyway' : 'Clean up'
   if (asking && busy !== null) label = action === 'merge' ? 'Merging…' : 'Working…'
+  // The merge mark goes as it asks: the label's width slides with it.
+  const marked = action === 'merge' && blocked === null && busy === null && !asking && !merged
   const confirm = () =>
     void run(
       action ?? '',
@@ -435,13 +438,9 @@ function Head({
                   else if (e.detail < 2) confirm()
                 }}
               >
-                <Morph on={merged ? 'Merged' : label}>
+                <Morph on={`${merged ? 'Merged' : label} ${marked ? 'mark' : ''}`}>
                   {merged && <CheckIcon className="draw" />}
-                  {!merged &&
-                    busy === null &&
-                    !asking &&
-                    action === 'merge' &&
-                    blocked === null && <GitMergeIcon />}
+                  {marked && <GitMergeIcon />}
                   {merged ? 'Merged' : label}
                 </Morph>
               </Button>
@@ -549,6 +548,14 @@ export function GitPanel(props: GitPanelProps) {
   const { changes, onOpenFile, path, pr, setup, surfaces, width } = props
   const strip = useRef<HTMLDivElement>(null)
   usePill(strip, surfaces.active)
+  // Another workspace's surfaces are other tabs: they are there, they don't slide in.
+  const surfaceId = (surface: Surface) => `${path ?? ''} ${surface}`
+  const surfaceTabs = surfaces.tabs.map((surface) => ({ id: surfaceId(surface), surface }))
+  const tabs = useDrawnTabs(
+    surfaceTabs,
+    surfaceTabs,
+    surfaces.active === null ? undefined : surfaceId(surfaces.active)
+  )
   const shown = props.view
   const { report } = props
   // A page at work moves often: only a stop the user has not read marks the tab.
@@ -643,17 +650,28 @@ export function GitPanel(props: GitPanelProps) {
           role="tablist"
           aria-label="Surfaces"
         >
-          {surfaces.tabs.map((surface) => (
-            <SurfaceTab
-              key={surface}
-              surface={surface}
-              active={surfaces.active === surface}
-              count={surface === 'browser' ? 0 : cues.count[surface]}
-              cue={surfaces.active === surface ? undefined : cues.cue[surface]}
-              onSelect={() => surfaces.show(surface)}
-              onClose={() => surfaces.close(surface)}
-            />
-          ))}
+          {tabs.drawn.map(({ id, surface }) => {
+            const leaving = !surfaceTabs.some((t) => t.id === id)
+            const active = leaving ? id === tabs.prevActive : surfaces.active === surface
+            return (
+              <TabSlot
+                key={id}
+                className="flex flex-none"
+                enter={tabs.entering.has(id)}
+                leave={leaving}
+                onGone={() => tabs.onGone(id)}
+              >
+                <SurfaceTab
+                  surface={surface}
+                  active={active}
+                  count={surface === 'browser' ? 0 : cues.count[surface]}
+                  cue={active ? undefined : cues.cue[surface]}
+                  onSelect={() => surfaces.show(surface)}
+                  onClose={() => surfaces.close(surface)}
+                />
+              </TabSlot>
+            )
+          })}
         </div>
         <AddSurface
           cues={cues}

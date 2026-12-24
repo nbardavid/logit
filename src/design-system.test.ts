@@ -114,6 +114,11 @@ const BASES: Rule[] = [
     use: 'Collapse, or Fold (lib/presence.tsx) for what comes and goes',
   },
   {
+    name: 'a fold that jumps',
+    pattern: /<(?:details|summary)\b/g,
+    use: 'Collapse under a Pressable: its height slides, <details> opens in one frame',
+  },
+  {
     name: 'a chevron by hand',
     pattern: /<ChevronRightIcon\b(?:=>|[^>])*rotate[^>]*>/g,
     use: 'Chevron',

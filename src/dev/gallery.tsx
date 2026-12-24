@@ -8,7 +8,7 @@ import { cardClass, groupFoot, groupTitle, rowClass, rowHelp } from '@/app/setti
 import { Dot } from '@/app/status-dot'
 import { Button } from '@/components/ui/button'
 import { Chevron } from '@/components/ui/chevron'
-import { Collapse } from '@/components/ui/collapse'
+import { Collapse, Peek } from '@/components/ui/collapse'
 import {
   Combobox,
   ComboboxContent,
@@ -287,7 +287,7 @@ function Lists() {
           Opened by <TextLink>a link</TextLink>, or <TextLink quiet>a quiet one</TextLink>.
         </span>
       </Row>
-      <Row label="Collapse · Chevron">
+      <Row label="Collapse · Peek · Chevron">
         <div className="w-72">
           <Pressable look="line" aria-expanded={open} onClick={() => setOpen(!open)}>
             <Chevron open={open} />
@@ -296,6 +296,10 @@ function Lists() {
           <Collapse open={open} inner="text-muted-foreground pl-6 text-sm">
             What folds under it.
           </Collapse>
+          <Peek open={open} peek={40} className="text-muted-foreground mt-2 text-sm">
+            Something long, cut on a fade until it is asked for whole: a command’s output, a table
+            of numbers, a page of notes that nobody reads twice but everyone wants to have at hand.
+          </Peek>
         </div>
       </Row>
       <Row label="Search row · No match · Error line">

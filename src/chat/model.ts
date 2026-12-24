@@ -1082,9 +1082,10 @@ export function exchanges(
       t.blocks.flatMap((block, at) => (shownBlock(block) ? [{ block, key: `${t.id}:${at}` }] : []))
     )
     const end = run.findLast((t) => t.end !== undefined)?.end ?? null
+    // Going on by itself after its end (a background task came back), it is live again.
+    const over = run.at(-1)?.end !== undefined
     const live =
-      (working && i === runs.length - 1 && end === null) ||
-      keyed.some((k) => openTool(k.block, asked))
+      (working && i === runs.length - 1 && !over) || keyed.some((k) => openTool(k.block, asked))
     const texts = (kind: Block['kind']) =>
       keyed.flatMap((k) => (k.block.kind === kind && 'text' in k.block ? [k.block.text] : []))
     const answer = texts('text').at(-1) ?? texts('output').join('\n\n')

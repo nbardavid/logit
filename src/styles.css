@@ -752,9 +752,10 @@ body.resizing * {
 }
 
 /* What opens grows out of what opened it (its `transform-origin`) and goes back there: menus,
-   popovers, combos, dialogs. A transition, so one shut midway turns back from where it is. */
+   popovers, combos, dialogs. A transition, so one shut midway turns back from where it is.
+   `[--from:…]` beside it says from how small (0.94 without): never set here, out of the layers it
+   would win over them all. */
 .pop {
-  --from: 0.94;
   transition:
     transform 160ms var(--glide),
     opacity 90ms var(--ease-soft);
@@ -764,13 +765,13 @@ body.resizing * {
 }
 .pop[data-closed] {
   opacity: 0;
-  transform: scale(var(--from));
+  transform: scale(var(--from, 0.94));
   transition-duration: 90ms;
 }
 @starting-style {
   .pop[data-open] {
     opacity: 0;
-    transform: scale(var(--from));
+    transform: scale(var(--from, 0.94));
   }
 }
 
