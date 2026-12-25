@@ -2,30 +2,6 @@ import { type RefObject, useEffect, useRef, useState } from 'react'
 
 import { follower, HEIGHT, slideOn } from '@/lib/motion'
 
-/**
- * Keeps a pinned column at its bottom when it or its content changes size: a composer that
- * grows, a shorter window, a block that unfolds. `resized` runs when it isn't pinned, `settle`
- * takes it to its bottom when it is. Returns the disconnect.
- */
-export function stickToBottom(
-  scroller: { scrollTop: number; scrollHeight: number } & Element,
-  content: Element,
-  pinned: () => boolean,
-  resized: () => void = () => {},
-  Observer: typeof ResizeObserver = ResizeObserver,
-  settle: () => void = () => {
-    scroller.scrollTop = scroller.scrollHeight
-  }
-): () => void {
-  const observer = new Observer(() => {
-    if (pinned()) settle()
-    else resized()
-  })
-  observer.observe(scroller)
-  observer.observe(content)
-  return () => observer.disconnect()
-}
-
 /** Whether something in it is sliding its own height (a `Collapse`, `Peek`): it needs no help. */
 const unfolding = (el: HTMLElement | null) =>
   el
@@ -93,17 +69,66 @@ interface Scrolled {
   clientHeight: number
 }
 
+/** Whether the column is held at its bottom, and where it was last known to be. */
+export interface Hold {
+  pinned: boolean
+  top: number
+}
+
 /**
- * Whether the column still follows after a scroll event. One that comes with a size change
- * (a shorter window, a taller composer, reflowed text) is the layout's, not the reader's: it
- * keeps a pinned column pinned, and the resize observer takes it back to the bottom.
+ * Takes in where the column is now. Up, short of its bottom, it lets go at once when the reader's
+ * `hand` moved it, even mid-answer; otherwise the layout did (a line that leaves as another comes).
+ * Back down near the bottom, it holds again.
  */
-export function pinnedAfterScroll(
-  was: boolean,
-  before: { scrollHeight: number; clientHeight: number },
-  el: Scrolled
-): boolean {
-  const resized = el.scrollHeight !== before.scrollHeight || el.clientHeight !== before.clientHeight
-  if (was && resized) return true
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 48
+export function readScroll(hold: Hold, el: Scrolled, hand: boolean) {
+  const bottom = el.scrollHeight - el.clientHeight
+  // macOS bounces past the bottom: that is still the bottom.
+  const top = Math.min(el.scrollTop, bottom)
+  if (bottom - top <= 1) hold.pinned = true
+  else if (top < hold.top && hand) hold.pinned = false
+  else if (top > hold.top && bottom - top < 48) hold.pinned = true
+  hold.top = top
+}
+
+/**
+ * Takes a held column to its bottom with `settle`, unless the reader just moved up. Whether it
+ * did.
+ */
+export function holdBottom(hold: Hold, el: Scrolled, hand: boolean, settle: () => void): boolean {
+  readScroll(hold, el, hand)
+  if (!hold.pinned) return false
+  settle()
+  hold.top = el.scrollTop
+  return true
+}
+
+/** How long a turn of the wheel, or a key, goes on moving the column (ms). */
+const HAND_MS = 300
+const KEYS_UP = new Set(['ArrowUp', 'Home', 'PageUp'])
+
+/** Whether the reader's hand is moving the column up: the wheel, a key, a drag held in it. */
+export function useHand(scroller: RefObject<HTMLElement | null>): () => boolean {
+  const last = useRef(-Infinity)
+  const held = useRef(false)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const off = new AbortController()
+    const how = { capture: true, passive: true, signal: off.signal }
+    const now = () => {
+      last.current = performance.now()
+    }
+    const release = () => {
+      held.current = false
+    }
+    el.addEventListener('wheel', (e) => e.deltaY < 0 && now(), how)
+    el.addEventListener('pointerdown', () => (held.current = true), how)
+    window.addEventListener('pointerup', release, how)
+    window.addEventListener('pointercancel', release, how)
+    window.addEventListener('blur', release, how)
+    window.addEventListener('keydown', (e) => KEYS_UP.has(e.key) && now(), how)
+    return () => off.abort()
+  }, [scroller])
+  const [moving] = useState(() => () => held.current || performance.now() - last.current < HAND_MS)
+  return moving
 }

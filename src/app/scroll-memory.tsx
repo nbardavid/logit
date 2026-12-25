@@ -100,7 +100,7 @@ export function useScrollMemory(o: {
   memory: string | undefined
   left: Spot | null
   scroller: RefObject<HTMLElement | null>
-  /** Called after the restore, with the scroller (the column's size to remember). */
+  /** Called after the restore, with the scroller (its offset to remember). */
   restored: (el: HTMLElement) => void
   first: number
   following: boolean

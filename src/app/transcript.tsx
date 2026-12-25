@@ -55,7 +55,7 @@ import { BrailleSpinner } from './braille-spinner'
 import { EnterScope, In, useEnter } from './enter'
 import { useExchangeCards } from './exchange-cards'
 import { FileChip } from './file-chip'
-import { pinnedAfterScroll, stickToBottom, useFollow } from './follow'
+import { type Hold, holdBottom, readScroll, useFollow, useHand } from './follow'
 import { GrabChips } from './grab-chips'
 import { HtmlBlock, htmlSource, Streaming } from './html-preview'
 import { ImageStrip } from './image-strip'
@@ -815,6 +815,33 @@ interface Props {
 }
 
 /**
+ * An exchange of the column. Off screen, one that `rests` is neither laid out nor painted: a long
+ * chat scrolls as lightly as a short one. It is drawn once first, so its real height holds its
+ * place: a guessed one would throw the chat about as the reader scrolls up to it.
+ */
+function ExchangeBox(p: { id: string; rests: boolean; children: ReactNode }) {
+  const [measured, setMeasured] = useState(false)
+  useEffect(() => {
+    // The browser notes the height at the end of a frame: the second one has it.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setMeasured(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <div
+      data-exchange={p.id}
+      className={cn(
+        '-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px]',
+        p.rests && measured && '[content-visibility:auto]'
+      )}
+    >
+      {p.children}
+    </div>
+  )
+}
+
+/**
  * The chat's scrolling column: the exchanges, what is running, the last error. Memoized: a
  * long chat must not redraw on every key typed in the composer.
  */
@@ -838,8 +865,8 @@ export const Transcript = memo(function Transcript({
   const left = useLeftSpot(memory)
   // Follow the conversation unless the user scrolled up to read (the ref, for the layout
   // effect; the state, for the ↓ button).
-  const pinned = useRef(left === null)
-  // The column's size at the last scroll event: tells a reader's scroll from a resize's.
+  const hold = useRef<Hold>({ pinned: left === null, top: 0 })
+  // The column's size at the last scroll event: tells a move from a resize's.
   const size = useRef({ clientHeight: 0, scrollHeight: 0 })
   const [following, setFollowing] = useState(left === null)
   const [line] = useState(() => readingLine(() => scroller.current))
@@ -852,7 +879,7 @@ export const Transcript = memo(function Transcript({
   useLayoutEffect(() => {
     if (sentBefore.current === sent) return
     sentBefore.current = sent
-    pinned.current = true
+    hold.current = { pinned: true, top: scroller.current?.scrollTop ?? 0 }
     setFollowing(true)
   }, [sent])
 
@@ -860,12 +887,16 @@ export const Transcript = memo(function Transcript({
   // queued prompt over the composer shrinks the column.
   const follow = useFollow(scroller, content)
   const { toBottom } = follow
+  const hand = useHand(scroller)
   const drawn = useRef(0)
   const turns = state.turns.length
   useLayoutEffect(() => {
-    if (pinned.current) toBottom(drawn.current === 0 ? 'still' : 'glide')
+    const el = scroller.current
+    if (el)
+      holdBottom(hold.current, el, hand(), () => toBottom(drawn.current === 0 ? 'still' : 'glide'))
     drawn.current = turns
   }, [
+    hand,
     toBottom,
     turns,
     sent,
@@ -880,19 +911,18 @@ export const Transcript = memo(function Transcript({
     const el = scroller.current
     const inner = content.current
     if (!el || !inner) return
-    const stop = stickToBottom(
-      el,
-      inner,
-      () => pinned.current,
-      () => line.restore(true),
-      ResizeObserver,
-      () => toBottom('along')
-    )
+    // A composer that grows, a shorter window, a block that unfolds: still at the bottom, or on
+    // the line being read.
+    const observer = new ResizeObserver(() => {
+      if (!holdBottom(hold.current, el, hand(), () => toBottom('along'))) line.restore(true)
+    })
+    observer.observe(el)
+    observer.observe(inner)
     return () => {
-      stop()
+      observer.disconnect()
       line.stop()
     }
-  }, [line, toBottom])
+  }, [hand, line, toBottom])
 
   const last = state.turns.at(-1)
   const streamingText = last?.role === 'assistant' && last.blocks.at(-1)?.kind === 'text'
@@ -914,6 +944,7 @@ export const Transcript = memo(function Transcript({
     left,
     memory,
     restored: (el) => {
+      hold.current.top = el.scrollTop
       size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
     },
     scroller,
@@ -928,7 +959,7 @@ export const Transcript = memo(function Transcript({
   const toLatest = () => {
     const el = scroller.current
     if (!el) return
-    pinned.current = true
+    hold.current = { pinned: true, top: el.scrollTop }
     setFollowing(true)
     el.scrollTo({ behavior: smooth(), top: el.scrollHeight })
   }
@@ -966,16 +997,17 @@ export const Transcript = memo(function Transcript({
           data-reading-back={following ? undefined : ''}
           onScroll={(e) => {
             const el = e.currentTarget
-            pinned.current = pinnedAfterScroll(pinned.current, size.current, el)
-            // Moved by a size (a composer that shrinks), it is `toBottom`'s to glide.
             const { clientHeight, scrollHeight } = size.current
-            if (el.clientHeight === clientHeight && el.scrollHeight === scrollHeight)
-              follow.at(el.scrollTop)
+            const same = el.clientHeight === clientHeight && el.scrollHeight === scrollHeight
+            // No size changed: whatever moved it up, it was the reader.
+            readScroll(hold.current, el, same || hand())
+            // Held and moved by a size (a composer that shrinks), it is `toBottom`'s to glide.
+            if (same || !hold.current.pinned) follow.at(el.scrollTop)
             size.current = { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
-            setFollowing(pinned.current)
+            setFollowing(hold.current.pinned)
             keep()
             // At the bottom, no line is being read: nothing to measure.
-            if (pinned.current) line.restore(false)
+            if (hold.current.pinned) line.restore(false)
             else line.mark()
           }}
         >
@@ -1004,17 +1036,8 @@ export const Transcript = memo(function Transcript({
               )}
               {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
               {all.slice(first).map((exchange, i, drawn) => (
-                // Off screen, an exchange is neither laid out nor painted: a long chat scrolls
-                // as lightly as a short one. Its last measured height holds its place. The last
-                // ones are always drawn: a guessed height there would throw the chat about.
-                <div
-                  key={exchange.key}
-                  data-exchange={exchange.key}
-                  className={cn(
-                    '-mx-px flex flex-col gap-6 px-px [contain-intrinsic-size:auto_480px]',
-                    i < drawn.length - 3 && '[content-visibility:auto]'
-                  )}
-                >
+                // The last ones are always drawn: they are the ones that change.
+                <ExchangeBox key={exchange.key} id={exchange.key} rests={i < drawn.length - 3}>
                   <ExchangeView
                     exchange={exchange}
                     cards={cards.get(exchange.key) ?? NO_CARDS}
@@ -1023,7 +1046,7 @@ export const Transcript = memo(function Transcript({
                     onOpenAgent={onOpenAgent}
                     onOpenFile={onOpenFile}
                   />
-                </div>
+                </ExchangeBox>
               ))}
               {((working && !streamingText && permission === undefined) || state.stopping) && (
                 // On its own ground: a row that lands comes out from behind it.

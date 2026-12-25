@@ -123,6 +123,7 @@ import {
   interrupted,
   LIVE,
   localOutput,
+  LONG_ANSWER,
   LONG_QUESTION_ASK,
   longFixture,
   previewAnswer,
@@ -532,6 +533,10 @@ function answerPrompt(chatId: string, prompts: Prompt[]) {
     turn(chatId, localOutput(`Set effort level to ${effort}`), 100)
   } else if (text.trim() === '/context') {
     turn(chatId, localOutput(CONTEXT_OUTPUT), 100)
+  } else if (flags.has('writing')) {
+    // Twenty seconds of it, about thirty pieces a second.
+    const lines = streamedReply(`m-${crypto.randomUUID()}`, LONG_ANSWER, 600)
+    turn(chatId, [...lines, turnEnd()], 20_000)
   } else if (replies++ % 2 === 1) {
     // Every other prompt: a tool first, and its permission.
     const requestId = `perm-${crypto.randomUUID()}`

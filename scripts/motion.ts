@@ -205,6 +205,27 @@ function page(limit: number) {
       const code = `\`\`\`ts\n${'const x = measure(1)\n'.repeat(10)}\`\`\`\n\n`
       return watch(async () => stream(prose + code + prose), 600)
     },
+    'the reader scrolls up while an answer is written': async () => {
+      await go('ws-one')
+      const column = all('[data-column]').find(seen)
+      let el = column?.parentElement
+      while (el && getComputedStyle(el).overflowY !== 'auto') el = el.parentElement
+      if (!el) return ['no chat']
+      const writing = stream(prose.repeat(8))
+      await sleep(600)
+      const from = el.scrollTop
+      for (let i = 0; i < 40; i++) {
+        el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -6 }))
+        el.scrollTop -= 6
+        await frame()
+      }
+      const left = el.scrollTop
+      await sleep(600)
+      const wrong = left > from - 200 ? [`240px up, it went ${Math.round(from - left)}px`] : []
+      if (Math.abs(el.scrollTop - left) > 1) wrong.push('it did not stay where it was left')
+      await writing
+      return wrong
+    },
     'a tool runs, then the turn ends': async () => {
       await go('ws-one')
       return watch(async () => {
