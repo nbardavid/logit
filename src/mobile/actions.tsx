@@ -22,11 +22,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { Fold, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
+import type { Image } from '../chat/model'
 import type { Project, Workspace } from '../model/catalog'
 
-import { draftOf, keepDraft } from '../app/drafts'
+import { addToDraft, type Draft, draftOf, joinDraft, keepDraft, takeAdditions } from '../app/drafts'
+import { ImageStrip } from '../app/image-strip'
+import { pasteImages } from '../app/pasted-images'
 import { Dot } from '../app/status-dot'
 import { useModels } from '../app/use-models'
+import { AttachButton } from './attach'
 import { Sheet } from './panels'
 
 export type PhoneAsk =
@@ -37,6 +41,7 @@ export type PhoneAsk =
       base: string | null
       model: string | null
       effort: null
+      images: readonly Image[]
     }
   | { op: 'chat_new'; workspaceId: string; prompt?: string }
   | { op: 'workspace_rename'; workspaceId: string; name: string }
@@ -119,11 +124,23 @@ export function NewWorkspaceSheet({
   onCreated: (path: string) => void
 }) {
   const [project, setProject] = useState(projectId)
-  const [prompt, setText] = useState(() => draftOf(NEW).text)
-  const setPrompt = (text: string) => {
-    setText(text)
-    keepDraft(NEW, { images: [], text })
+  const [draft, setShown] = useState(() => draftOf(NEW))
+  const setDraft = (next: Draft) => {
+    setShown(next)
+    keepDraft(NEW, next)
   }
+  const { images, text: prompt } = draft
+  const addImages = (added: Image[]) => addToDraft(NEW, { images: added, text: '' })
+  useEffect(
+    () =>
+      takeAdditions(NEW, (add) => {
+        const next = joinDraft(draftOf(NEW), add)
+        setShown(next)
+        keepDraft(NEW, next)
+      }),
+    []
+  )
+  const empty = prompt.trim() === '' && images.length === 0
   const [base, setBase] = useState<string | null>(null)
   const [model, setModel] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -143,19 +160,23 @@ export function NewWorkspaceSheet({
   const shownBase = base ?? branches?.default ?? ''
 
   const create = async () => {
-    if (chosen === undefined || prompt.trim() === '' || busy) return
+    if (chosen === undefined || empty || busy) return
     setBusy(true)
     setFailed(null)
     try {
-      const made = await phoneAsk<{ path: string }>({
+      const made = await phoneAsk<{ path: string; chatId: string; images?: number }>({
         base: base ?? branches?.default ?? null,
         effort: null,
+        images,
         model,
         op: 'workspace_create',
         projectId: chosen.id,
         prompt: prompt.trim(),
       })
-      setPrompt('')
+      // An older window on the Mac started without them: they wait in its chat's prompt.
+      if (images.length > 0 && made.images !== images.length)
+        addToDraft(made.chatId, { images: [...images], text: '' })
+      setDraft({ images: [], text: '' })
       setBase(null)
       onCreated(made.path)
     } catch (error) {
@@ -195,8 +216,16 @@ export function NewWorkspaceSheet({
           rows={4}
           value={prompt}
           className="flex-none text-touch-lg leading-6"
-          onChange={(e) => setPrompt(e.target.value)}
+          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+          onPaste={(e) => pasteImages(e, addImages)}
         />
+        <div className="flex flex-none items-center gap-2">
+          <AttachButton disabled={busy} onImages={addImages} onFailed={setFailed} />
+          <ImageStrip
+            images={images}
+            onRemove={(i) => setDraft({ ...draft, images: images.filter((_, j) => j !== i) })}
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-label text-touch-xs">From</span>
@@ -230,7 +259,7 @@ export function NewWorkspaceSheet({
         <Button
           type="button"
           size="touch-lg"
-          disabled={!online || busy || prompt.trim() === '' || chosen === undefined}
+          disabled={!online || busy || empty || chosen === undefined}
           className="w-full"
           onClick={() => void create()}
         >

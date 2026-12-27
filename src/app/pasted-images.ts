@@ -8,6 +8,8 @@ export const LONG_EDGE = 1568
 export const MAX_BYTES = 3.75 * 1024 * 1024
 /** What Claude reads as is; anything else is redrawn as PNG. */
 const TAKEN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+/** A camera's: scaled down it stays a JPEG, several times lighter than a PNG of it. */
+const isPhoto = (type: string) => /^image\/(jpeg|hei[cf])$/.test(type)
 
 /** The images on the clipboard of a paste, as files (none for a text paste). */
 export const clipboardImages = (data: DataTransfer): File[] =>
@@ -26,7 +28,7 @@ async function base64(blob: Blob): Promise<string> {
   return url.slice(url.indexOf(',') + 1)
 }
 
-/** An image file as Claude takes it: as it is when it can, else scaled down as PNG. */
+/** An image file as Claude takes it: as it is when it can, else scaled down (a photo as JPEG). */
 export async function readImage(file: File): Promise<Image> {
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, LONG_EDGE / Math.max(bitmap.width, bitmap.height))
@@ -41,8 +43,9 @@ export async function readImage(file: File): Promise<Image> {
   canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
   // A photo can stay too heavy as PNG: Claude refuses images over 5 MB once encoded.
-  let blob = await canvas.convertToBlob()
-  if (blob.size > MAX_BYTES) blob = await canvas.convertToBlob({ quality: 0.9, type: 'image/jpeg' })
+  const jpeg = { quality: 0.9, type: 'image/jpeg' }
+  let blob = await canvas.convertToBlob(isPhoto(file.type) ? jpeg : undefined)
+  if (blob.size > MAX_BYTES) blob = await canvas.convertToBlob(jpeg)
   return { data: await base64(blob), mediaType: blob.type }
 }
 

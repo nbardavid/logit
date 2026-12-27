@@ -145,7 +145,7 @@ teaches none of this, it is a short fade, or nothing.
   end if it was following); what arrived meanwhile shows as an "N new" pill with a chevron
   in the ↓ button's place, which scrolls to the end.
 - On the phone, every panel can be dragged shut (`mobile/drag.ts`) and the system's back closes
-  the top one first (`mobile/back.ts`). A short disconnect says nothing: what was on screen
+  the top one first (`lib/back.ts`). A short disconnect says nothing: what was on screen
   stays, and "Connecting…" shows only after 1.2s.
 - A script's animation never uses `fill: 'forwards'`: its end is the element's own style. Over, it
   is let go of (`lib/free-animations.ts`); WebKit would keep it and its element for good.
@@ -670,7 +670,11 @@ in a chat. One set of components serves the Report tab and the chat.
   click drops a numbered ink pin with its field beside it. "Add the note to the chat" (⌘↩)
   puts the picture with its pins and the numbered list in the composer; nothing is sent. While
   a question waits, only the words go, each with its place. Esc asks once before dropping
-  notes that were not added. The phone has no notes.
+  notes that were not added.
+- **Pictures on the phone**: a button at the left of the message field (and under New workspace's)
+  opens the system's picker: library, camera, files; several at once. They show over the words as
+  on the Mac, their × always there. Enlarged, a picture takes the whole screen: a swipe goes to
+  the next, down or × closes, a tap shows it at its own size, Comment pins notes as on the Mac.
 - **Narrow**: the blocks follow their `@container/report` width. A pair of screens stacks
   below 420px. A table scrolls sideways inside its frame, never the page.
 

@@ -128,6 +128,9 @@ class FakeHost {
   /** Side messages (no id): `viewing`, `push`, `vapid`. */
   side: Record<string, unknown>[] = []
   conns = new Map<FakeSocket, HostConn>()
+  /** Pictures asked for and not answered yet, and the most there were at once. */
+  drawing = 0
+  mostDrawn = 0
   private constructor(readonly keys: CryptoKeyPair) {}
   static async make() {
     return new FakeHost(await gen())
@@ -239,6 +242,15 @@ class FakeHost {
       }
       case 'chat_send':
         return this.send(ws, { id: call.id, ok: (call.args.line as string).length })
+      case 'shown_image':
+        this.drawing += 1
+        this.mostDrawn = Math.max(this.mostDrawn, this.drawing)
+        // On a thread of its own, as the host answers.
+        setTimeout(() => {
+          this.drawing -= 1
+          void this.send(ws, { id: call.id, ok: call.args.path })
+        }, 10)
+        return
       case 'hang':
         // Never answered: what a dead line leaves pending.
         return
@@ -547,5 +559,16 @@ test('a read under way when the line drops is asked again; an action is not', as
   expect(await action).toBe('connection lost')
   expect(await read).toEqual(CATALOG)
   expect(host.calls.map((c) => c.cmd)).toEqual(['catalog'])
+  link.close()
+})
+
+test('a chat full of pictures asks for a few at a time, and gets them all', async () => {
+  const { host, link } = await setup({ paired: true })
+  const paths = Array.from({ length: 40 }, (_, i) => `seen:${i}.png`)
+  const got = await Promise.all(
+    paths.map(async (path) => link.invoke<string>('shown_image', { cwd: '/w', path }))
+  )
+  expect(got).toEqual(paths)
+  expect(host.mostDrawn).toBe(4)
   link.close()
 })

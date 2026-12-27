@@ -1,16 +1,20 @@
 // A screen shown larger, in a modal over the whole window: Esc or a click outside closes,
 // ← → turns the pair (or steps, without one), ↑ ↓ steps through the flow. Where the surface
 // takes them, notes are pinned on it (C), and one of several options is picked from it (↩).
-import { MessageSquarePlusIcon } from 'lucide-react'
+// On the phone it takes the whole screen: a swipe goes to the next one, down (or ×) closes.
+import { MessageSquarePlusIcon, XIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { IconButton } from '@/components/ui/icon-button'
 import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
 import { Segmented } from '@/components/ui/segmented'
+import { useBack } from '@/lib/back'
 import { boxOf, growPicture, pickedPicture } from '@/lib/motion'
 import { useClosing } from '@/lib/presence'
+import { isTouch, useSwipe } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 
 import type { ScreenStep } from './types'
@@ -63,6 +67,15 @@ function stepTo(steps: readonly ScreenStep[], zoom: Zoom, by: 1 | -1): Zoom | nu
     if (has(s[other])) return { ...zoom, side: other, step: i }
   }
   return null
+}
+
+/** What a swipe goes to: the other side of a pair first, then the next step. */
+export function beyond(steps: readonly ScreenStep[], zoom: Zoom, by: 1 | -1): Zoom | null {
+  const other = by === 1 ? 'after' : 'before'
+  if (zoom.side !== other && has(steps[zoom.step]?.[other])) return { ...zoom, side: other }
+  // A pair is entered by its near side.
+  const next = stepTo(steps, { ...zoom, side: by === 1 ? 'before' : 'after' }, by)
+  return next
 }
 
 const NONE: Pin[] = []
@@ -126,6 +139,29 @@ export function ZoomedShot({
   useEffect(() => {
     if (closing && returns.current) grow(true)
   }, [closing, grow])
+  const touch = isTouch()
+  const hasNotes = annotated(zoom, notes).length > 0
+  const tryClose = () => {
+    if (hasNotes && !leaving) setLeaving(true)
+    else onClose()
+  }
+  // The system's back: asked once more over notes, as Esc is.
+  useBack(touch && !closing && !leaving, tryClose)
+  useBack(touch && !closing && leaving, onClose)
+  const swipe = useSwipe({
+    down: tryClose,
+    moved: () => body.current?.querySelector<HTMLElement>('[data-swiped]') ?? null,
+    off: !touch || actual || noting,
+    side: (by, dry) => {
+      const next = beyond(zoom.steps, zoom, by)
+      if (next === null) return false
+      if (!dry) {
+        setLeaving(false)
+        onZoom({ ...next, at: undefined })
+      }
+      return true
+    },
+  })
   const screen = zoom.steps[zoom.step]
   if (screen === undefined) return null
   const src = screen[zoom.side]
@@ -139,10 +175,6 @@ export function ZoomedShot({
   const canNote = onAnnotate !== undefined && src !== undefined && !clip
   const shots = annotated(zoom, notes)
   const count = shots.reduce((n, s) => n + s.pins.length, 0)
-  const close = () => {
-    if (count > 0 && !leaving) setLeaving(true)
-    else onClose()
-  }
   const go = (next: Zoom) => {
     setActual(false)
     setEditing(null)
@@ -164,9 +196,11 @@ export function ZoomedShot({
   }
 
   let hint = ''
-  if (leaving) hint = `Esc again drops ${count === 1 ? 'the note' : `${count} notes`}`
-  else if (noting && canNote) hint = 'Click where it matters, then say what should change'
-  else
+  if (leaving)
+    hint = `${touch ? 'Closing' : 'Esc'} again drops ${count === 1 ? 'the note' : `${count} notes`}`
+  else if (noting && canNote)
+    hint = `${touch ? 'Tap' : 'Click'} where it matters, then say what should change`
+  else if (!touch)
     hint = [
       told && '↑ ↓ moments',
       told && 'Space plays',
@@ -175,17 +209,51 @@ export function ZoomedShot({
     ]
       .filter((h) => h !== false)
       .join(' · ')
+  const pair = sides.length > 1 && (
+    <Segmented
+      touch={touch}
+      label="Before or after"
+      options={[
+        { label: 'Before', value: 'before' },
+        { label: 'After', value: 'after' },
+      ]}
+      value={zoom.side}
+      onChange={(side) => go({ ...zoom, side })}
+    />
+  )
+  const act = (
+    <>
+      {count > 0 && (
+        <Button size={touch ? 'touch' : 'default'} className="swap-in" onClick={send}>
+          Add {count === 1 ? 'the note' : `${count} notes`} to the chat
+          {!touch && <Kbd onInk>⌘↩</Kbd>}
+        </Button>
+      )}
+      {onPick && count === 0 && (
+        <Button size={touch ? 'touch' : 'default'} className="swap-in" onClick={pick}>
+          Pick this one
+          {!touch && <Kbd onInk>↩</Kbd>}
+        </Button>
+      )}
+    </>
+  )
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
+    <Dialog open onOpenChange={(open) => !open && tryClose()}>
       <DialogContent
         initialFocus={body}
-        className="@container/zoom [--from:1] top-[4vh] h-[92vh] w-[min(1400px,calc(100%-64px))]"
+        data-swipe-own
+        className={cn(
+          '@container/zoom [--from:1]',
+          touch
+            ? 'pt-safe pb-safe top-0 left-0 h-full w-full translate-x-0 rounded-none border-0'
+            : 'top-[4vh] h-[92vh] w-[min(1400px,calc(100%-64px))]'
+        )}
         aria-label={`Step ${zoom.step + 1}: ${screen.caption}, ${zoom.side}`}
         onKeyDown={(e) => {
           const { key } = e
           const plain = !e.metaKey && !e.ctrlKey && !e.altKey
           let next: Zoom | null = null
-          if (key === 'Escape') close()
+          if (key === 'Escape') tryClose()
           else if (key === 'Enter' && e.metaKey) send()
           else if (key === 'Backspace' && e.metaKey) {
             // Skips the question under it: never from here.
@@ -216,7 +284,12 @@ export function ZoomedShot({
           if (next !== null) go(next)
         }}
       >
-        <div className="border-border flex h-bar flex-none items-center gap-2 border-b pr-2 pl-4">
+        <div
+          className={cn(
+            'border-border flex flex-none items-center gap-2 border-b pr-2 pl-4',
+            touch ? 'h-12' : 'h-bar'
+          )}
+        >
           <span className="text-faint flex-none text-sm tabular-nums">
             {zoom.step + 1}
             {steps > 1 && <span className="text-label">/{steps}</span>}
@@ -229,49 +302,58 @@ export function ZoomedShot({
             role="status"
             className={cn(
               'swap-in flex-none truncate text-xs',
-              leaving ? 'text-critical-ink' : 'text-faint hidden @min-[640px]/zoom:inline'
+              leaving ? 'text-critical-ink' : 'text-faint hidden @min-[640px]/zoom:inline',
+              touch && 'hidden'
             )}
           >
             {hint}
           </span>
-          {sides.length > 1 && (
-            <Segmented
-              label="Before or after"
-              options={[
-                { label: 'Before', value: 'before' },
-                { label: 'After', value: 'after' },
-              ]}
-              value={zoom.side}
-              onChange={(side) => go({ ...zoom, side })}
-            />
+          {!touch && pair}
+          {canNote &&
+            (touch ? (
+              <IconButton
+                label="Comment"
+                size="icon-touch"
+                variant="touch"
+                tip={false}
+                aria-pressed={noting}
+                className="aria-pressed:bg-active"
+                onClick={toggle}
+              >
+                <MessageSquarePlusIcon />
+              </IconButton>
+            ) : (
+              <Button variant="ghost" aria-pressed={noting} onClick={toggle}>
+                <MessageSquarePlusIcon />
+                Comment
+                <Kbd>C</Kbd>
+              </Button>
+            ))}
+          {!touch && act}
+          {touch ? (
+            <IconButton
+              label="Close"
+              size="icon-touch"
+              variant="touch"
+              tip={false}
+              onClick={tryClose}
+            >
+              <XIcon />
+            </IconButton>
+          ) : (
+            <span className="text-faint flex-none pr-2 text-xs">Esc closes</span>
           )}
-          {canNote && (
-            <Button variant="ghost" aria-pressed={noting} onClick={toggle}>
-              <MessageSquarePlusIcon />
-              Comment
-              <Kbd>C</Kbd>
-            </Button>
-          )}
-          {count > 0 && (
-            <Button className="swap-in" onClick={send}>
-              Add {count === 1 ? 'the note' : `${count} notes`} to the chat
-              <Kbd onInk>⌘↩</Kbd>
-            </Button>
-          )}
-          {onPick && count === 0 && (
-            <Button className="swap-in" onClick={pick}>
-              Pick this one
-              <Kbd onInk>↩</Kbd>
-            </Button>
-          )}
-          <span className="text-faint flex-none pr-2 text-xs">Esc closes</span>
         </div>
         {/* Fitted whole (the thumbnail crops it); a click shows it at its own size. */}
         <div
           ref={place}
           tabIndex={-1}
+          {...swipe}
           className={cn(
-            'min-h-0 flex-1 overflow-auto p-6 outline-none',
+            'min-h-0 flex-1 overflow-auto outline-none',
+            touch ? 'p-3' : 'p-6',
+            // Its own fingers move it; two still pinch the page.
+            touch && !actual && 'touch-pinch-zoom overflow-hidden',
             !actual && 'grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
           )}
         >
@@ -286,7 +368,7 @@ export function ZoomedShot({
             />
           )}
           {clip && !told && (
-            <div data-room className={ROOM}>
+            <div data-room data-swiped className={ROOM}>
               <video
                 key={spot}
                 src={src}
@@ -303,6 +385,7 @@ export function ZoomedShot({
           {src !== undefined && !clip && (
             <div
               data-room={actual ? undefined : ''}
+              data-swiped
               className={cn('relative', actual ? 'w-max min-w-full' : 'h-full w-full')}
             >
               <Pressable
@@ -340,6 +423,24 @@ export function ZoomedShot({
             </div>
           )}
         </div>
+        {touch && (hint !== '' || pair !== false || count > 0 || onPick !== undefined) && (
+          <div className="flex flex-none flex-col items-center gap-2 px-4 pt-2 pb-2">
+            {hint !== '' && (
+              <span
+                key={hint}
+                role="status"
+                className={cn(
+                  'swap-in text-touch-xs text-center',
+                  leaving ? 'text-critical-ink' : 'text-label'
+                )}
+              >
+                {hint}
+              </span>
+            )}
+            {pair}
+            {act}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )

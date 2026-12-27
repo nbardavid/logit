@@ -29,6 +29,9 @@ const drafts = new Map<string, Draft>(
 
 export const draftOf = (id: string): Draft => drafts.get(id) ?? { images: [], text: '' }
 
+/** Whether some prompt holds images: they live in this page only, a reload would lose them. */
+export const holdsImages = () => [...drafts.values()].some((d) => d.images.length > 0)
+
 export function keepDraft(id: string, draft: Draft) {
   drafts.set(id, draft)
   const all = savedTexts()

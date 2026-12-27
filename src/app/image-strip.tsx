@@ -76,7 +76,7 @@ export function ImageStrip({
               size="icon-dot"
               tip={false}
               label={`Remove image ${i + 1}`}
-              className="absolute -top-1.5 -right-1.5 opacity-0 transition-opacity group-hover/image:opacity-100 focus-visible:opacity-100"
+              className="absolute -top-1.5 -right-1.5 opacity-0 transition-opacity group-hover/image:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:absolute pointer-coarse:before:-inset-3"
               onClick={() => onRemove(i)}
             >
               <XIcon />

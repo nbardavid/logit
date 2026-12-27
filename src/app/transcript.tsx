@@ -608,7 +608,7 @@ export function QueuedPrompts({
             onClick={() => onEdit(group)}
           >
             Edit
-            <Kbd>↑</Kbd>
+            <Kbd className="pointer-coarse:hidden">↑</Kbd>
           </Button>
         )}
         {onCancel && (

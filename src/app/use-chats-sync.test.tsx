@@ -16,6 +16,8 @@ class Host {
   /** Each running chat's lines since its Claude started, and who listens. */
   running = new Map<string, { lines: string[]; subs: ((line: string) => void)[] }>()
   calls: { cmd: string; args: Args }[] = []
+  /** How long a prompt takes to reach it, in ms. */
+  slow = 0
   say(id: string, line: object) {
     const chat = this.running.get(id)
     const text = JSON.stringify(line)
@@ -48,7 +50,10 @@ class Host {
       emit(chat ? '{"type":"logit_live"}' : '{"type":"logit_exit"}')
       chat?.subs.push(emit)
     }
-    if (cmd === 'chat_send') this.sent(id, args.line as string)
+    if (cmd === 'chat_send') {
+      if (this.slow > 0) await tick(this.slow)
+      this.sent(id, args.line as string)
+    }
     return null
   }
 }
@@ -132,6 +137,21 @@ test('a sleeping chat shows its transcript, sent as lines, and starts nothing', 
   await tick()
   expect(phone.words('c')).toEqual(['hello'])
   expect(host.calls.some((c) => c.cmd === 'chat_open')).toBe(false)
+})
+
+test('pictures sent to a sleeping chat stay in sight on a slow line, then show once', async () => {
+  host.history.s = [said('hello')]
+  const phone = device(true)
+  phone.chats.sync([row(record('c', 's'))], [])
+  await tick()
+  host.slow = 100
+  const sent = phone.chats.send('c', 'Look', [{ data: 'cG5n', mediaType: 'image/png' }])
+  await tick(60)
+  expect(phone.words('c')).toEqual(['hello', 'image', 'Look'])
+  expect(phone.chats.live$.get('c')?.status).toBe('working')
+  await sent
+  await tick()
+  expect(phone.words('c')).toEqual(['hello', 'image', 'Look'])
 })
 
 test('a prompt from one device shows once on both, and names the chat on the other', async () => {

@@ -268,7 +268,10 @@ export function WorkspaceScreen({
             chatId={chatId}
             away={away}
             hasPast={records.some((r) => r.id === chatId && r.sessionId !== null)}
-            onSend={async (text) => acting(chatId, async () => chats.send(chatId, text))}
+            onSend={async (text, images) =>
+              acting(chatId, async () => chats.send(chatId, text, images))
+            }
+            onUnqueue={async (ids) => chats.unqueue(chatId, ids)}
             onAnswer={(permission, choice, answers) => {
               // A refusal is the link's: the chat is read again with it, question included.
               acting(chatId, async () => chats.answer(chatId, permission, choice, answers)).catch(

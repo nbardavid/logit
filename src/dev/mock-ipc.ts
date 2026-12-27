@@ -487,6 +487,7 @@ function phoneAsk(ask: Args): object {
       return {
         branch: made.branch,
         chatId: chat(made.id, made.name),
+        images: Array.isArray(ask.images) ? ask.images.length : 0,
         name: made.name,
         path: made.path,
       }

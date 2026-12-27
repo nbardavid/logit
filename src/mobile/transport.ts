@@ -89,6 +89,12 @@ const enc = new TextEncoder()
 const dec = new TextDecoder()
 const P256 = { name: 'ECDH', namedCurve: 'P-256' } as const
 
+/**
+ * Pictures asked for at once: a chat may name dozens, the Mac refuses a phone's 33rd call, and
+ * what the user does must not wait behind them.
+ */
+const PICTURES = 4
+
 /** The relay takes frames up to 1 MiB; a sealed message this long (UTF-8), in base64, fits. */
 const MAX_PLAIN = 700_000
 const PART = 512 * 1024
@@ -201,6 +207,19 @@ export function connect(
   /** Chat streams to re-open after a reconnect: channel id → chat id. */
   const live = new Map<string, string>()
   const listeners = new Set<(event: Record<string, unknown>) => void>()
+
+  let pictures = 0
+  const picturesWaiting: (() => void)[] = []
+  /** Its turn to fetch a picture; what it gives back lets the next one go. */
+  const pictureTurn = async () => {
+    if (pictures >= PICTURES) await new Promise<void>((resolve) => picturesWaiting.push(resolve))
+    else pictures += 1
+    return () => {
+      const next = picturesWaiting.shift()
+      if (next) next()
+      else pictures -= 1
+    }
+  }
 
   const set = (s: LinkStatus) => {
     status = s
@@ -429,6 +448,14 @@ export function connect(
   set('connecting')
   dial()
 
+  const ask = async (cmd: string, wire: Record<string, unknown>) =>
+    new Promise<unknown>((resolve, reject) => {
+      const call: Call = { args: wire, cmd, reject, resolve }
+      if (closed) reject('closed')
+      else if (session?.ready === true) send(session, call)
+      else queue.push(call)
+    })
+
   return {
     close() {
       closed = true
@@ -455,11 +482,11 @@ export function connect(
         chans.set(chan, value)
         wire[key] = chan
       }
-      const answer = await new Promise<unknown>((resolve, reject) => {
-        const call: Call = { args: wire, cmd, reject, resolve }
-        if (session?.ready === true) send(session, call)
-        else queue.push(call)
-      })
+      if (cmd === 'shown_image') {
+        const done = await pictureTurn()
+        return ask(cmd, wire).finally(done) as Promise<T>
+      }
+      const answer = await ask(cmd, wire)
       if (cmd === 'chat_open' && typeof wire.onLine === 'string' && typeof wire.id === 'string') {
         for (const [chan, chat] of live) if (chat === wire.id) live.delete(chan)
         live.set(wire.onLine, wire.id)

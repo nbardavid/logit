@@ -1,9 +1,14 @@
 // A question's options that have a picture, side by side over the whole window: small in the
 // chat, they are compared and picked here. A picture opens alone, larger; the words pick.
+import { XIcon } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { IconButton } from '@/components/ui/icon-button'
+import { useBack } from '@/lib/back'
+import { useClosing } from '@/lib/presence'
+import { isTouch } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 
 import type { Question } from '../chat/model'
@@ -25,6 +30,9 @@ export function CompareOptions({
   onClose: () => void
 }) {
   const body = useRef<HTMLDivElement>(null)
+  const touch = isTouch()
+  const closing = useClosing()
+  useBack(touch && !closing, onClose)
   const numbered = question.options.map((o, n) => ({ image: o.image, label: o.label, n }))
   const seen = numbered.filter((o) => o.image !== undefined)
   const plain = numbered.filter((o) => o.image === undefined)
@@ -47,7 +55,13 @@ export function CompareOptions({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         initialFocus={() => option(start) ?? body.current}
-        className="@container/compare top-[4vh] h-[92vh] w-[min(1800px,calc(100%-64px))]"
+        data-swipe-own
+        className={cn(
+          '@container/compare',
+          touch
+            ? 'pt-safe pb-safe top-0 left-0 h-full w-full translate-x-0 rounded-none border-0'
+            : 'top-[4vh] h-[92vh] w-[min(1800px,calc(100%-64px))]'
+        )}
         aria-label={question.question}
         onKeyDown={(e) => {
           // Its keys go no further (Esc would stop a working chat, a digit pick under it).
@@ -62,22 +76,41 @@ export function CompareOptions({
           e.preventDefault()
         }}
       >
-        <div className="border-border flex h-bar flex-none items-center gap-3 border-b px-4">
+        <div
+          className={cn(
+            'border-border flex flex-none items-center gap-3 border-b pl-4',
+            touch ? 'h-12 pr-2' : 'h-bar pr-4'
+          )}
+        >
           <span className="min-w-0 flex-1 truncate text-sm font-medium" title={question.question}>
             {question.question}
           </span>
           <span className="text-faint hidden flex-none text-xs @min-[640px]/compare:inline">
             ← → options · ↩ picks
           </span>
-          {question.multiSelect ? (
-            <Button onClick={onClose}>Done</Button>
-          ) : (
+          {question.multiSelect && (
+            <Button size={touch ? 'touch' : 'default'} onClick={onClose}>
+              Done
+            </Button>
+          )}
+          {!question.multiSelect && touch && (
+            <IconButton
+              label="Close"
+              size="icon-touch"
+              variant="touch"
+              tip={false}
+              onClick={onClose}
+            >
+              <XIcon />
+            </IconButton>
+          )}
+          {!question.multiSelect && !touch && (
             <span className="text-faint flex-none text-xs">Esc closes</span>
           )}
         </div>
         <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">
           <div
-            className="flex min-h-full flex-col justify-center gap-4 p-6"
+            className="flex min-h-full flex-col justify-center gap-4 p-6 pointer-coarse:p-4"
             style={{ '--tall': tall } as CSSProperties}
           >
             <div className={cn('grid gap-4', COLUMNS[columns])}>

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef } from 'react'
 
+import type { Image } from '../chat/model'
 import type { Workspace } from '../model/catalog'
 import type { ChatTab } from './use-chats'
 
@@ -38,6 +39,8 @@ export type AgentAsk = { askId: number } & (
       boat?: boolean
       /** Asked from the phone: the Mac stays where it is. */
       fromPhone?: boolean
+      /** The phone's pictures, sent with the prompt. */
+      images?: Image[]
     }
   | { op: 'chat_send'; chatId: string; text: string }
   | { op: 'chat_stop'; chatId: string }

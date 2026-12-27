@@ -440,8 +440,10 @@ export function App() {
     const agent = { effort: ask.effort ?? flags.effort, model: ask.model ?? flags.model }
     const id = chats.create(w.id, w.path, agent)
     selectTab(w.id, id)
-    void chats.send(id, ask.prompt)
-    return { branch: w.branch, chatId: id, name: w.name, path: w.path }
+    const images = ask.images ?? []
+    void chats.send(id, ask.prompt, images)
+    // `images`: how many went along (the phone checks: an older window sends none).
+    return { branch: w.branch, chatId: id, images: images.length, name: w.name, path: w.path }
   }
 
   /**

@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import type { ChatRecord, Signal } from '../model/catalog'
 
 import { parseCommand } from '../chat/commands'
+import { touched, withGoing } from '../chat/going'
 import { grabLabel, splitGrabs } from '../chat/grab'
 import { handoffText } from '../chat/handoff'
 import { MCP, mcpAnswer, mcpLine, type McpRequest } from '../chat/mcp'
@@ -119,17 +120,6 @@ const BREATH_MS = 120
 /** Lines applied per render while a replay pours in. */
 const SLICE = 400
 
-/** The states cut to the turns that changed between them (same reference = untouched). */
-function touched(before: ChatState, after: ChatState): [ChatState, ChatState] {
-  if (before.turns === after.turns) return [before, before]
-  const turns = after.turns.filter((t, i) => t !== before.turns[i])
-  const ids = new Set(turns.map((t) => t.id))
-  return [
-    { ...before, turns: before.turns.filter((t) => ids.has(t.id)) },
-    { ...after, turns },
-  ]
-}
-
 /** The record, following a model Claude Code newly reports (`/model` typed, a resume). */
 function followModel(c: ChatTab, state: ChatState, hooks: Hooks): ChatRecord {
   if (state.model === null || state.model === c.state.model) return c.record
@@ -189,6 +179,8 @@ export function useChats(hooks: Hooks) {
   /** Lines written with nothing to show for them: their echo from the host is not drawn. */
   const quiet = useRef(new Set<string>())
   /** Queued prompts being taken back, by request id: their answer says if Claude let go. */
+  // Prompts on their way to the host, by id: a transcript read meanwhile does not have them yet.
+  const going = useRef(new Set<string>())
   const unqueues = useRef(new Map<string, (cancelled: boolean) => void>())
   /** `/mcp`'s requests in flight, by request id. */
   const mcpWaiting = useRef(new Map<string, (answer: ReturnType<typeof mcpAnswer>) => void>())
@@ -414,7 +406,7 @@ export function useChats(hooks: Hooks) {
           ...c,
           moved: undefined,
           record: followModel(c, replayed, latest.current.hooks),
-          state: replayed,
+          state: withGoing(replayed, c.state, going.current),
         }
         // What it published before this window was here: listed, never brought forward.
         for (const artifact of publishedArtifacts(blocksOf(replayed))) {
@@ -476,12 +468,13 @@ export function useChats(hooks: Hooks) {
         const swap = (replay: readonly string[], over: boolean) => {
           let state = replayed
           for (const line of replay) state = reduceLine(state, line)
+          if (over) state = { ...state, status: 'idle' }
           edit(id, (c) => {
             const next = {
               ...c,
               moved: undefined,
               record: followModel(c, state, latest.current.hooks),
-              state: over ? { ...state, status: 'idle' as const } : state,
+              state: withGoing(state, c.state, going.current),
             }
             for (const artifact of publishedArtifacts(blocksOf(state))) {
               queueMicrotask(() => latest.current.hooks.onArtifact(next, artifact, false))
@@ -837,9 +830,14 @@ export function useChats(hooks: Hooks) {
         const started = c.state.status === 'working' ? {} : { startedAt: Date.now() }
         return { ...c, record, state: { ...state, ...started } }
       })
-      await moved
-      // Claude Code fills in its own session id; an empty one is accepted.
-      return write(id, userLine(text, null, uuid, images))
+      going.current.add(uuid)
+      try {
+        await moved
+        // Claude Code fills in its own session id; an empty one is accepted.
+        await write(id, userLine(text, null, uuid, images))
+      } finally {
+        going.current.delete(uuid)
+      }
     },
     [edit, moveAccount, write]
   )

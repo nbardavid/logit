@@ -2,9 +2,9 @@
 // small pieces every screen shares.
 import { type ReactNode, type Ref, useRef } from 'react'
 
+import { useBack } from '@/lib/back'
 import { cn } from '@/lib/utils'
 
-import { useBack } from './back'
 import { useDrag } from './drag'
 
 /** A quiet line in the middle of an empty space. */
