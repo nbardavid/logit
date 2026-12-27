@@ -35,7 +35,7 @@ that moment: a field of black lacquered keys, and the one that stands out, lit r
   hand or flattened. `icons.sh` beside it makes every file from it: the Mac's icon, the phone's,
   and the one inside the window. 16 and 32px have their own render, with fewer, bigger keys.
 - **Its colours**: ground `#0b0b0d`, keys `#26262c`, red `#ff2a1a`. In the app
-  they are the 3D buttons' alone (below): everywhere else red only means failing, and the ink stays
+  they are the 3D buttons' alone (below), the red pulled to orange (`lit`): everywhere else red only means failing, and the ink stays
   the one accent.
 - **The app is flat; only the buttons that count are 3D.** Three of them, pressed to move on:
   `lit` (Send, Allow, Create), `default` (black lacquer, Stop among them) and `merge`. A row, a
@@ -272,7 +272,7 @@ once per window. `text-2xs` and `text-lg` carry their weight; the others take `f
 | `sidebar-border`                                             | transparent                                  | the sidebar has no edges: the sheets do the separating                                                           |
 | `input`, `line-strong`                                       | `#e8e6e3`                                    | field borders, the composer's ring, a disabled send                                                              |
 | `tick`                                                       | `#dcdbd9`                                    | the turn ruler's ticks                                                                                           |
-| `lit` / `lit-side`, `lacquer` / `lacquer-side`               | `#e2210f` / `#96130a`, `#26262c` / `#08080a` | the 3D keys' faces and sides (4.7:1 under white text, 15:1)                                                      |
+| `lit` / `lit-side`, `lacquer` / `lacquer-side`               | `#de3608` / `#922006`, `#26262c` / `#08080a` | the 3D keys' faces and sides (4.5:1 under white text, 15:1)                                                      |
 | `tan`, `ring`                                                | `#c29c87`                                    | the caret, ::selection; focus ring                                                                               |
 | `good` / `good-ink` / `good-wash`                            | `#3c9a5f` / `#2f6b3e` / `#f3f8f3`            | done, passed, added; green text                                                                                  |
 | `warn` / `warn-ink` / `warn-wash`                            | `#d6951c` / `#7a5a08` / `#fbf4e2`            | waiting; amber text; an assumption callout, a warning mark                                                       |

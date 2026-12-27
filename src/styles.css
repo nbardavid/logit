@@ -79,9 +79,9 @@
   /* The Merge button. */
   --merge: #2a8045;
   --merge-side: #185229;
-  /* The 3D keys: the icon's red, a shade deeper so white reads on it, and its lacquer. */
-  --lit: #e2210f;
-  --lit-side: #96130a;
+  /* The 3D keys: the icon's red pulled to orange, deep enough for white to read on it, and its lacquer. */
+  --lit: #de3608;
+  --lit-side: #922006;
   --lacquer: #26262c;
   --lacquer-side: #08080a;
   /* The caret and ::selection. */
@@ -723,13 +723,13 @@ body.resizing * {
   }
   .key-lit {
     --face: var(--lit);
-    --sheen: rgb(255 120 90 / 0.4);
+    --sheen: rgb(255 130 65 / 0.4);
     --crest: rgb(255 255 255 / 0.4);
-    --bevel: rgb(255 220 210 / 0.65);
-    --rim: rgb(120 8 0 / 0.35);
+    --bevel: rgb(255 226 205 / 0.65);
+    --rim: rgb(115 28 0 / 0.35);
     --side: var(--lit-side);
-    --foot: rgb(120 12 4 / 0.5);
-    --cast: rgb(255 42 26 / 0.45);
+    --foot: rgb(115 30 4 / 0.5);
+    --cast: rgb(255 70 22 / 0.45);
   }
   .key-merge {
     --face: var(--merge);
