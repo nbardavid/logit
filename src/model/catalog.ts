@@ -74,6 +74,8 @@ export interface ChatRecord {
    * first: their transcripts show above the current one's.
    */
   earlier?: string[]
+  /** The chat whose agent had this one opened beside it, to write to the other assistant. */
+  openedBy?: string
 }
 
 export interface Catalog {

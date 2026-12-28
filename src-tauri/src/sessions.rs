@@ -152,7 +152,13 @@ fn parse(file: &Path, id: &str, updated_at: u64, size_bytes: u64) -> Parsed {
             });
             // Its own words: what the user pointed at comes after them (src/chat/grab.ts).
             let text = text.unwrap_or("").split("<grabbed>").next();
+            // Another agent's message (exchange.rs) is its text, not the block's head.
             let text = text.unwrap_or("").trim();
+            let text = match text.strip_prefix("<relay>") {
+                Some(block) => block.split_once("\n\n").map_or("", |(_, said)| said),
+                None => text,
+            };
+            let text = text.trim_end().trim_end_matches("</relay>").trim();
             if !text.is_empty() && !HARNESS.iter().any(|h| text.starts_with(h)) {
                 prompt = Some(text.chars().take(200).collect());
             }
@@ -242,6 +248,7 @@ mod tests {
                 json!({ "type": "custom-title", "customTitle": "Mine" }),
                 user("/p/app", "<command-name>/clear</command-name>"),
                 user("/p/app", "<grabbed>\n1. button \"Pay\"\n</grabbed>"),
+                user("/p/app", "<relay>\nnote\nfrom: codex\n\n</relay>"),
                 user(
                     "/p/app",
                     "fix the tests\n\n<grabbed>\n1. link \"Tests\"\n</grabbed>",

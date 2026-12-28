@@ -93,6 +93,9 @@
   /* Code: blocks, tool output, command cards; a soft fill, never a border. */
   --code: #f7f6f4;
   --bubble: var(--code);
+  /* A message one agent wrote to another, by who wrote it. */
+  --relay-claude: #fbeee7;
+  --relay-codex: #ebefff;
   --hover: var(--accent);
   --active: #efeeec;
   --label: #a29d97;
@@ -325,6 +328,8 @@
   --color-well: var(--well);
   --color-chrome: var(--chrome);
   --color-bubble: var(--bubble);
+  --color-relay-claude: var(--relay-claude);
+  --color-relay-codex: var(--relay-codex);
   --color-code: var(--code);
   --color-ground: var(--ground);
   --color-ground-hover: var(--ground-hover);

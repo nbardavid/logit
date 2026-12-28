@@ -68,6 +68,8 @@ const INSTRUCTIONS: &str = "logit runs this chat in a workspace: a git worktree 
 shown in the user's sidebar. Other workspaces of the same project each run their own Claude. \
 To split work, start workspaces with workspace_create (each gets its own branch and an agent \
 working on the prompt), then wait_for them and read their answers with chat_read; \
+write to any other agent with relay, Claude or Codex, in another workspace or beside this chat \
+(its answer comes back here by itself: never wait or poll for it); \
 workspace_stop interrupts one, workspace_remove cleans one up once its work is merged or \
 dropped. The workspaces this chat creates show in the sidebar right under this one, \
 each with its own task page, so give each a prompt that names its feature. \
@@ -172,6 +174,7 @@ fn report_schema() -> Value {
 fn tools() -> Value {
     let workspace = json!({ "type": "string", "description": "A workspace's colour (e.g. amber), name or id." });
     let apps = json!({ "type": "array", "items": { "type": "string" }, "description": "App names, as the project declares them." });
+    let relay_to = json!({ "type": "string", "description": "`codex` or `claude`: a chat with that assistant in this same workspace, opened beside this one the first time and used again after. Or another workspace of this project (colour, name or id)." });
     json!([
         {
             "name": "where_am_i",
@@ -191,7 +194,7 @@ fn tools() -> Value {
                 "properties": {
                     "prompt": { "type": "string", "description": "The whole task for the new agent." },
                     "base": { "type": "string", "description": "Branch to fork from (default: the repo's default branch)." },
-                    "model": { "type": "string", "description": "Claude Code model alias or id (default: the user's last pick)." },
+                    "model": { "type": "string", "description": "Claude Code model alias or id, or `codex:<id>` (a Codex model) to have Codex do the work (default: the user's last pick)." },
                     "effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max"] },
                     "machine": { "type": "string", "enum": ["local", "boat"], "description": "Where its agent runs: this Mac (default), or a Boat sandbox of its own when the project has Boat on." },
                 },
@@ -290,8 +293,21 @@ fn tools() -> Value {
             },
         },
         {
+            "name": "relay",
+            "description": format!("Writes to another agent, Claude or Codex: a question, a second opinion, a review, something it must know. It reads it as a prompt signed as yours, not the user's, and both chats show it. Returns at once; its answer comes back into this chat by itself, as a prompt, when its turn ends. So never wait, poll or read its chat: go on with your work, or end your turn. The message must stand alone (that agent knows nothing of this conversation), and a chat beside this one works in the same files. When you are the one written to, just answer at the end of your turn: that goes back, no relay needed. At most {} messages in one exchange, answers included, without the user stepping in.", crate::exchange::MOST),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "to": relay_to,
+                    "text": { "type": "string", "maxLength": crate::exchange::MAX_TEXT, "description": "The whole message, in the user's language: they read it too." },
+                    "about": { "type": "string", "maxLength": 60, "description": "Its subject in two to five words, shown above the answer (e.g. the focus handling)." },
+                },
+                "required": ["to", "text"],
+            },
+        },
+        {
             "name": "chat_send",
-            "description": "Sends a follow-up prompt to the agent of any workspace of this project, including ones the user opened. The user sees it in that chat.",
+            "description": "Sends a follow-up prompt to the agent of any workspace of this project, including ones the user opened. The user sees it in that chat, signed as yours. Nothing comes back by itself: wait_for it, then chat_read it (or use relay, whose answer returns alone).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -341,6 +357,7 @@ fn call(chat: &str, params: &Value) -> Value {
         "chat_read" => chat_read(args),
         "wait_for" => wait_for(args),
         "chat_send" => chat_send(chat, args),
+        "relay" => relay(chat, args),
         "workspace_stop" => workspace_stop(chat, args),
         "workspace_remove" => workspace_remove(chat, args),
         "servers_start" => servers_start(args),
@@ -595,20 +612,22 @@ fn chat_read(args: &Value) -> Result<String, String> {
 
 fn last_exchanges(h: &Here, workspace: &str, n: usize) -> Option<Vec<(String, String)>> {
     let session = h.main_chat(workspace)?.session_id.clone()?;
-    let raw = std::fs::read_to_string(crate::chat::transcript_file(&session).ok()?).ok()?;
-    let all = exchanges(&raw);
+    // Claude's transcript, Codex's thread or a Boat sandbox's, each as the window reads it.
+    let lines = crate::chat::history_lines(session, Some(workspace.to_string())).ok()?;
+    let all = exchanges(&lines);
     Some(all[all.len().saturating_sub(n)..].to_vec())
 }
 
 /// A transcript's exchanges: each prompt the user typed, with the text Claude answered (tool
-/// calls, thinking and tool results left out).
-fn exchanges(raw: &str) -> Vec<(String, String)> {
+/// calls, thinking and tool results left out). Another agent's message is a prompt too.
+fn exchanges(lines: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
-    for line in raw.lines() {
+    for line in lines {
         let Ok(m) = serde_json::from_str::<Value>(line) else {
             continue;
         };
-        if m["isMeta"] == true || m["isCompactSummary"] == true || m["isSidechain"] == true {
+        let side = m["isSidechain"] == true || m["logitAgent"].is_string();
+        if m["isMeta"] == true || m["isCompactSummary"] == true || side {
             continue;
         }
         let texts: Vec<&str> = match &m["message"]["content"] {
@@ -620,8 +639,13 @@ fn exchanges(raw: &str) -> Vec<(String, String)> {
                 .collect(),
             _ => continue,
         };
-        let text = texts.join("\n\n");
-        let text = text.trim();
+        let text = crate::exchange::unsigned(&texts.join("\n\n"));
+        // What the app told the agent on the side, before the prompt it went with (Codex).
+        let text = match text.strip_prefix("<logit-note>") {
+            Some(note) => note.split_once("</logit-note>").map_or("", |(_, t)| t),
+            None => &text,
+        }
+        .trim();
         match m["type"].as_str() {
             // Slash commands and their output come as tags, not prompts.
             Some("user") if !text.is_empty() && !text.starts_with('<') => {
@@ -709,18 +733,73 @@ fn chat_send(chat: &str, args: &Value) -> Result<String, String> {
     }
     let h = here()?;
     let w = h.find(args["workspace"].as_str().unwrap_or_default())?;
-    let target = h.main_chat(&w.id).ok_or("that workspace has no chat")?;
-    if target.id == chat {
+    if w.id == h.workspace.id {
         return Err("that is this chat's own workspace".into());
     }
-    ask_host(&json!({ "op": "ask", "ask": {
-        "op": "chat_send",
-        "chatId": target.id,
-        "text": text,
-    }}))?;
-    Ok(format!(
-        "Sent to {}: wait_for it, then chat_read it.",
-        w.name
+    let sent = message(
+        chat,
+        json!({ "to": latest_chats(&h, &w.id)?, "text": text, "answer": false }),
+    )?;
+    Ok(told(
+        &sent,
+        &w.name,
+        "Sent: wait_for it, then chat_read it.",
+    ))
+}
+
+/// A workspace's chats, the last active first.
+fn latest_chats(h: &Here, workspace: &str) -> Result<Vec<String>, String> {
+    let mut chats = h.chats_of(workspace);
+    chats.sort_by_key(|c| std::cmp::Reverse((c.active_at, c.created_at)));
+    if chats.is_empty() {
+        return Err("that workspace has no chat".into());
+    }
+    Ok(chats.into_iter().map(|c| c.id.clone()).collect())
+}
+
+/// Hands a message to the background host, which signs it, writes it and follows it.
+fn message(chat: &str, mut request: Value) -> Result<Value, String> {
+    request["op"] = "relay".into();
+    request["from"] = chat.into();
+    ask_host(&request).map_err(|e| match e.contains("unknown variant") {
+        true => "logit's background process is older than this: ask the user to restart it (the bar at the top of logit).".into(),
+        false => e,
+    })
+}
+
+/// What the sender's agent is told. The window reads it back too (`src/chat/relay.ts`): the
+/// message's id says where it is, the chat is what its name opens.
+fn told(sent: &Value, name: &str, next: &str) -> String {
+    json!({ "id": sent["id"], "to": name, "chat": sent["chat"], "by": sent["by"], "next": next })
+        .to_string()
+}
+
+fn relay(chat: &str, args: &Value) -> Result<String, String> {
+    let text = args["text"].as_str().unwrap_or_default().trim();
+    if text.is_empty() {
+        return Err("nothing to send".into());
+    }
+    let to = args["to"].as_str().unwrap_or_default().trim();
+    let h = here()?;
+    let mut request = json!({ "text": text, "about": args["about"].as_str(), "answer": true });
+    let assistant = to.to_ascii_lowercase();
+    let name = if assistant == "codex" || assistant == "claude" {
+        let name = crate::exchange::assistant_name(&assistant);
+        request["assistant"] = assistant.into();
+        name.to_string()
+    } else {
+        let w = h.find(to)?;
+        if w.id == h.workspace.id {
+            return Err("that is this chat's own workspace: `to` codex or claude writes to a chat beside this one".into());
+        }
+        request["to"] = json!(latest_chats(&h, &w.id)?);
+        w.name.clone()
+    };
+    let sent = message(chat, request)?;
+    Ok(told(
+        &sent,
+        &name,
+        "Delivered. Its answer will come back into this chat by itself: don't wait for it, go on or end your turn.",
     ))
 }
 
@@ -993,6 +1072,7 @@ mod tests {
                 "servers_status",
                 "servers_logs",
                 "servers_stop",
+                "relay",
                 "chat_send",
                 "report",
                 "show",
@@ -1014,8 +1094,7 @@ mod tests {
             json!({ "type": "user", "message": { "content": "<command-name>/compact</command-name>" } }),
             json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "Thanks" }] } }),
         ]
-        .map(|v| v.to_string())
-        .join("\n");
+        .map(|v| v.to_string());
         assert_eq!(
             exchanges(&raw),
             [
@@ -1026,6 +1105,29 @@ mod tests {
                 ("Thanks".to_string(), String::new()),
             ]
         );
+    }
+
+    #[test]
+    fn a_codex_thread_and_another_agent_s_message_read_as_exchanges() {
+        let signed = include_str!("../../src/chat/relay-sample.txt").trim_end();
+        let raw = [
+            // Codex keeps what it was told and the prompt in one message.
+            json!({ "type": "user", "uuid": "i1", "timestamp": "", "message": { "role": "user", "content": [
+                { "type": "text", "text": "<logit-note>The user merged it.</logit-note>" },
+                { "type": "text", "text": "Go on" },
+            ] } }),
+            json!({ "type": "assistant", "timestamp": "", "message": { "id": "m1", "role": "assistant", "content": [{ "type": "text", "text": "Done." }] } }),
+            json!({ "type": "user", "message": { "content": [{ "type": "text", "text": signed }] } }),
+            json!({ "type": "assistant", "logitAgent": "t1", "message": { "content": [{ "type": "text", "text": "a sub-agent" }] } }),
+            json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "Right." }] } }),
+        ]
+        .map(|v| v.to_string());
+        let read = exchanges(&raw);
+        assert_eq!(read[0], ("Go on".to_string(), "Done.".to_string()));
+        assert!(read[1]
+            .0
+            .starts_with("[From Codex in coral, another agent] Kept"));
+        assert_eq!(read[1].1, "Right.");
     }
 
     #[test]

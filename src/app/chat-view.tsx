@@ -37,6 +37,7 @@ import {
   type Turn,
 } from '../chat/model'
 import { imagesOf, recallStep, sentPrompts, typedText } from '../chat/recall'
+import { relayIn } from '../chat/relay'
 import {
   agentCommand,
   agentLabel,
@@ -59,9 +60,10 @@ import { overlayShown } from './overlay'
 import { pasteImages } from './pasted-images'
 import { PixelWipe } from './pixel-wipe'
 import { type CardHandle, numbersOf, QuestionCard } from './question-card'
+import { QueuedPrompts } from './queued-prompts'
 import { SignInCard } from './sign-in-card'
 import { Dot } from './status-dot'
-import { QueuedPrompts, Transcript } from './transcript'
+import { Transcript } from './transcript'
 import { type LiveChats, useLiveChat } from './use-chats'
 
 /** What the marks behind the prompt copy from it, to wrap its text at the same places. */
@@ -579,8 +581,10 @@ export function ChatView({
     const before = shown.slice(0, box.selectionStart)
     const after = shown.slice(box.selectionEnd)
     if (step < 0 ? before.includes('\n') : after.includes('\n')) return false
-    if (step < 0 && draft === '' && state.queued.length > 0) {
-      void takeBack(state.queued, true)
+    // Another agent's message is not the user's to edit: only dropped, from its row.
+    const mine = state.queued.filter((t) => relayIn(t) === null)
+    if (step < 0 && draft === '' && mine.length > 0) {
+      void takeBack(mine, true)
     } else {
       if (draft !== '' && recall === null) return false
       const next = recallStep(sent.length, recall, step)
@@ -764,6 +768,7 @@ export function ChatView({
               key={id}
               memory={id}
               cwd={cwd}
+              provider={providerOf(agent.model)}
               place={place}
               state={signIn ? withoutSignInError(state) : state}
               blocked={blocked}

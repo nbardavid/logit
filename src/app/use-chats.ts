@@ -41,10 +41,11 @@ import {
   USAGE,
   userLine,
 } from '../chat/model'
-import { REPORT_TOOL, reportedSince } from '../chat/reports'
+import { relayTitle } from '../chat/relay'
+import { reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { PROVIDER_NAMES, providerOf } from '../model/agents'
-import { chatFacts } from './beside'
+import { digest } from './chat-digest'
 import {
   earlierLines,
   historyBefore,
@@ -100,12 +101,13 @@ interface Hooks {
 }
 
 const TITLE_LENGTH = 40
+const CLOSED = 'That chat is closed.'
 
 const oneLine = (text: string) => text.replaceAll(/\s+/g, ' ').trim()
 
 /** A first prompt as a tab title: cut at a word before 40 characters, with an ellipsis. */
 export function titleOf(text: string): string {
-  const { grabs, text: words } = splitGrabs(text)
+  const { grabs, text: words } = splitGrabs(relayTitle(text))
   const flat = oneLine(words) || grabs.map(grabLabel).join(', ')
   if (flat.length <= TITLE_LENGTH) return flat
   const cut = flat.slice(0, TITLE_LENGTH - 1)
@@ -730,13 +732,20 @@ export function useChats(hooks: Hooks) {
   )
 
   const create = useCallback(
-    (workspaceId: string, cwd: string, agent: { model: string; effort: string }) =>
+    (
+      workspaceId: string,
+      cwd: string,
+      agent: { model: string; effort: string },
+      /** The chat whose agent has it opened, to write to the other assistant. */
+      openedBy?: string
+    ) =>
       add(
         {
           createdAt: Date.now(),
           effort: agent.effort,
           id: crypto.randomUUID(),
           model: agent.model,
+          ...(openedBy !== undefined && { openedBy }),
           sessionId: null,
           title: 'New chat',
           workspaceId,
@@ -807,6 +816,16 @@ export function useChats(hooks: Hooks) {
       await wake(id)
     },
     [halt, wake]
+  )
+
+  /** The chat running, on the account it should run as: ready for a prompt the host writes. */
+  const ready = useCallback(
+    async (id: string) => {
+      if (!latest.current.chats.some((c) => c.record.id === id)) throw new Error(CLOSED)
+      await moveAccount(id).catch(() => {})
+      await wake(id)
+    },
+    [moveAccount, wake]
   )
 
   /** Sends a prompt: settles once the host has it, rejecting with its error. */
@@ -1145,6 +1164,7 @@ export function useChats(hooks: Hooks) {
       live$,
       mcp,
       openSession,
+      ready,
       rename,
       restore,
       resync,
@@ -1176,6 +1196,7 @@ export function useChats(hooks: Hooks) {
       live$,
       mcp,
       openSession,
+      ready,
       rename,
       restore,
       resync,
@@ -1194,36 +1215,6 @@ export function useChats(hooks: Hooks) {
       wake,
     ]
   )
-}
-
-/**
- * What the window around a chat reads of it, as values compared one by one: the sidebar's
- * signal, the tabs' titles, the needs and pages (a question, a report, turns ended). Streamed
- * text changes none of them.
- */
-function digest(c: ChatTab): readonly unknown[] {
-  const s = c.state
-  const tools = s.turns.flatMap((t) => t.blocks.filter((b) => b.kind === 'tool'))
-  const answered = (name: string) =>
-    tools.filter((b) => b.name === name && b.result !== undefined).length
-  return [
-    c.record,
-    c.cwd,
-    c.unread,
-    c.moved,
-    s.status,
-    s.pending,
-    s.queued,
-    s.commands,
-    s.errors,
-    runningAgents(s).length,
-    s.turns.filter((t) => t.end !== undefined).length,
-    movedOn(s),
-    // What the right panel's rule reads (beside.ts).
-    JSON.stringify(chatFacts(s)),
-    answered(REPORT_TOOL),
-    answered('AskUserQuestion'),
-  ]
 }
 
 export interface LiveChats {

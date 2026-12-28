@@ -9,6 +9,7 @@ import type { ChatState } from '../chat/model'
 import type { Signal } from '../model/catalog'
 import type { Tone } from './status-dot'
 
+import { relayIn } from '../chat/relay'
 import { REPORT_TOOL } from '../chat/reports'
 import { isOutdated, type Report, STOP_STATES } from '../model/report'
 
@@ -38,10 +39,11 @@ const STOP_TONE: Record<Stop, Tone> = {
  */
 export const movedOn = perObject(
   (state: Pick<ChatState, 'turns' | 'pending' | 'queued'>): boolean => {
-    if (state.queued.length > 0) return true
+    // Another agent's message is not the user's: what waits on them still does.
+    if (state.queued.some((t) => relayIn(t) === null)) return true
     const steps = state.turns.flatMap((t) =>
       t.role === 'user'
-        ? [{ asked: false, report: false, user: true }]
+        ? [{ asked: false, report: false, user: relayIn(t) === null }]
         : t.blocks.map((b) => ({
             asked:
               b.kind === 'tool' &&

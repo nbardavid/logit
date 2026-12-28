@@ -19,7 +19,7 @@ type Json = Record<string, unknown>
 
 /** Tags that mean something to an agent or to us: a page never writes one here. */
 const TAG =
-  /<(?=\s*\/?\s*(?:grabbed|system|command|local-command|bash|logit|user|human|assistant))/gi
+  /<(?=\s*\/?\s*(?:relay|grabbed|system|command|local-command|bash|logit|user|human|assistant))/gi
 
 /** One line, bounded: whatever the page put in it, it stays the value of its own line. */
 function line(value: unknown, max: number): string {

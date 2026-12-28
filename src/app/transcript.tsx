@@ -1,26 +1,28 @@
 import type { Components } from 'react-markdown'
 
+import { LightbulbIcon, PencilIcon } from 'lucide-react'
 import {
-  FileImageIcon,
-  LightbulbIcon,
-  PencilIcon,
-  SquareDashedMousePointerIcon,
-  XIcon,
-} from 'lucide-react'
-import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+  memo,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import remarkGfm from 'remark-gfm'
 
 import { Button } from '@/components/ui/button'
 import { Chevron } from '@/components/ui/chevron'
 import { Collapse, Peek } from '@/components/ui/collapse'
 import { CopyButton } from '@/components/ui/copy-button'
-import { IconButton } from '@/components/ui/icon-button'
-import { Kbd } from '@/components/ui/kbd'
 import { Pressable } from '@/components/ui/pressable'
 import { Sent, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { PrRef } from '../git/pr-link'
+import type { Provider } from '../model/agents'
 
 import { PrCards } from '../cards/pr-card'
 import { isPointCall } from '../chat/agent-browser'
@@ -48,6 +50,7 @@ import {
   type TurnEnd,
 } from '../chat/model'
 import { cardSpot } from '../chat/pr-cards'
+import { isRelayCall, relayIn, type Relays, sentRelay, sentStates } from '../chat/relay'
 import { seenImages } from '../chat/seen'
 import { isShown } from '../chat/shown'
 import { AgentCard } from './agents'
@@ -64,6 +67,7 @@ import { useLoaderChoice } from './loader-choice'
 import { markdownWith } from './markdown'
 import { MentionCode, MentionLink, PointLine } from './mentions'
 import { AskedRecord, askedText, QuestionBar, useInView } from './question-line'
+import { ReceivedRelay, RelayAt, SentBubble } from './relay-bubble'
 import { LatestButton, readingLine, useLeftSpot, useScrollMemory } from './scroll-memory'
 import { SeenImages } from './seen-images'
 import { ShownBlocks } from './shown-blocks'
@@ -476,6 +480,7 @@ const USER = `max-w-[80%] self-end rounded-lg bg-bubble px-3.5 py-2.5 text-base 
 export function promptText(turn: Turn): string {
   const first = turn.blocks[0]
   if (first?.kind === 'command') return `/${first.name}${first.args === '' ? '' : ` ${first.args}`}`
+  if (first?.kind === 'relay') return first.relay.text
   const text = turn.blocks.map((b) => (b.kind === 'text' ? b.text : '')).join('')
   if (text !== '') return text
   const grabs = grabsOf(turn)
@@ -485,7 +490,7 @@ export function promptText(turn: Turn): string {
   return images === 1 ? 'An image' : `${images} images`
 }
 
-const imagesIn = (turn: Turn) =>
+export const imagesIn = (turn: Turn) =>
   turn.blocks.flatMap((b) => (b.kind === 'image' ? [{ data: b.data, mediaType: b.mediaType }] : []))
 
 /** A prompt's images, over its bubble, at the bubble's right edge. */
@@ -522,10 +527,34 @@ function ShellTurn({ block }: { block: Extract<Block, { kind: 'shell' }> }) {
   )
 }
 
+/** What an agent wrote to another, whole, as it wrote it. */
+const RelayText = ({ text }: { text: string }) => (
+  <div className="md text-ink-soft">
+    <Markdown text={text} />
+  </div>
+)
+
+/** A call that wrote to another agent: what it said, and where that is. */
+function SentCall({ block }: { block: Block & { kind: 'tool' } }) {
+  const sent = sentRelay(block, useContext(RelayAt).known)
+  return (
+    <SentBubble sent={sent}>
+      <RelayText text={sent.text} />
+    </SentBubble>
+  )
+}
+
 function UserTurn({ turn }: { turn: Turn }) {
   const enter = useEnter()
   const first = turn.blocks[0]
   if (first?.kind === 'shell') return <ShellTurn block={first} />
+  if (first?.kind === 'relay') {
+    return (
+      <ReceivedRelay relay={first.relay}>
+        <RelayText text={first.relay.text} />
+      </ReceivedRelay>
+    )
+  }
   const pointed = <GrabChips grabs={grabsOf(turn)} className="max-w-[80%] justify-end self-end" />
   if (first?.kind === 'command') {
     return (
@@ -550,81 +579,6 @@ function UserTurn({ turn }: { turn: Turn }) {
       )}
     </div>
   )
-}
-
-/**
- * Prompts sent while Claude works: one line at the top of the composer until Claude takes
- * them. The text ones wait as one line, as Claude takes them together; a slash command
- * waits alone. Until Claude starts them they can be taken back: into the composer to edit
- * (↑ in an empty prompt, or Edit), or dropped (×).
- */
-export function QueuedPrompts({
-  onCancel,
-  onEdit,
-  turns,
-}: {
-  turns: Turn[]
-  onEdit?: (turns: Turn[]) => void
-  onCancel?: (turns: Turn[]) => void
-}) {
-  const command = (t: Turn) => t.blocks[0]?.kind === 'command'
-  const texts = turns.filter((t) => !command(t))
-  const groups = [texts, ...turns.filter(command).map((t) => [t])].filter((g) => g.length > 0)
-  return groups.map((group) => {
-    const images = group.reduce((n, t) => n + imagesIn(t).length, 0)
-    const pointed = group.flatMap(grabsOf).length
-    const words = group.filter((t) => t.blocks.some((b) => b.kind !== 'image')).map(promptText)
-    return (
-      <div
-        key={group[0]?.id}
-        className="text-muted-foreground animate-in fade-in slide-in-from-bottom-[4px] flex h-9 items-center gap-2.5 border-b px-4 text-sm duration-200 ease-out"
-        aria-label={group.length > 1 ? `${group.length} queued prompts` : 'Queued prompt'}
-        data-tip={group.length > 1 ? `Sent as one:\n${words.join('\n')}` : words.join('\n')}
-        data-tip-side="top"
-      >
-        <span className="bg-muted text-faint flex-none rounded-sm px-1.5 text-2xs leading-4.5">
-          {group.length > 1 ? `${group.length} queued` : 'Queued'}
-        </span>
-        {images > 0 && (
-          <span className="text-faint flex flex-none items-center gap-1 text-xs">
-            <FileImageIcon className="size-3.5" />
-            {images}
-          </span>
-        )}
-        {pointed > 0 && (
-          <span className="text-faint flex flex-none items-center gap-1 text-xs">
-            <SquareDashedMousePointerIcon className="size-3.5" />
-            {pointed}
-          </span>
-        )}
-        <span className="min-w-0 flex-1 truncate">{words.join(' · ')}</span>
-        {onEdit && (
-          <Button
-            type="button"
-            variant="quiet"
-            size="xs"
-            className="flex-none"
-            aria-label="Edit the queued prompt"
-            onClick={() => onEdit(group)}
-          >
-            Edit
-            <Kbd className="pointer-coarse:hidden">↑</Kbd>
-          </Button>
-        )}
-        {onCancel && (
-          <IconButton
-            className="-mr-1.5"
-            label="Cancel the queued prompt"
-            tip="Cancel"
-            tipSide="top"
-            onClick={() => onCancel(group)}
-          >
-            <XIcon />
-          </IconButton>
-        )}
-      </div>
-    )
-  })
 }
 
 // The footer shows this many file chips, then "+n files".
@@ -737,6 +691,9 @@ const ExchangeView = memo(function ExchangeView({
           />
         </In>
       )
+    // It comes in by itself (`useArrival`), from its own corner.
+    if (it.kind === 'block' && isRelayCall(it.block))
+      return <SentCall key={it.key} block={it.block} />
     if (it.kind === 'block' && isPointCall(it.block))
       return (
         <In key={it.key} enter={ENTER}>
@@ -793,6 +750,8 @@ interface Props {
   /** Remembers where the chat was scrolled, under this key (its id), for when it comes back. */
   memory?: string
   cwd: string
+  /** The assistant this chat runs: whose hand the messages it sends to others are in. */
+  provider?: Provider
   state: ChatState
   /** An old background host holds the chats: the transcript shows, nothing runs. */
   blocked: boolean
@@ -854,6 +813,7 @@ export const Transcript = memo(function Transcript({
   onOpenAgent,
   onOpenFile,
   place,
+  provider = 'claude',
   question,
   reading = false,
   state,
@@ -873,8 +833,9 @@ export const Transcript = memo(function Transcript({
   const working = state.status === 'working' || state.status === 'starting'
   const permission = state.pending[0]
 
-  // Sending follows the conversation again (not the count it opened on).
-  const sent = state.turns.filter((t) => t.role === 'user').length
+  // Sending follows the conversation again (not the count it opened on); another agent's message
+  // never pulls down someone reading back.
+  const sent = state.turns.filter((t) => t.role === 'user' && relayIn(t) === null).length
   const sentBefore = useRef(sent)
   useLayoutEffect(() => {
     if (sentBefore.current === sent) return
@@ -956,6 +917,13 @@ export const Transcript = memo(function Transcript({
     [state.agents, state.tasks]
   )
 
+  // The same object while nothing changed in it: a word streamed in redraws no bubble.
+  const known = useRef<Relays>({})
+  const states = sentStates(state)
+  if (JSON.stringify(states) !== JSON.stringify(known.current)) known.current = states
+  const relays = known.current
+  const relayAt = useMemo(() => ({ by: provider, known: relays }), [provider, relays])
+
   const toLatest = () => {
     const el = scroller.current
     if (!el) return
@@ -1035,19 +1003,21 @@ export const Transcript = memo(function Transcript({
                 </div>
               )}
               {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
-              {all.slice(first).map((exchange, i, drawn) => (
-                // The last ones are always drawn: they are the ones that change.
-                <ExchangeBox key={exchange.key} id={exchange.key} rests={i < drawn.length - 3}>
-                  <ExchangeView
-                    exchange={exchange}
-                    cards={cards.get(exchange.key) ?? NO_CARDS}
-                    cwd={cwd}
-                    crew={exchange.blocks.some(isAgentCall) ? crew : null}
-                    onOpenAgent={onOpenAgent}
-                    onOpenFile={onOpenFile}
-                  />
-                </ExchangeBox>
-              ))}
+              <RelayAt value={relayAt}>
+                {all.slice(first).map((exchange, i, drawn) => (
+                  // The last ones are always drawn: they are the ones that change.
+                  <ExchangeBox key={exchange.key} id={exchange.key} rests={i < drawn.length - 3}>
+                    <ExchangeView
+                      exchange={exchange}
+                      cards={cards.get(exchange.key) ?? NO_CARDS}
+                      cwd={cwd}
+                      crew={exchange.blocks.some(isAgentCall) ? crew : null}
+                      onOpenAgent={onOpenAgent}
+                      onOpenFile={onOpenFile}
+                    />
+                  </ExchangeBox>
+                ))}
+              </RelayAt>
               {((working && !streamingText && permission === undefined) || state.stopping) && (
                 // On its own ground: a row that lands comes out from behind it.
                 <div data-tail className="bg-background">

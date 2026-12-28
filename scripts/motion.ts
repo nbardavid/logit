@@ -239,6 +239,25 @@ function page(limit: number) {
         say({ duration_ms: 4000, subtype: 'success', total_cost_usd: 0.12, type: 'result' })
       }, 600)
     },
+    'agents write to each other': async () => {
+      await go('ws-one')
+      return watch(async () => {
+        use('r1', 'mcp__logit__relay', { text: 'Is the row right?', to: 'codex' })
+        await sleep(400)
+        answered('r1', JSON.stringify({ by: 'codex', chat: 'b', id: 'sent', to: 'Codex' }))
+        await sleep(300)
+        say({ id: 'sent', state: 'read', type: 'logit_relay' })
+        await sleep(300)
+        say({ duration_ms: 4000, subtype: 'success', total_cost_usd: 0.12, type: 'result' })
+        await sleep(300)
+        const content = `<relay>\nNote.\nfrom: codex\nbeside: yes\nmessage: back\nkind: answer\nanswers: sent\n\n${prose}\n</relay>`
+        say({
+          message: { message: { content, role: 'user' }, type: 'user', uuid: 'back' },
+          type: 'logit_sent',
+        })
+        say({ command_uuid: 'back', state: 'started', type: 'command_lifecycle' })
+      }, 900)
+    },
     'Show all, then Show less': async () => {
       await go('ws-amber')
       const more = all('button').find((b) => (b.textContent ?? '').startsWith('Show all'))

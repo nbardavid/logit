@@ -9,6 +9,7 @@ import type { Report } from '../model/report'
 
 import { BROWSER_TOOL, isLocal, isPointCall } from '../chat/agent-browser'
 import { artifactUrl } from '../chat/artifacts'
+import { relayIn } from '../chat/relay'
 import { REPORT_TOOL } from '../chat/reports'
 import { isBrowser, pageFor, type PanelView } from './browser-tabs'
 
@@ -75,7 +76,7 @@ function factsOf(state: Pick<ChatState, 'turns' | 'pending' | 'queued' | 'status
     working: asked === undefined && (state.status === 'working' || state.status === 'starting'),
   }
   // A message waiting its turn is the user's next one: what came before it is over.
-  if (state.queued.length > 0) return facts
+  if (state.queued.some((t) => relayIn(t) === null)) return facts
   // The page a call without an address is about: the last one named before it.
   let at: string | null = null
   const start = state.turns.findLastIndex(isMessage)

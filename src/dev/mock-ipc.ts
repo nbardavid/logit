@@ -62,6 +62,9 @@
 //   `&chrome` draws that page as Chrome sends it, `&chrome=fail` when it does not open
 //   (src/dev/chrome-page.ts; its agent's steps need the frame, so they fail there), where
 //   ⌘ or the bar's button takes an element into the prompt;
+//   `?relay` agents writing to each other, in jade (src/dev/relay.ts): Claude's chat and the Codex
+//   one beside it; a prompt sent to Claude plays an exchange live. `?relay=queue` Codex works,
+//   a message waiting, `?relay=long` messages at their limits;
 //   `?mobile=none|pairing|phones` Settings › Mobile: no relay (default), a relay and no phone
 //   (pairing shows a code, a phone scans it 8 s later), a relay and two phones (src/dev/mobile.ts);
 // - `?motion` two workspaces with a long, heavy past (src/dev/motion.ts) and `window.motion(chat,
@@ -82,7 +85,7 @@ import type { Report } from '../model/report'
 import type { ReportBlock } from '../report/blocks/types'
 
 import { KIDS_FOLDED_KEY } from '../app/sidebar'
-import { claudeSnapshot } from '../model/quota'
+import { ACCOUNTS, usage } from './accounts'
 import {
   AGENT_CHAT,
   AGENT_HOSTED,
@@ -150,6 +153,7 @@ import { motionFixture } from './motion'
 import { KID_HOST_CHATS, kidReports, KIDS_FOLDED, withKids } from './orchestra'
 import { PR_CHAT, prMergeUrl, prReport, prViewUrl } from './pull-requests'
 import { IMAGE_QUESTIONS, IMAGE_QUESTIONS_3, IMAGE_QUESTIONS_4 } from './questions'
+import { RELAY_CHAT, RELAY_CODEX, RELAY_QUEUED, relayFixture, relayPlay } from './relay'
 import { answeredText, liveCalls, REPORT_QUESTION, reportFixtures } from './reports'
 import { serverOutput, serversAnswer } from './servers'
 import {
@@ -256,6 +260,13 @@ if (flags.has('motion')) {
   Object.assign(HOSTED_LINES, motion.lines)
   // The host says `line` in a chat, when the script driving the page wants it to.
   Object.assign(window, { motion: (id: string, line: string) => chats.get(id)?.onmessage(line) })
+}
+if (flags.has('relay')) {
+  const relay = relayFixture(Date.now(), flags.get('relay'))
+  store.workspaces.unshift(relay.workspace)
+  store.chats.unshift(...relay.chats)
+  hostList.chats.push(...relay.hosted)
+  Object.assign(HOSTED_LINES, relay.lines)
 }
 if (flags.has('empty-inbox')) {
   for (const c of hostList.chats) Object.assign(c, { unread: false, waiting: false })
@@ -408,6 +419,10 @@ interface Prompt {
 }
 /** Prompts sent during a turn: once its result is out, Claude Code takes them all as one. */
 const queued = new Map<string, Prompt[]>()
+if (flags.get('relay') === 'queue') {
+  working.add(RELAY_CODEX)
+  queued.set(RELAY_CODEX, RELAY_QUEUED)
+}
 
 /** A turn's lines over `ms`, its `result` last; then the next queued prompt starts. */
 function turn(chatId: string, lines: string[], ms = 2000) {
@@ -526,6 +541,12 @@ function answerPrompt(chatId: string, prompts: Prompt[]) {
   const text = prompts.map((p) => p.text).join('\n\n')
   const out = signedOutReply(startModels.get(chatId)?.startsWith('codex:') === true)
   if (out !== null && !text.startsWith('/')) return turn(chatId, out, 600)
+  if (chatId === RELAY_CHAT && !text.startsWith('/')) {
+    const lines = relayPlay()
+    for (const { at, chat, line } of lines) setTimeout(() => chats.get(chat)?.onmessage(line), at)
+    setTimeout(() => nextTurn(chatId), (lines.at(-1)?.at ?? 0) + 50)
+    return
+  }
   const model = /^\/model\s+(\S+)/.exec(text)?.[1]
   const effort = /^\/effort\s+(\S+)/.exec(text)?.[1]
   if (model !== undefined) {
@@ -739,23 +760,6 @@ if (flags.has('report-live') || flags.has('report-live-ask')) {
         toolResult(toolId, `Saved on the task’s page (${page.state}).`),
       ])
     }, call.in)
-  }
-}
-
-/** Settings › Accounts: the default one, then two added. */
-const ACCOUNTS = [
-  { email: 'dev@example.com', id: 'default', plan: 'max_5x' },
-  { email: 'work@example.com', id: 'a-work', plan: 'max_20x' },
-  { email: 'side@example.com', id: 'a-side', plan: 'pro' },
-]
-
-/** An added account's quota, its session `percent` full. */
-function usage(percent: number) {
-  const at = Date.now()
-  const resets_at = new Date(at + 3_600_000).toISOString()
-  return {
-    fetchedAt: at,
-    snapshot: claudeSnapshot({ five_hour: { resets_at, utilization: percent } }, at),
   }
 }
 

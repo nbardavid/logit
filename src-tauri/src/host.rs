@@ -15,12 +15,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::chat::{claude_args, spawn_claude};
+use crate::exchange::{self, Due, Exchanges, Kind, Message};
 use crate::servers::{self, Config};
 use crate::{pty, store};
 
 /// Bumped by hand whenever a message or behaviour changes incompatibly. `hello`, `list` and
 /// `shutdown` keep their shape in every version, so any app can always talk that much.
-pub const HOST_PROTOCOL: u32 = 9;
+pub const HOST_PROTOCOL: u32 = 10;
 
 /// How long an `ask` waits for a window to answer.
 const ASK_WAIT: Duration = Duration::from_secs(60);
@@ -72,6 +73,21 @@ pub enum Request {
     Answer {
         ask_id: u64,
         result: Value,
+    },
+    /// A message from chat `from`'s agent to another chat (`exchange.rs`): the one among `to`
+    /// (latest first) it already talks with, else the first; or, with `assistant` (`claude`,
+    /// `codex`), the chat with it kept beside this one, opened when there is none. `answer`: the
+    /// receiver's answer goes back by itself.
+    Relay {
+        from: String,
+        #[serde(default)]
+        to: Vec<String>,
+        #[serde(default)]
+        assistant: Option<String>,
+        text: String,
+        #[serde(default)]
+        about: Option<String>,
+        answer: bool,
     },
     /// Starts a workspace's dev servers (`apps`, or every app not optional), answering at
     /// once with the slot and the URLs to come.
@@ -381,6 +397,8 @@ struct State {
     asks: HashMap<u64, mpsc::Sender<Value>>,
     /// Dev servers, by workspace id.
     servers: HashMap<String, ServerRun>,
+    /// Who wrote to whom among the agents, and who waits for an answer.
+    exchanges: Exchanges,
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -468,6 +486,7 @@ pub fn serve(sock: &Path) -> std::io::Result<()> {
     };
     std::fs::set_permissions(sock, std::fs::Permissions::from_mode(0o600))?;
 
+    let exchanges = Exchanges::load(&sock.with_file_name("relays.json"), store::saved_catalog);
     let state: Shared = Arc::new(Mutex::new(State {
         serial: 0,
         chats: HashMap::new(),
@@ -478,6 +497,7 @@ pub fn serve(sock: &Path) -> std::io::Result<()> {
         window_streams: Vec::new(),
         asks: HashMap::new(),
         servers: HashMap::new(),
+        exchanges,
     }));
     // A paired phone reaches the host through the user's relay.
     crate::remote::start(sock.to_path_buf());
@@ -507,7 +527,8 @@ pub fn serve(sock: &Path) -> std::io::Result<()> {
         if idle >= CHAT_IDLE {
             let st = &mut *s;
             st.chats.retain(|id, chat| {
-                if chat.flags.working || chat.flags.waiting {
+                // One that owes another agent an answer, or waits for one, stays too.
+                if chat.flags.working || chat.flags.waiting || st.exchanges.holds(id) {
                     return true;
                 }
                 if chat.flags.unread {
@@ -595,8 +616,21 @@ fn handle(state: &Shared, sock: &Path, stream: UnixStream) -> std::io::Result<()
                 let _ = child.kill();
                 let _ = child.wait();
             }
+            let due = lock(state).exchanges.gone(&id, "Its chat was closed.");
+            carry(state, due);
             reply(&stream, Ok(()))
         }
+        Request::Relay {
+            from,
+            to,
+            assistant,
+            text,
+            about,
+            answer,
+        } => answer_with(
+            &stream,
+            relay(state, &from, &to, assistant.as_deref(), text, about, answer),
+        ),
         Request::TermOpen { id, start } => term_open(state, id, start, stream),
         Request::TermWrite { id, data } => {
             let mut s = lock(state);
@@ -743,6 +777,15 @@ fn chat_open(
     start: Option<ChatStart>,
     mut stream: UnixStream,
 ) -> std::io::Result<()> {
+    if let Err(e) = chat_start(state, &id, start) {
+        return writeln!(stream, "{}", serde_json::json!({ "error": e }));
+    }
+    chat_join(&mut lock(state), &id, stream)
+}
+
+/// Starts chat `id`'s assistant from `start`, unless it runs already.
+fn chat_start(state: &Shared, id: &str, start: Option<ChatStart>) -> Result<(), String> {
+    let id = id.to_string();
     let gone = |s: &State| s.chats.get(&id).is_none_or(|c| c.ended);
     // Claude starts outside the lock: every other chat and terminal goes on meanwhile.
     let start = start.filter(|_| gone(&lock(state)));
@@ -778,19 +821,19 @@ fn chat_open(
     if let Some((spawned, start)) = spawned {
         let mut child = match spawned {
             Ok(child) => child,
-            Err(e) => return writeln!(stream, "{}", serde_json::json!({ "error": e })),
+            Err(e) => return Err(e),
         };
         // Another window started it meanwhile: that one stays.
         if !gone(&s) {
             let _ = child.kill();
             let _ = child.wait();
-            return chat_join(&mut s, &id, stream);
+            return Ok(());
         }
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             let _ = child.kill();
-            return writeln!(stream, r#"{{"error":"claude: no stdio"}}"#);
+            return Err("claude: no stdio".into());
         };
         s.serial += 1;
         let serial = s.serial;
@@ -811,13 +854,14 @@ fn chat_open(
             }
             chat_exit(&st, &cid, serial);
         });
+        let lines = lost_lines(&s.exchanges, &id);
         s.chats.insert(
             id.clone(),
             ChatProc {
                 serial,
                 child: Some(child),
                 stdin,
-                lines: Vec::new(),
+                lines,
                 subs: Vec::new(),
                 flags: ChatFlags::default(),
                 history_len: start.history_len,
@@ -834,7 +878,7 @@ fn chat_open(
             &serde_json::json!({ "started": started }).to_string(),
         );
     }
-    chat_join(&mut s, &id, stream)
+    Ok(())
 }
 
 /// Replays chat `id` to `stream`, then subscribes it, under one lock: no line is lost or
@@ -868,11 +912,20 @@ fn chat_out(state: &Shared, id: &str, serial: u64, line: String, observe: bool) 
     }
     chat.last_activity = Instant::now();
     broadcast(&mut chat.subs, &line);
-    chat.lines.push(line);
+    let due = if observe {
+        s.exchanges.line_out(id, &line)
+    } else {
+        Vec::new()
+    };
+    if let Some(chat) = s.chats.get_mut(id) {
+        chat.lines.push(line);
+    }
+    drop(s);
+    carry(state, due);
 }
 
 fn chat_exit(state: &Shared, id: &str, serial: u64) {
-    let child = {
+    let (child, due) = {
         let mut s = lock(state);
         let Some(chat) = s.chats.get_mut(id).filter(|c| c.serial == serial) else {
             return;
@@ -885,8 +938,10 @@ fn chat_exit(state: &Shared, id: &str, serial: u64) {
         if broadcast(&mut chat.subs, EXIT) {
             s.chats.remove(id);
         }
-        child
+        let due = s.exchanges.gone(id, "Its process ended.");
+        (child, due)
     };
+    carry(state, due);
     if let Some(mut child) = child {
         let _ = child.wait();
     }
@@ -928,7 +983,250 @@ fn chat_send(state: &Shared, id: &str, line: &str) -> Result<(), String> {
         broadcast(&mut chat.subs, &sent);
         chat.lines.push(sent);
     }
+    let due = match serde_json::from_str(line) {
+        Ok(m) => s.exchanges.line_in(id, &m),
+        Err(_) => Vec::new(),
+    };
+    drop(s);
+    carry(state, due);
     Ok(())
+}
+
+// Agents writing to each other (`exchange.rs`).
+
+/// Where a message its chat sent is, for the window.
+fn relay_line(id: &str, state: &str, why: &str) -> String {
+    serde_json::json!({ "type": "logit_relay", "id": id, "state": state, "why": why }).to_string()
+}
+
+/// What a chat opens with: its messages lost with an earlier host show so at once.
+fn lost_lines(exchanges: &Exchanges, id: &str) -> Vec<String> {
+    let lost = exchanges.lost(id).into_iter();
+    lost.map(|(m, why)| relay_line(&m, "failed", &why))
+        .collect()
+}
+
+/// What the exchanges want done, on a thread of its own: an answer may first have to wake the
+/// chat it goes to, and whoever calls holds up a chat's stream.
+fn carry(state: &Shared, due: Vec<Due>) {
+    if due.is_empty() {
+        return;
+    }
+    let state = state.clone();
+    std::thread::spawn(move || {
+        for d in due {
+            match d {
+                Due::Mark {
+                    chat,
+                    id,
+                    state: at,
+                    why,
+                } => {
+                    let line = relay_line(&id, at, &why);
+                    let mut s = lock(&state);
+                    if let Some(chat) = s.chats.get_mut(&chat).filter(|c| !c.ended) {
+                        broadcast(&mut chat.subs, &line);
+                        chat.lines.push(line);
+                    }
+                }
+                // A sender whose chat is closed meanwhile has nobody to tell.
+                Due::Say(m) => {
+                    if ready(&state, &m.to).and_then(|()| say(&state, &m)).is_err() {
+                        lock(&state).exchanges.unpost(&m.id);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Writes a message to its receiver, signed: a prompt like any other there.
+fn say(state: &Shared, m: &Message) -> Result<(), String> {
+    let catalog = store::saved_catalog();
+    let gone = "that chat is closed";
+    let from = exchange::party(&catalog, &m.from)
+        .or_else(|| lock(state).exchanges.known(&m.from))
+        .ok_or(gone)?;
+    let to = exchange::party(&catalog, &m.to).ok_or(gone)?;
+    let text = exchange::sign(m, &from, from.workspace_id == to.workspace_id);
+    chat_send(state, &m.to, &exchange::prompt_line(&text, &m.id))
+}
+
+fn alive(state: &Shared, chat: &str) -> bool {
+    lock(state).chats.get(chat).is_some_and(|c| !c.ended)
+}
+
+/// Chat `id` running, to take a prompt. An open window sees to it, as before a prompt of the
+/// user's (it knows which account has room); without one, the host starts it from the catalog.
+fn ready(state: &Shared, id: &str) -> Result<(), String> {
+    if lock(state).windows > 0 {
+        let ask = serde_json::json!({ "op": "chat_ready", "chatId": id });
+        let asked = window_does(state, ask).map(|_| ());
+        if asked.is_ok() || alive(state, id) {
+            return Ok(());
+        }
+        // Closed meanwhile: the host does it itself.
+        if lock(state).windows > 0 {
+            return asked;
+        }
+    }
+    if alive(state, id) {
+        return Ok(());
+    }
+    let start = start_of(&store::saved_catalog(), id)?;
+    chat_start(state, id, Some(start))?;
+    let hello = serde_json::json!({
+        "type": "control_request",
+        "request_id": format!("init-{id}"),
+        "request": { "subtype": "initialize" },
+    });
+    chat_send(state, id, &hello.to_string())
+}
+
+/// `ask_window`, a refusal of the window's as an error.
+fn window_does(state: &Shared, ask: Value) -> Result<Value, String> {
+    let answer = ask_window(state, ask)?;
+    match answer["error"].as_str() {
+        Some(e) => Err(e.into()),
+        None => Ok(answer),
+    }
+}
+
+/// How chat `id` starts with no window to say: as the catalog has it, resumed.
+fn start_of(catalog: &store::Catalog, id: &str) -> Result<ChatStart, String> {
+    let gone = "that chat is closed";
+    let chat = catalog.chats.iter().find(|c| c.id == id).ok_or(gone)?;
+    let w = catalog
+        .workspaces
+        .iter()
+        .find(|w| w.id == chat.workspace_id)
+        .ok_or(gone)?;
+    let project = catalog.projects.iter().find(|p| p.id == w.project_id);
+    let session = chat.session_id.clone().filter(|s| !s.is_empty());
+    // What the window counts from: the session's own lines (`historyLength`).
+    let history_len = session
+        .clone()
+        .and_then(|s| crate::chat::history_lines(s, Some(w.id.clone())).ok())
+        .map_or(0, |lines| {
+            let agents = |l: &&String| l.starts_with("{\"logitAgent\":");
+            lines.iter().filter(|l| !agents(l)).count()
+        });
+    Ok(ChatStart {
+        cwd: w.path.clone(),
+        resume: session,
+        model: Some(chat.model.clone()),
+        effort: Some(chat.effort.clone()),
+        history_len,
+        account: chat
+            .account
+            .clone()
+            .or_else(|| project.and_then(|p| p.accounts.first().cloned())),
+    })
+}
+
+/// The chat with `assistant` kept beside `from`, in its workspace: the one opened for it
+/// before, the one that opened it, else a new one (which takes a window).
+fn beside(state: &Shared, from: &str, assistant: &str) -> Result<String, String> {
+    // One at a time: two messages sent at once share one chat.
+    static OPENING: Mutex<()> = Mutex::new(());
+    let _one = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+    let catalog = store::saved_catalog();
+    let me = catalog
+        .chats
+        .iter()
+        .find(|c| c.id == from)
+        .ok_or("this chat is closed")?;
+    let kept = lock(state).exchanges.kept_beside(from, assistant).cloned();
+    if let Some(chat) = kept_beside(&catalog, me, assistant, kept.as_deref()) {
+        return Ok(chat);
+    }
+    let made = window_does(
+        state,
+        serde_json::json!({
+            "op": "chat_ready",
+            "workspaceId": me.workspace_id,
+            "assistant": assistant,
+            "openedBy": from,
+        }),
+    )?;
+    let chat = made["chatId"].as_str().ok_or("no chat was opened")?;
+    // The window saves its new chat on its own time; it signs and is found from there.
+    let saved = || store::saved_catalog().chats.iter().any(|c| c.id == chat);
+    for _ in 0..100 {
+        if saved() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    lock(state).exchanges.keep_beside(from, assistant, chat);
+    Ok(chat.into())
+}
+
+fn kept_beside(
+    catalog: &store::Catalog,
+    me: &store::ChatRecord,
+    assistant: &str,
+    kept: Option<&str>,
+) -> Option<String> {
+    let fits = |c: &&store::ChatRecord| {
+        c.id != me.id && c.workspace_id == me.workspace_id && exchange::provider_of(c) == assistant
+    };
+    let mut near = catalog.chats.iter().filter(fits);
+    near.clone()
+        .find(|c| Some(c.id.as_str()) == kept)
+        .or_else(|| near.clone().find(|c| me.opened_by.as_ref() == Some(&c.id)))
+        .or_else(|| near.find(|c| c.opened_by.as_ref() == Some(&me.id)))
+        .map(|c| c.id.clone())
+}
+
+/// `Request::Relay`: what the sender's agent is told (its message's id, who got it).
+fn relay(
+    state: &Shared,
+    from: &str,
+    to: &[String],
+    assistant: Option<&str>,
+    text: String,
+    about: Option<String>,
+    answer: bool,
+) -> Result<Value, String> {
+    if text.chars().count() > exchange::MAX_TEXT {
+        return Err(format!(
+            "too long: {} characters at most. Put the rest in a file and name it.",
+            exchange::MAX_TEXT
+        ));
+    }
+    let kind = if answer { Kind::Message } else { Kind::Note };
+    let to = match assistant {
+        Some(a @ ("claude" | "codex")) => {
+            // Refused before a chat is opened for nothing.
+            lock(state).exchanges.allowed(from, "", kind)?;
+            beside(state, from, a)?
+        }
+        Some(other) => return Err(format!("no assistant {other}")),
+        None => {
+            let s = lock(state);
+            let known = to.iter().find(|c| s.exchanges.wrote_to_each_other(from, c));
+            known
+                .or(to.first())
+                .filter(|c| *c != from)
+                .ok_or("that workspace has no chat")?
+                .clone()
+        }
+    };
+    lock(state).exchanges.allowed(from, &to, kind)?;
+    ready(state, &to)?;
+    let about = exchange::subject(about.as_deref(), &text);
+    let m = lock(state).exchanges.post(from, &to, kind, about, text)?;
+    if let Err(e) = say(state, &m) {
+        lock(state).exchanges.unpost(&m.id);
+        return Err(e);
+    }
+    let receiver = exchange::party(&store::saved_catalog(), &to);
+    let by = receiver.as_ref().map_or("claude".into(), |p| p.by.clone());
+    if let Some(p) = receiver {
+        lock(state).exchanges.know(p);
+    }
+    Ok(serde_json::json!({ "id": m.id, "chat": to, "by": by }))
 }
 
 fn term_open(
@@ -1630,6 +1928,7 @@ mod tests {
             window_streams: Vec::new(),
             asks: HashMap::new(),
             servers: HashMap::new(),
+            exchanges: Exchanges::default(),
         }
     }
 
@@ -1721,6 +2020,7 @@ mod tests {
             window_streams: Vec::new(),
             asks: HashMap::new(),
             servers: HashMap::new(),
+            exchanges: Exchanges::default(),
         }));
         chat_join(&mut lock(&state), "c", sub).unwrap();
         other
@@ -1782,6 +2082,7 @@ mod tests {
             window_streams: Vec::new(),
             asks: HashMap::new(),
             servers: HashMap::new(),
+            exchanges: Exchanges::default(),
         };
         sleep_idle_chats(&mut st);
         assert!(st.chats.is_empty());
@@ -2065,5 +2366,154 @@ mod tests {
         let port = wait_ready(&sock, "wc");
         request(&sock, r#"{"op":"servers_stop","workspace_id":"wc"}"#);
         assert!(!servers::port_busy(port));
+    }
+
+    /// A chat whose assistant only takes what it is told: its answers are the test's.
+    fn listening(state: &Shared, id: &str) {
+        let mut child = std::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let chat = ChatProc {
+            serial: 1,
+            stdin: child.stdin.take().unwrap(),
+            child: Some(child),
+            lines: Vec::new(),
+            subs: Vec::new(),
+            flags: ChatFlags::default(),
+            history_len: 0,
+            account: None,
+            ended: false,
+            last_activity: Instant::now(),
+            compacted: true,
+        };
+        lock(state).chats.insert(id.into(), chat);
+    }
+
+    /// What chat `id` was told that says `what`, once it is there (answers go on a thread).
+    fn told(state: &Shared, id: &str, what: &str) -> Value {
+        for _ in 0..200 {
+            if let Some(l) = lock(state).chats[id]
+                .lines
+                .iter()
+                .find(|l| l.contains(what))
+            {
+                return serde_json::from_str(l).unwrap();
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("{id} was never told {what}");
+    }
+
+    /// Run by the test below, in a process whose data folder is its own.
+    #[test]
+    #[ignore = "run by agents_write_to_each_other_through_the_host"]
+    fn relay_in_its_own_home() {
+        let home = std::path::PathBuf::from(std::env::var_os("LOGIT_HOME").unwrap());
+        let chat = |id: &str, model: &str, by: Option<&str>| serde_json::json!({ "id": id, "workspaceId": "w", "title": "Menus", "model": model, "createdAt": 1, "openedBy": by });
+        let catalog = serde_json::json!({
+            "workspaces": [{ "id": "w", "projectId": "p", "name": "Menus", "branch": "b", "base": "main", "path": "/w/coral", "createdAt": 1 }],
+            "chats": [chat("a", "opus", None), chat("b", "codex:one", Some("a"))],
+        });
+        std::fs::write(home.join("catalog.json"), catalog.to_string()).unwrap();
+        assert_eq!(store::saved_catalog().chats.len(), 2);
+
+        let state: Shared = Arc::new(Mutex::new(empty_state()));
+        listening(&state, "a");
+        listening(&state, "b");
+        let write =
+            |text: &str| relay(&state, "a", &[], Some("codex"), text.into(), None, true).unwrap();
+        let say = |line: Value| chat_out(&state, "b", 1, line.to_string(), true);
+        let started = |id: &str| {
+            say(
+                serde_json::json!({ "type": "command_lifecycle", "state": "started", "command_uuid": id }),
+            )
+        };
+        let ended = |text: &str| {
+            say(
+                serde_json::json!({ "type": "result", "subtype": "success", "num_turns": 1, "result": text }),
+            )
+        };
+
+        // The user's own prompt runs first; the message waits behind it, in the chat kept beside.
+        let mine = r#"{"type":"user","uuid":"mine","message":{"role":"user","content":[{"type":"text","text":"Mine"}]}}"#;
+        chat_send(&state, "b", mine).unwrap();
+        started("mine");
+        let got = write("Is it right?");
+        assert_eq!(
+            (got["chat"].as_str(), got["by"].as_str()),
+            (Some("b"), Some("codex"))
+        );
+        let id = got["id"].as_str().unwrap().to_string();
+        let there = told(&state, "b", "Is it right?");
+        assert_eq!(there["type"], "logit_sent");
+        assert_eq!(there["message"]["uuid"], id.as_str());
+        ended("For the user.");
+        // Taken, then answered: the answer is that turn's, and names what it answers.
+        started(&id);
+        assert_eq!(told(&state, "a", "logit_relay")["state"], "read");
+        ended("Yes, it is.");
+        let back = told(&state, "a", "Yes, it is.").to_string();
+        assert!(back.contains(&format!("answers: {id}")) && back.contains("from: codex"));
+        assert!(!lock(&state).chats["a"]
+            .lines
+            .iter()
+            .any(|l| l.contains("For the user.")));
+
+        // Closed while it was waited for: the sender hears it.
+        let got = write("And this?");
+        let mut b = lock(&state).chats.get_mut("b").and_then(|c| c.child.take());
+        b.as_mut().unwrap().kill().unwrap();
+        chat_exit(&state, "b", 1);
+        let notice = told(&state, "a", "kind: notice").to_string();
+        let asked = format!("answers: {}", got["id"].as_str().unwrap());
+        assert!(notice.contains("Its process ended.") && notice.contains(&asked));
+
+        // The host restarts while an answer is awaited. The bubble says so as its chat opens; its
+        // agent hears it behind the user's next prompt, once, signed by who was asked even closed.
+        let file = home.join("relays.json");
+        lock(&state).exchanges = Exchanges::load(&file, store::saved_catalog);
+        listening(&state, "b");
+        let got = write("Still there?");
+        for c in lock(&state).chats.values_mut() {
+            let _ = c.child.take().map(|mut c| c.kill());
+        }
+        let mut next = empty_state();
+        next.exchanges = Exchanges::load(&file, store::saved_catalog);
+        let opens = lost_lines(&next.exchanges, "a");
+        assert!(opens.len() == 1 && opens[0].contains(got["id"].as_str().unwrap()));
+        assert!(opens[0].contains("failed") && opens[0].contains("logit restarted"));
+        let state: Shared = Arc::new(Mutex::new(next));
+        listening(&state, "a");
+        let mut alone = catalog.clone();
+        alone["chats"].as_array_mut().unwrap().pop();
+        std::fs::write(home.join("catalog.json"), alone.to_string()).unwrap();
+        for _ in 0..2 {
+            chat_send(&state, "a", mine).unwrap();
+            let notice = told(&state, "a", "kind: notice").to_string();
+            assert!(notice.contains("logit restarted") && notice.contains("from: codex"));
+        }
+        let s = lock(&state);
+        let notices = s.chats["a"].lines.iter();
+        assert_eq!(notices.filter(|l| l.contains("kind: notice")).count(), 1);
+        drop(s);
+        for c in lock(&state).chats.values_mut() {
+            let _ = c.child.take().map(|mut c| c.kill());
+        }
+    }
+
+    #[test]
+    fn agents_write_to_each_other_through_the_host() {
+        let home = std::env::temp_dir().join(format!("logit-relay-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "host::tests::relay_in_its_own_home", "--ignored"])
+            .env("LOGIT_HOME", &home)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&home);
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
     }
 }

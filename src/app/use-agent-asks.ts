@@ -6,6 +6,14 @@ import type { Image } from '../chat/model'
 import type { Workspace } from '../model/catalog'
 import type { ChatTab } from './use-chats'
 
+import {
+  agentFor,
+  chatFlags,
+  type ChatSettings,
+  type ModelInfo,
+  type Provider,
+  PROVIDER_NAMES,
+} from '../model/agents'
 import { PR_PROMPT } from './prompts'
 import { useHostStarted } from './use-host'
 
@@ -23,8 +31,8 @@ export type BrowserAsk = { chatId: string; workspaceId: string; url?: string | n
 
 /**
  * What a chat's agent asks of the window through logit's MCP server (relayed by the host):
- * a new workspace, as the composer makes one, a prompt for a chat it started, or the removal
- * of a workspace it made.
+ * a new workspace, as the composer makes one, a chat to run for its message, or the removal of a
+ * workspace it made.
  */
 export type AgentAsk = { askId: number } & (
   | {
@@ -42,7 +50,9 @@ export type AgentAsk = { askId: number } & (
       /** The phone's pictures, sent with the prompt. */
       images?: Image[]
     }
-  | { op: 'chat_send'; chatId: string; text: string }
+  /** A chat to run, for a prompt the host writes to it: this one, or a new one beside another. */
+  | { op: 'chat_ready'; chatId: string }
+  | { op: 'chat_ready'; workspaceId: string; assistant: Provider; openedBy: string }
   | { op: 'chat_stop'; chatId: string }
   | { op: 'workspace_remove'; workspaceId: string; force: boolean }
   | BrowserAsk
@@ -53,13 +63,41 @@ export type AgentAsk = { askId: number } & (
   | { op: 'ask_for_pr'; workspaceId: string }
 )
 
-/** The chat and workspace asks: a prompt for a chat, its stop, or a workspace's removal. */
+/**
+ * A chat the host is about to write another agent's message to: running, or opened with that
+ * assistant beside the one that asks, its tab waiting there. The screen stays where it is.
+ */
+export async function chatReady(
+  ask: Extract<AgentAsk, { op: 'chat_ready' }>,
+  o: {
+    chats: {
+      create: (workspaceId: string, cwd: string, flags: ChatFlags, openedBy: string) => string
+      ready: (id: string) => Promise<void>
+    }
+    models: readonly ModelInfo[]
+    selection: ChatSettings
+    ws: readonly Workspace[]
+  }
+): Promise<object> {
+  if ('chatId' in ask) {
+    await o.chats.ready(ask.chatId)
+    return { chatId: ask.chatId }
+  }
+  const w = o.ws.find((x) => x.id === ask.workspaceId)
+  if (w === undefined) throw new Error('That workspace is gone.')
+  const agent = agentFor(ask.assistant, o.selection, o.models)
+  if (agent === null) throw new Error(`${PROVIDER_NAMES[ask.assistant]} is not installed.`)
+  const id = o.chats.create(w.id, w.path, chatFlags(agent), ask.openedBy)
+  await o.chats.ready(id)
+  return { chatId: id }
+}
+
+/** The chat and workspace asks: a chat's stop, or a workspace's removal. */
 export async function followUp(
-  ask: Extract<AgentAsk, { op: 'chat_send' | 'chat_stop' | 'workspace_remove' }>,
+  ask: Extract<AgentAsk, { op: 'chat_stop' | 'workspace_remove' }>,
   chats: {
     chats: readonly ChatTab[]
     interrupt: (id: string) => void
-    send: (id: string, text: string) => void
   },
   workspaces: readonly Workspace[],
   remove: (w: Workspace, force: boolean) => Promise<void>
@@ -71,8 +109,7 @@ export async function followUp(
     return {}
   }
   if (!chats.chats.some((c) => c.record.id === ask.chatId)) throw new Error('That chat is closed.')
-  if (ask.op === 'chat_stop') chats.interrupt(ask.chatId)
-  else chats.send(ask.chatId, ask.text)
+  chats.interrupt(ask.chatId)
   return {}
 }
 

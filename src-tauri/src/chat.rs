@@ -193,7 +193,7 @@ pub fn history_lines(
                 return Err(e);
             };
             let raw = crate::boat::transcript(workspace, &session_id)?;
-            return Ok(raw.lines().filter(|l| shown(l)).map(slim).collect());
+            return Ok(raw.lines().filter_map(read_line).collect());
         }
     };
     let mut lines = slimmed(&file)?;
@@ -206,12 +206,17 @@ pub fn history_lines(
 /// starts over).
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct Kept {
+    /// What `read_line` made of the lines when they were kept (`KEPT_AS`).
+    #[serde(default)]
+    kept_as: u32,
     offset: u64,
     slim_len: u64,
     head: String,
 }
 
 pub const KEPT_DAYS: u64 = 30;
+/// Bumped when `read_line` keeps other lines: those kept before are read again.
+const KEPT_AS: u32 = 1;
 
 /// A transcript's shown lines, slimmed (`shown`, `slim`). Claude Code only appends to it, so
 /// they are kept in the data folder (`history/`) and a reopen slims only what was added since:
@@ -231,8 +236,7 @@ fn slimmed_with(
     let fresh_of = |bytes: &[u8]| -> Vec<String> {
         String::from_utf8_lossy(bytes)
             .lines()
-            .filter(|l| shown(l))
-            .map(slim)
+            .filter_map(read_line)
             .collect()
     };
     let mut src = std::fs::File::open(file).map_err(|e| e.to_string())?;
@@ -249,7 +253,7 @@ fn slimmed_with(
     let mut kept = std::fs::read_to_string(&meta_path)
         .ok()
         .and_then(|m| serde_json::from_str::<Kept>(&m).ok())
-        .filter(|k| k.head == head && k.offset <= len)
+        .filter(|k| k.kept_as == KEPT_AS && k.head == head && k.offset <= len)
         .unwrap_or_default();
     let mut lines: Vec<String> = Vec::new();
     if kept.offset > 0 {
@@ -274,6 +278,7 @@ fn slimmed_with(
         if keep(&slim_path, &fresh, if start { 0 } else { kept.slim_len }).is_ok() {
             let added: u64 = fresh.iter().map(|l| l.len() as u64 + 1).sum();
             let next = Kept {
+                kept_as: KEPT_AS,
                 offset: kept.offset + whole as u64,
                 slim_len: if start { 0 } else { kept.slim_len } + added,
                 head,
@@ -340,6 +345,40 @@ pub fn prune(dir: &std::path::Path) {
             let _ = std::fs::remove_file(e.path());
         }
     }
+}
+
+/// A transcript line as the window reads it; None for one it never shows.
+fn read_line(line: &str) -> Option<String> {
+    if shown(line) {
+        return Some(slim(line));
+    }
+    taken_midway(line)
+}
+
+/// A prompt Claude took in the middle of a turn: Claude Code keeps it as an attachment
+/// (`queued_command`), not as a user line. Read as one, or a message would be gone from the
+/// chat once it is reopened. What Claude Code queues for itself is plain text: left out.
+fn taken_midway(line: &str) -> Option<String> {
+    if !line.contains("\"queued_command\"") {
+        return None;
+    }
+    let mut m: serde_json::Value = serde_json::from_str(line).ok()?;
+    let a = m["attachment"].take();
+    if m["type"] != "attachment"
+        || a["type"] != "queued_command"
+        || a["commandMode"] != "prompt"
+        || !a["prompt"].is_array()
+    {
+        return None;
+    }
+    let line = serde_json::json!({
+        "type": "user",
+        "uuid": a["source_uuid"],
+        "timestamp": m["timestamp"],
+        "isSidechain": m["isSidechain"],
+        "message": { "role": "user", "content": a["prompt"] },
+    });
+    Some(line.to_string())
 }
 
 /// Whether the window reads this transcript line: Claude Code also keeps its own records there
@@ -489,6 +528,25 @@ mod tests {
         assert!(!shown(r#"{"type":"api-request-blob","data":"…"}"#));
         assert!(!shown("not json"));
         assert!(!shown(""));
+    }
+
+    #[test]
+    fn a_prompt_taken_midway_reads_as_a_prompt() {
+        let line = |prompt: serde_json::Value, mode: &str| {
+            serde_json::json!({
+                "type": "attachment", "timestamp": "t", "uuid": "own",
+                "attachment": { "type": "queued_command", "prompt": prompt, "source_uuid": "u1", "commandMode": mode },
+            })
+            .to_string()
+        };
+        let said = serde_json::json!([{ "type": "text", "text": "<relay>…" }]);
+        let read = read_line(&line(said.clone(), "prompt")).unwrap();
+        let m: serde_json::Value = serde_json::from_str(&read).unwrap();
+        assert_eq!((&m["type"], &m["uuid"]), (&"user".into(), &"u1".into()));
+        assert_eq!(m["message"]["content"], said);
+        assert!(read_line(&line("<agent-message>".into(), "prompt")).is_none());
+        assert!(read_line(&line(said, "task-notification")).is_none());
+        assert!(read_line(r#"{"type":"attachment","attachment":{"type":"file"}}"#).is_none());
     }
 
     #[test]
