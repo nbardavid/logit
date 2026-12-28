@@ -5,17 +5,28 @@
 import { perObject } from '@/lib/per-object'
 
 import { BROWSER_TOOL, isPointCall, PAGE_STEPS, pageCall } from './agent-browser'
+import { rel } from './changed-files'
 import { parseCommand } from './commands'
 import { type ContextUsage, parseUsage, USAGE } from './context-usage'
 import { type Grab, splitGrabs } from './grab'
 import { type Image, imagesOf } from './images'
 import { joinPrompt } from './join-prompt'
 import { isQuestionCall } from './questions'
+import {
+  isRelayCall,
+  type Relay,
+  RELAY_TOOL,
+  type Relays,
+  relayTurn,
+  SEND_TOOL,
+  splitRelays,
+} from './relay'
 import { seenIn } from './seen'
 import { addShellTurn, BASH_IN, BASH_OUT, unescapeRow, withShellOutput } from './shell'
 import { isShown, SHOW_TOOL } from './shown'
 import { type Task, withTaskEvent } from './tasks'
 
+export { type ChangedFile, changedFiles } from './changed-files'
 export { artifactUrl, newPublishes, type Published, publishedArtifacts } from './artifacts'
 export { type ContextUsage, contextUsageLine, USAGE } from './context-usage'
 export type { Image } from './images'
@@ -41,6 +52,8 @@ export type Block =
   | ({ kind: 'image' } & Image)
   /** What the user pointed at in the Browser, sent with a prompt. */
   | { kind: 'grabs'; grabs: Grab[] }
+  /** A message another agent wrote here: the whole of its turn. */
+  | { kind: 'relay'; relay: Relay }
   | {
       kind: 'tool'
       id: string
@@ -130,6 +143,8 @@ export interface ChatState {
   usage: ContextUsage | null
   /** What runs on the side (sub-agents, background shells), by the call that started it. */
   tasks: Record<string, Task>
+  /** Where the messages it sent to other agents are, by id, as the host said (`logit_relay`). */
+  relays: Relays
 }
 
 /** The context window: what the last request sent and got back, in tokens. */
@@ -197,6 +212,7 @@ export const initialChat: ChatState = {
   model: null,
   pending: [],
   queued: [],
+  relays: {},
   running: false,
   sessionId: null,
   startedAt: null,
@@ -535,6 +551,10 @@ export function reduceLine(state: ChatState, line: string, now = Date.now()): Ch
         stopping: false,
       }
     }
+    case 'logit_relay': {
+      const at = { state: m.state === 'read' ? 'read' : 'failed', why: str(m.why) } as const
+      return { ...state, relays: { ...state.relays, [str(m.id)]: at } }
+    }
     case 'logit_stderr': {
       return { ...state, errors: [...state.errors, str(m.text)].slice(-20) }
     }
@@ -606,6 +626,7 @@ export function modelSet(text: string): string | null {
 const INTERRUPTED = /^\[Request interrupted by user/
 // `logit-note`: what the app told Claude of the user's actions (`appNote`), never drawn.
 const HARNESS_TEXT = /^<(command-|local-command-|system-reminder|bash-|logit-note)/
+const NOTED = /^<logit-note>[\s\S]*?<\/logit-note>\n(?=\S)/
 const COMMAND_NAME = /<command-name>\/?([^<]+)<\/command-name>/
 const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/
 const STDOUT = /<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/
@@ -690,7 +711,8 @@ export function replayTranscript(lines: readonly string[]): ChatState {
         blocks: [...t.blocks, ...blocks],
       }))
     } else if (m.type === 'user') {
-      const text = promptText(message.content)
+      // Codex keeps what the app told it on the side in the prompt it went with.
+      const text = promptText(message.content).replace(NOTED, '')
       if (INTERRUPTED.test(text)) stopped = true
       else if (HARNESS_TEXT.test(text)) state = harnessTurn(state, text, uuid)
       else {
@@ -725,6 +747,11 @@ export function addUserTurn(
   id: string,
   images: readonly Image[] = []
 ): ChatState {
+  const { relays, text: own } = splitRelays(message)
+  if (relays.length > 0) {
+    const said = own === '' && images.length === 0 ? state : addUserTurn(state, own, id, images)
+    return { ...said, status: 'working', turns: [...said.turns, ...relays.map(relayTurn)] }
+  }
   const { grabs, text } = splitGrabs(message)
   const command = images.length === 0 ? parseCommand(text) : null
   const blocks: Block[] = images.map((image) => ({ kind: 'image', ...image }))
@@ -866,9 +893,6 @@ export function permissionLine(
 }
 
 /** One line saying what a tool call does, for its collapsed row. */
-const rel = (path: string, cwd: string) =>
-  path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path
-
 export function toolSummary(name: string, input: Record<string, unknown>, cwd: string): string {
   const pick = {
     AskUserQuestion: Array.isArray(input.questions) ? str(obj(input.questions[0]).question) : '',
@@ -879,6 +903,8 @@ export function toolSummary(name: string, input: Record<string, unknown>, cwd: s
     MultiEdit: rel(str(input.file_path), cwd),
     NotebookEdit: rel(str(input.notebook_path), cwd),
     Read: rel(str(input.file_path), cwd),
+    [RELAY_TOOL]: str(input.to),
+    [SEND_TOOL]: str(input.workspace),
     Task: str(input.description),
     WebFetch: str(input.url),
     WebSearch: str(input.query),
@@ -934,11 +960,16 @@ export const isFileEdit = (b: Block): b is Block & { kind: 'tool' } =>
   b.kind === 'tool' && FILE_TOOLS.has(b.name)
 
 /**
- * Agent calls, file writes, questions (a card, then its answer) and shown blocks stand apart
- * from the work.
+ * Agent calls, file writes, questions (a card, then its answer), shown blocks and messages to
+ * other agents stand apart from the work.
  */
 const standsApart = (b: Block) =>
-  isAgentCall(b) || isFileEdit(b) || isQuestionCall(b) || isShown(b) || isPointCall(b)
+  isAgentCall(b) ||
+  isFileEdit(b) ||
+  isQuestionCall(b) ||
+  isShown(b) ||
+  isPointCall(b) ||
+  isRelayCall(b)
 
 /** A sub-agent, as its card and its own chat show it. */
 export interface AgentRun {
@@ -1183,6 +1214,8 @@ const STEP: Record<string, string> = {
   MultiEdit: 'Editing',
   NotebookEdit: 'Editing',
   Read: 'Reading',
+  [RELAY_TOOL]: 'Writing to',
+  [SEND_TOOL]: 'Writing to',
   [SHOW_TOOL]: 'Showing',
   Task: 'Running an agent',
   WebFetch: 'Fetching',
@@ -1211,43 +1244,6 @@ export function liveStep(state: ChatState, cwd: string): { verb: string; target:
     return { target: target.split('\n')[0] ?? '', verb }
   }
   return { target: '', verb: 'Working' }
-}
-
-export interface ChangedFile {
-  /** Relative to the workspace when inside it. */
-  path: string
-  added: number
-  removed: number
-}
-
-const lineCount = (v: unknown) => {
-  const text = str(v)
-  return text === '' ? 0 : text.replace(/\n$/, '').split('\n').length
-}
-
-/** The files an exchange's Edit, Write, MultiEdit and NotebookEdit calls changed, by path. */
-export function changedFiles(blocks: readonly Block[], cwd: string): ChangedFile[] {
-  const files = new Map<string, ChangedFile>()
-  for (const b of blocks) {
-    if (b.kind !== 'tool' || b.result?.isError === true) continue
-    const { input, name } = b
-    let counts: [number, number] | null = null
-    if (name === 'Edit') counts = [lineCount(input.new_string), lineCount(input.old_string)]
-    else if (name === 'Write') counts = [lineCount(input.content), 0]
-    else if (name === 'NotebookEdit') counts = [lineCount(input.new_source), 0]
-    else if (name === 'MultiEdit' && Array.isArray(input.edits)) {
-      const edits = input.edits.map(obj)
-      counts = [
-        edits.reduce((n, e) => n + lineCount(e.new_string), 0),
-        edits.reduce((n, e) => n + lineCount(e.old_string), 0),
-      ]
-    }
-    const path = rel(str(input.file_path) || str(input.notebook_path), cwd)
-    if (counts === null || path === '') continue
-    const file = files.get(path) ?? { added: 0, path, removed: 0 }
-    files.set(path, { ...file, added: file.added + counts[0], removed: file.removed + counts[1] })
-  }
-  return [...files.values()]
 }
 
 /** Every block of a chat, in order. */

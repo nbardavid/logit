@@ -4,6 +4,7 @@
 import type { ChatState, Turn } from './model'
 
 import { grabLabel } from './grab'
+import { writerOf } from './relay'
 
 /** How much of the conversation the new assistant reads: its end, when it is longer. */
 const HANDOFF_CHARS = 60_000
@@ -39,6 +40,9 @@ function turnLines(turn: Turn): string[] {
       }
       case 'grabs': {
         return b.grabs.map((g) => `[The user pointed at: ${grabLabel(g)}]\n${g.about}`)
+      }
+      case 'relay': {
+        return [`Another agent (${writerOf(b.relay)}) wrote: ${b.relay.text}`]
       }
       case 'image': {
         return [`${who}: [an image]`]

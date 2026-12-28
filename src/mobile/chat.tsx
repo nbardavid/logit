@@ -26,8 +26,9 @@ import { GrabChips } from '../app/grab-chips'
 import { ImageStrip } from '../app/image-strip'
 import { pasteImages } from '../app/pasted-images'
 import { type CardHandle, numbersOf, QuestionCard } from '../app/question-card'
+import { QueuedPrompts } from '../app/queued-prompts'
 import { Dot } from '../app/status-dot'
-import { QueuedPrompts, Transcript } from '../app/transcript'
+import { Transcript } from '../app/transcript'
 import { parseCommand } from '../chat/commands'
 import { grabsOf, withGrabs } from '../chat/grab'
 import {
@@ -39,6 +40,7 @@ import {
   type Turn,
 } from '../chat/model'
 import { imagesOf, typedText } from '../chat/recall'
+import { providerOf } from '../model/agents'
 import { AttachButton } from './attach'
 import { Quiet } from './panels'
 
@@ -188,6 +190,7 @@ export function ChatPane({
         <Transcript
           memory={chatId}
           cwd={cwd}
+          provider={providerOf(chat?.record.model ?? '')}
           place={place}
           state={state}
           blocked={false}

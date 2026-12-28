@@ -7,6 +7,7 @@ pub mod chat;
 mod chrome;
 pub mod codex;
 pub mod drive;
+pub mod exchange;
 mod film;
 pub mod git;
 pub mod git_write;

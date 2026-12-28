@@ -92,6 +92,22 @@ export function normalize(settings: ChatSettings, models: ModelInfo[]): ChatSett
   }
 }
 
+/**
+ * How a chat one agent opens to write to `provider` starts: as the user last picked, when that is
+ * one of its models, else on its own default. Null when it offers none (Codex not installed).
+ */
+export function agentFor(
+  provider: Provider,
+  selection: ChatSettings,
+  models: readonly ModelInfo[]
+): ChatSettings | null {
+  if (providerOf(selection.model) === provider) return selection
+  if (provider === 'claude') return DEFAULT_CHAT
+  // Codex lists its default first.
+  const first = models.find((m) => providerOf(m.value) === provider)
+  return first ? { effort: '', model: first.value } : null
+}
+
 /** The next effort the model takes, back to its default after the last. */
 export function cycleEffort(settings: ChatSettings, models: ModelInfo[]): ChatSettings {
   const levels = ['', ...(models.find((m) => m.value === settings.model)?.efforts ?? [])]

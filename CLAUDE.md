@@ -164,6 +164,27 @@ branding.
   React dev build the components with their file and line, or none, never a guess. It is bounded
   and marked as page content, not the user's words; what is typed in a field never goes in it.
   The transcript shows the chips, after a reload too. Pages Chrome does not draw don't offer it.
+- **Agents write to each other**, whatever their model, with logit's `relay` tool: to another
+  workspace, or to "codex" / "claude", a chat logit opens beside in the same workspace (no
+  screen or keyboard taken) and keeps for the next messages. It lands as a prompt in the same
+  queue as the user's, visibly not theirs. The sender goes on; the final answer of the turn that
+  took it comes back by itself, as a message. `chat_send` is signed the same way, but nothing
+  comes back by itself.
+  - Every message is a signed, bounded `<relay>` block (`exchange.rs`, read by `chat/relay.ts`;
+    `relay-sample.txt` is tested by both): who, where, which message it answers, and that it is
+    not the user's word, never a permission to commit, push, merge or delete.
+  - The host matches answers, by the prompt's id, so it works with the window closed; only
+    opening a new chat beside takes the window. Who waits, and each exchange's count, are kept in the
+    profile's `relays.json`: after a host restart, a message still awaited shows as failed as soon
+    as its chat opens, and its agent gets one notice, behind the next prompt that chat takes (no
+    chat is woken, nor a turn paid, for it alone).
+  - Six messages at most in one exchange without the user stepping in, an ask counting its answer;
+    then the tool refuses. A receiver stopped, failed, signed out, out of quota or closed sends
+    a short notice in place of the answer.
+  - Drawn as a plain bubble tinted by the assistant that wrote it, its whole text readable in
+    both chats: left what this chat's agent sends (with "Delivered", "Read by Codex", or why
+    not), right what it gets. Never a card, a tail or an effect. It is not the user's reply: a
+    page's stop and "Needs you" stay.
 - **Sub-workspaces live in the sidebar.** A workspace a chat starts with logit's MCP
   (`workspace_create`) is a full row right under the workspace that started it, indented
   behind a hairline elbow (no colour bars, no avatars), its own children under it the same

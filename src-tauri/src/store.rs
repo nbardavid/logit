@@ -117,6 +117,9 @@ pub struct ChatRecord {
     /// The sessions it ran before it moved to the other assistant, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
+    /// The chat whose agent had this one opened beside it, to write to the other assistant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_by: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -260,11 +263,29 @@ fn new_id(prefix: &str) -> String {
 }
 
 pub fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
+    replace(path, contents, 0o666)
+}
+
+/// `write_atomic`, for a file the user alone may read.
+pub fn write_private(path: &Path, contents: &str) -> Result<(), String> {
+    replace(path, contents, 0o600)
+}
+
+fn replace(path: &Path, contents: &str, mode: u32) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    std::fs::write(&tmp, contents).map_err(|e| e.to_string())?;
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(mode)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(contents.as_bytes()));
+    written.map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 

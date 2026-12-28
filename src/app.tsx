@@ -27,6 +27,7 @@ import { paletteList, runPaletteAction } from './app/palette'
 import { NEW_TAB, Picker } from './app/picker'
 import { PR_PROMPT, SETUP_PROMPT } from './app/prompts'
 import { Quotas } from './app/quotas'
+import { OpenChat } from './app/relay-bubble'
 import { reportTab } from './app/report-view'
 import { resumeTarget, type Session } from './app/resume'
 import { type CommandPick, ResumePicker } from './app/resume-picker'
@@ -44,7 +45,14 @@ import { errorText, type Notice, NoticeToast } from './app/toast'
 import { TopBar } from './app/top-bar'
 import { UpdateButton, useUpdate } from './app/update-button'
 import { accountFor } from './app/use-accounts'
-import { type AgentAsk, followUp, isPhoneAsk, phoneAsk, useAgentAsks } from './app/use-agent-asks'
+import {
+  type AgentAsk,
+  chatReady,
+  followUp,
+  isPhoneAsk,
+  phoneAsk,
+  useAgentAsks,
+} from './app/use-agent-asks'
 import { useCatalog } from './app/use-catalog'
 import { chatSignal, type ChatTab, turnsEnded, useChats } from './app/use-chats'
 import { type FileChange, useGit } from './app/use-git'
@@ -421,6 +429,8 @@ export function App() {
     const flags = chatFlags(selection)
     if (isPhoneAsk(ask)) return phoneAsk(ask, { chats, flags, store, ws: catalog.workspaces })
     if (ask.op === 'browser' || ask.op === 'point') return agentBrowser.answer(ask)
+    if (ask.op === 'chat_ready')
+      return chatReady(ask, { chats, models, selection, ws: catalog.workspaces })
     if (ask.op !== 'workspace_create')
       return followUp(ask, chats, catalog.workspaces, async (w, force) =>
         leaveInPieces(w.id, async () => deleteWorkspace(w, force), markRemoving)
@@ -673,6 +683,13 @@ export function App() {
     selectTab(wid, tabId)
   }
 
+  /** The way to a chat an agent wrote to, or got a message from, while its tab is open. */
+  const openChat = (id: string) => {
+    const c = chats.chats.find((x) => x.record.id === id)
+    const pid = c && placeOf(c.record.workspaceId).project?.id
+    return c && pid !== undefined ? () => goTo(pid, c.record.workspaceId, id) : null
+  }
+
   const searchItems = () =>
     paletteList({
       branch: git.branch,
@@ -715,16 +732,8 @@ export function App() {
   const goToItem = (key: string) => {
     setOverlay(null)
     const { id, kind } = paletteTarget(key)
-    if (kind === 'action') {
-      runAction(id)
-      return
-    }
-    if (kind === 'chat') {
-      const c = chats.chats.find((x) => x.record.id === id)
-      const pid = c && placeOf(c.record.workspaceId).project?.id
-      if (c && pid !== undefined) goTo(pid, c.record.workspaceId, id)
-      return
-    }
+    if (kind === 'action') return runAction(id)
+    if (kind === 'chat') return openChat(id)?.()
     setMode('normal')
     if (kind === 'project') store.select(id, null)
     else {
@@ -895,30 +904,32 @@ export function App() {
                     {launch}
                     {launch === null && chat && (
                       <OpenPlace value={openPlace}>
-                        <LiveChatView
-                          chats={chats}
-                          above={toastsOverChat}
-                          id={chat.record.id}
-                          cwd={chat.cwd}
-                          agent={agentOf(chat)}
-                          models={models}
-                          onAgent={(next, typed) => setAgent(chat, next, typed)}
-                          account={{ chosen: chat.record.account, project: project?.accounts }}
-                          onAccount={(a, note) => chats.setAccount(chat.record.id, a, note)}
-                          blocked={host.state.kind === 'blocked'}
-                          commands={availableCommands(chat.state.commands, appWideCommands)}
-                          onSend={(text, images) => void chats.send(chat.record.id, text, images)}
-                          onCommand={(name, args) => runCommand(chat, name, args)}
-                          onAnswer={(...answer) => void chats.answer(chat.record.id, ...answer)}
-                          onInterrupt={() => chats.interrupt(chat.record.id)}
-                          onUnqueue={(ids) => chats.unqueue(chat.record.id, ids)}
-                          onShell={(command) => chats.shell(chat.record.id, command)}
-                          onAskUsage={() => chats.askUsage(chat.record.id)}
-                          onStopTask={(task) => chats.stopTask(chat.record.id, task)}
-                          onOpenFile={openChangedFile}
-                          onSignIn={async () => chats.signIn(chat.record.id)}
-                          place={ws?.name}
-                        />
+                        <OpenChat value={openChat}>
+                          <LiveChatView
+                            chats={chats}
+                            above={toastsOverChat}
+                            id={chat.record.id}
+                            cwd={chat.cwd}
+                            agent={agentOf(chat)}
+                            models={models}
+                            onAgent={(next, typed) => setAgent(chat, next, typed)}
+                            account={{ chosen: chat.record.account, project: project?.accounts }}
+                            onAccount={(a, note) => chats.setAccount(chat.record.id, a, note)}
+                            blocked={host.state.kind === 'blocked'}
+                            commands={availableCommands(chat.state.commands, appWideCommands)}
+                            onSend={(text, images) => void chats.send(chat.record.id, text, images)}
+                            onCommand={(name, args) => runCommand(chat, name, args)}
+                            onAnswer={(...answer) => void chats.answer(chat.record.id, ...answer)}
+                            onInterrupt={() => chats.interrupt(chat.record.id)}
+                            onUnqueue={(ids) => chats.unqueue(chat.record.id, ids)}
+                            onShell={(command) => chats.shell(chat.record.id, command)}
+                            onAskUsage={() => chats.askUsage(chat.record.id)}
+                            onStopTask={(task) => chats.stopTask(chat.record.id, task)}
+                            onOpenFile={openChangedFile}
+                            onSignIn={async () => chats.signIn(chat.record.id)}
+                            place={ws?.name}
+                          />
+                        </OpenChat>
                       </OpenPlace>
                     )}
                     {launch === null && term && (

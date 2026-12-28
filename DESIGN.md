@@ -58,6 +58,9 @@ teaches none of this, it is a short fade, or nothing.
 - No overshoot (`--glide`, damping 1), on one soft landing curve for fades (`--ease-soft`, which
   every `ease-out` uses). Only what is pressed springs back (`--spring`): the 3D keys, and by a
   few percent the rows, tabs and buttons (`give`).
+- One exception, the owner's pick: a message between agents lands with a small give
+  (`spring(0.42, 0.68)`, `relay-bubble.tsx`), past 200ms. It moves nothing around it, and a
+  long one grows less: its top never comes from more than 48px of growth.
 - Never ornamental, never in the way: what is clicked or typed acts at once, and a movement
   turned back midway goes on from where it is.
 
@@ -73,38 +76,39 @@ teaches none of this, it is a short fade, or nothing.
 | What a chat writes at its end         | What is above glides up; the working line stays where it is | `useFollow`            |
 | A count                               | One more comes from below, one less from above              | `roll`                 |
 
-| What                                            | Duration  | Curve       | Movement                                                 |
-| ----------------------------------------------- | --------- | ----------- | -------------------------------------------------------- |
-| Hover / pressed colours                         | 120ms     | ease-out    | colour only                                              |
-| Menus, popovers, combos (enter)                 | 160ms     | glide       | fade + scale 0.94 → 1 from what opened them (`pop`)      |
-| Same (exit)                                     | 90ms      | glide       | back the same way                                        |
-| Tooltips                                        | 160 / 120 | soft out    | fade + 2px slide from the anchor                         |
-| Dialogs (⌘N, ⌘P, Settings)                      | 160ms     | glide       | `pop` 0.96, from what was pressed; veil (12 % ink) fades |
-| New message / block / card                      | 200ms     | soft out    | fade + 6px rise; only what arrives (`enter.tsx`)         |
-| Expand / collapse (tool rows, "Show all")       | 160ms     | ease-in-out | height + fade, no jump                                   |
-| A question answered (its card folds away)       | 200ms     | glide       | height + fade; what was picked travels to its record     |
-| Tabs: open, close, reorder                      | 160ms     | ease-out    | width and position slide; neighbours make room           |
-| Panels (sidebar ⌘S, right panel ⌥⌘B)            | 200ms     | glide       | layout lands at once; transform slide (FLIP), no reflow  |
-| Status changes (dots, badges, counts)           | 160ms     | ease-out    | cross-fade; waiting dots breathe (opacity only)          |
-| A clip's sentence changes with its moment       | 120ms     | soft out    | fade in place (`swap-in`), the height never moves        |
-| Navigation inside a panel                       | 160ms     | soft out    | 4px rise of the new page, there at once (`nav-in`)       |
-| A 3D key pressed (`.key`)                       | 60 / 180  | spring      | goes down its own height, springs back                   |
-| Send becomes Stop (`key-tap`)                   | 180ms     | spring      | the same key goes down red, comes back black             |
-| A control swaps (a label)                       | 120ms     | soft out    | fade in place (`swap-in`)                                |
-| A row appears or leaves (queue, permission)     | 200ms     | glide       | grid rows + fade (`Fold`), kept drawn while it folds     |
-| Sidebar row finishes / waits (flash)            | 1.2s      | ease-out    | opacity only: swell, hold, fade back to nothing          |
-| Inline confirmations (⌘W twice, discard, merge) | 120ms     | ease-out    | label cross-fade in place, no layout shift               |
-| Clean up (a merged workspace leaves)            | 340–760ms | per style   | Dust, Brush or Glint (Settings › Appearance)             |
-| What comes beside the chat, by itself           | 200ms     | glide       | as panels do; the chat's text slides, no reflow midway   |
-| Sidebar: Parked group folds / unfolds           | 160ms     | ease-in-out | grid rows and fade, the chevron turns                    |
-| "Needs you": ⌘0 finds nothing                   | 160ms     | ease-out    | label cross-fades to "Nothing needs you", 1.6s, back     |
-| Phone: menu, side panel, sheet (dragged)        | per frame | none        | the panel follows the finger, its veil with it           |
-| Phone: the same, let go or opened by a button   | 260ms     | settle      | lands open or shut, by distance and the finger's speed   |
-| Window colour picker (enter / exit)             | 160 / 110 | out / in    | the popover's: fade + zoom 0.98 from the anchor / fade   |
-| Window colour: a drag on the field or a slider  | per frame | none        | the ground follows each frame (CSS variables on rAF)     |
-| Window colour: a preset or an arrow key         | ~400ms    | spring      | Yab's 0.27 s / 0.65 spring, a little past and back       |
-| Window colour: − / +                            | ~250ms    | spring      | linked dots part or close up (Yab's 0.2 s / 0.75)        |
-| Window colour: preset pages ‹ ›                 | ~450ms    | spring      | slide a page, no give (Yab's 0.32 s / 1)                 |
+| What                                            | Duration     | Curve       | Movement                                                      |
+| ----------------------------------------------- | ------------ | ----------- | ------------------------------------------------------------- |
+| Hover / pressed colours                         | 120ms        | ease-out    | colour only                                                   |
+| Menus, popovers, combos (enter)                 | 160ms        | glide       | fade + scale 0.94 → 1 from what opened them (`pop`)           |
+| Same (exit)                                     | 90ms         | glide       | back the same way                                             |
+| Tooltips                                        | 160 / 120    | soft out    | fade + 2px slide from the anchor                              |
+| Dialogs (⌘N, ⌘P, Settings)                      | 160ms        | glide       | `pop` 0.96, from what was pressed; veil (12 % ink) fades      |
+| New message / block / card                      | 200ms        | soft out    | fade + 6px rise; only what arrives (`enter.tsx`)              |
+| A message between agents arrives                | 120 / ~420ms | spring      | fade, 22px rise + scale 0.86 → 1 from its bottom corner, once |
+| Expand / collapse (tool rows, "Show all")       | 160ms        | ease-in-out | height + fade, no jump                                        |
+| A question answered (its card folds away)       | 200ms        | glide       | height + fade; what was picked travels to its record          |
+| Tabs: open, close, reorder                      | 160ms        | ease-out    | width and position slide; neighbours make room                |
+| Panels (sidebar ⌘S, right panel ⌥⌘B)            | 200ms        | glide       | layout lands at once; transform slide (FLIP), no reflow       |
+| Status changes (dots, badges, counts)           | 160ms        | ease-out    | cross-fade; waiting dots breathe (opacity only)               |
+| A clip's sentence changes with its moment       | 120ms        | soft out    | fade in place (`swap-in`), the height never moves             |
+| Navigation inside a panel                       | 160ms        | soft out    | 4px rise of the new page, there at once (`nav-in`)            |
+| A 3D key pressed (`.key`)                       | 60 / 180     | spring      | goes down its own height, springs back                        |
+| Send becomes Stop (`key-tap`)                   | 180ms        | spring      | the same key goes down red, comes back black                  |
+| A control swaps (a label)                       | 120ms        | soft out    | fade in place (`swap-in`)                                     |
+| A row appears or leaves (queue, permission)     | 200ms        | glide       | grid rows + fade (`Fold`), kept drawn while it folds          |
+| Sidebar row finishes / waits (flash)            | 1.2s         | ease-out    | opacity only: swell, hold, fade back to nothing               |
+| Inline confirmations (⌘W twice, discard, merge) | 120ms        | ease-out    | label cross-fade in place, no layout shift                    |
+| Clean up (a merged workspace leaves)            | 340–760ms    | per style   | Dust, Brush or Glint (Settings › Appearance)                  |
+| What comes beside the chat, by itself           | 200ms        | glide       | as panels do; the chat's text slides, no reflow midway        |
+| Sidebar: Parked group folds / unfolds           | 160ms        | ease-in-out | grid rows and fade, the chevron turns                         |
+| "Needs you": ⌘0 finds nothing                   | 160ms        | ease-out    | label cross-fades to "Nothing needs you", 1.6s, back          |
+| Phone: menu, side panel, sheet (dragged)        | per frame    | none        | the panel follows the finger, its veil with it                |
+| Phone: the same, let go or opened by a button   | 260ms        | settle      | lands open or shut, by distance and the finger's speed        |
+| Window colour picker (enter / exit)             | 160 / 110    | out / in    | the popover's: fade + zoom 0.98 from the anchor / fade        |
+| Window colour: a drag on the field or a slider  | per frame    | none        | the ground follows each frame (CSS variables on rAF)          |
+| Window colour: a preset or an arrow key         | ~400ms       | spring      | Yab's 0.27 s / 0.65 spring, a little past and back            |
+| Window colour: − / +                            | ~250ms       | spring      | linked dots part or close up (Yab's 0.2 s / 0.75)             |
+| Window colour: preset pages ‹ ›                 | ~450ms       | spring      | slide a page, no give (Yab's 0.32 s / 1)                      |
 
 - "settle" is `ease-settle` (`cubic-bezier(0.2, 0, 0, 1)`): long, soft landings.
 - One scale of durations: 110, 120, 160 and 200ms (260 for the phone's panels). Four curves:
@@ -266,6 +270,7 @@ once per window. `text-2xs` and `text-lg` carry their weight; the others take `f
 | `label`                                                      | `#a29d97`                                    | placeholders, a file row's status square                                                                         |
 | `chrome`                                                     | `#fbfaf9`                                    | the permission row on top of the composer                                                                        |
 | `code`, `bubble`                                             | `#f7f6f4`                                    | code blocks, tool output, command cards (no border)                                                              |
+| `relay-claude`, `relay-codex`                                | `#fbeee7`, `#ebefff`                         | a message between agents, by the assistant that wrote it                                                         |
 | `muted`, `accent`, `secondary`, `hover`                      | `#f4f3f1`                                    | hover, the current tab's pill, the segmented control's track, inline code, the secondary button                  |
 | `active`                                                     | `#efeeec`                                    | a selected row inside a sheet                                                                                    |
 | `border`                                                     | `#efeeec`                                    | hairlines inside sheets (under a bar)                                                                            |
@@ -428,6 +433,12 @@ Built from the bases below (Components):
   14 / 10, `text-base` in `ink-soft`, 80 % of the column at most). Work is quiet lines: a 14px monochrome icon (the loader while it
   runs), a verb ("Ran", "Read", "Searched") and the mono target in `ink-soft`; a failure says
   "· failed" in `critical-ink`. Agents are lines too (kind · title, status, tool count).
+- A message between agents (`relay-bubble.tsx`): the prompt's own bubble on `relay-claude` or
+  `relay-codex`, left when this chat's agent sent it, right when it got it. Over it, a `faint`
+  `text-xs` line: the writer's 14px logo and "To Codex", "Codex, about …" or "From Claude, in
+  <task>"; the name opens that chat and is the last thing cut. Under a sent one, the line of
+  where it is ("Delivered", "Read by Codex", the reason in `critical-ink`), its height kept from
+  the start. In the queue: the logo and the writer before the words, × only, never edited.
 - The permission request (`chat-view.tsx`) is one row on top of the composer, on `chrome`:
   a waiting dot, the tool and its mono target, then Deny ⌘⌫ and Always allow ⇧⌘↩ (ghost)
   and Allow ⌘↩ (ink).

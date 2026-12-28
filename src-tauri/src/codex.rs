@@ -542,6 +542,8 @@ struct Bridge {
     streamed: HashMap<String, usize>,
     usage: Option<Value>,
     window: u64,
+    /// The last thing it wrote this turn: its answer, once the turn ends.
+    said: String,
 }
 
 type Shared = Arc<Mutex<Bridge>>;
@@ -682,7 +684,7 @@ fn on_window(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
             }
             s.busy = true;
             drop(s);
-            start_turn(b, rpc, input);
+            start_turn(b, rpc, vec![(uuid, input)]);
         }
         "bash_command" => {
             let command = m["command"].as_str().unwrap_or_default().to_string();
@@ -843,15 +845,31 @@ fn thread(b: &Shared, rpc: &Arc<Rpc>) -> Result<String, String> {
     Ok(thread)
 }
 
-/// logit's own MCP server, as Codex's config takes it: its tools (report, workspaces) too.
+/// logit's own MCP server, as Codex's config takes it: its tools (report, workspaces) too,
+/// allowed without asking as for Claude (`chat.rs`). Codex would ask in a form, always refused here.
+/// Codex hides our variables from the servers it starts, unless named.
 fn logit_mcp(chat: &str) -> Value {
     let Ok(exe) = std::env::current_exe() else {
         return json!({});
     };
-    json!({ "mcp_servers": { "logit": { "command": exe, "args": ["--mcp", chat] } } })
+    json!({ "mcp_servers": { "logit": {
+        "command": exe,
+        "args": ["--mcp", chat],
+        "default_tools_approval_mode": "approve",
+        "env_vars": ["LOGIT_HOME", "LOGIT_PROFILE"],
+    } } })
 }
 
-fn start_turn(b: &Shared, rpc: &Arc<Rpc>, mut input: Vec<Value>) {
+/// Codex takes these prompts: said as Claude Code says it, by their uuids.
+fn taken(prompts: &[(String, Vec<Value>)]) {
+    for (uuid, _) in prompts.iter().filter(|(u, _)| !u.is_empty()) {
+        out(json!({ "type": "command_lifecycle", "state": "started", "command_uuid": uuid }));
+    }
+}
+
+fn start_turn(b: &Shared, rpc: &Arc<Rpc>, prompts: Vec<(String, Vec<Value>)>) {
+    taken(&prompts);
+    let mut input: Vec<Value> = prompts.into_iter().flat_map(|(_, i)| i).collect();
     let thread = match thread(b, rpc) {
         Ok(t) => t,
         Err(e) => return fail(b, &e),
@@ -867,6 +885,7 @@ fn start_turn(b: &Shared, rpc: &Arc<Rpc>, mut input: Vec<Value>) {
             );
         }
         s.started = Some(Instant::now());
+        s.said.clear();
         s.stop_asked = false;
         (s.model.clone(), s.effort.clone())
     };
@@ -929,13 +948,14 @@ fn turn_error(error: &Value) -> String {
     error["message"].as_str().unwrap_or("Codex failed.").into()
 }
 
-/// A turn that could not start: it ends as failed.
+/// A turn that could not start: it ends as failed, and what waited behind it with it.
 fn fail(b: &Shared, error: &str) {
     let mut s = lock(b);
     s.busy = false;
     s.turn = None;
-    s.queued.clear();
+    let left = std::mem::take(&mut s.queued);
     drop(s);
+    taken(&left);
     out(json!({
         "type": "result", "subtype": "error_during_execution", "is_error": true,
         "result": error, "num_turns": 1, "duration_ms": 0, "total_cost_usd": 0,
@@ -1018,6 +1038,9 @@ fn on_codex(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
             }
             if let Some((kind, text)) = words_of(item) {
                 stream_rest(b, &id, kind, &text);
+                if kind == "text" && !text.trim().is_empty() {
+                    lock(b).said.clone_from(&text);
+                }
                 lock(b).streamed.remove(&id);
                 // The context it measured, on the answer it belongs to.
                 let usage = lock(b).usage.take();
@@ -1054,7 +1077,7 @@ fn on_codex(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
         "turn/completed" => {
             let turn = &p["turn"];
             let status = turn["status"].as_str().unwrap_or_default();
-            let (duration, window, next, model) = {
+            let (duration, window, next, model, said) = {
                 let mut s = lock(b);
                 let duration = s.started.map_or(0, |t| t.elapsed().as_millis() as u64);
                 s.turn = None;
@@ -1065,6 +1088,7 @@ fn on_codex(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
                     s.window,
                     next,
                     s.model.clone().unwrap_or_default(),
+                    std::mem::take(&mut s.said),
                 )
             };
             let failed = status == "failed";
@@ -1077,16 +1101,17 @@ fn on_codex(b: &Shared, rpc: &Arc<Rpc>, m: Value) {
                 "total_cost_usd": 0,
                 "modelUsage": { model: { "contextWindow": window } },
             });
-            if failed {
-                result["result"] = turn_error(&turn["error"]).into();
-            }
+            result["result"] = if failed {
+                turn_error(&turn["error"]).into()
+            } else {
+                said.into()
+            };
             if status == "interrupted" {
                 result["terminal_reason"] = "aborted_by_user".into();
             }
             out(result);
             if !next.is_empty() {
-                let input = next.into_iter().flat_map(|(_, i)| i).collect();
-                start_turn(b, rpc, input);
+                start_turn(b, rpc, next);
             }
         }
         "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
