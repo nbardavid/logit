@@ -130,6 +130,10 @@ pub fn run() {
     tauri::Builder::default()
         .menu(menu)
         .setup(|app| {
+            // Opaque until the page asks for bare transparency (`window_ground`).
+            if let Some(window) = app.get_window("main") {
+                let _ = ground::set_opaque(&window, true);
+            }
             // The window opens hidden and the page shows it once painted (`reveal.ts`), so it
             // never flashes empty; this shows it anyway if the page never gets there.
             let handle = app.handle().clone();
