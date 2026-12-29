@@ -2,6 +2,7 @@
 // several, a composer pinned over the keyboard), the menu (the sidebar) behind the left
 // button, its Report page and PR (Merge when ready) in a panel from the right. The chats run
 // through the desktop's own `useChats`, over the link: what streams on the Mac streams here.
+import { invoke } from '@tauri-apps/api/core'
 import {
   ChevronDownIcon,
   FileTextIcon,
@@ -30,6 +31,8 @@ import type { HostList } from '../app/use-host'
 import type { Reports } from '../app/use-reports'
 import type { Catalog, Project, Workspace } from '../model/catalog'
 
+import { wentOn } from '../app/chat-lines'
+import { type ChatEnd, ROOM } from '../app/chat-tail'
 import { reportTab } from '../app/report-view'
 import { colourWord } from '../app/sidebar'
 import { turnsEnded, useChats, useLiveChat } from '../app/use-chats'
@@ -37,9 +40,37 @@ import { useModels } from '../app/use-models'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { reportedModel } from '../model/agents'
 import { ChatPane } from './chat'
+import { keepChat, keptChat } from './kept-chats'
 import { firstTab, shownName, workspaceTabs } from './model'
 import { Drawer, Quiet } from './panels'
 import { PrBar, usePr } from './pr'
+
+/** What a Mac from before `phone_chat` answers: its chats are read whole. */
+const REFUSED = 'not available on the phone'
+
+/** A chat's end, from the Mac; kept here for the next visit. */
+async function readEnd(
+  record: Catalog['chats'][number],
+  room: number,
+  onLine?: object
+): Promise<ChatEnd | null> {
+  const earlier = record.earlier ?? []
+  try {
+    const end = await invoke<ChatEnd>('phone_chat', {
+      earlier: earlier.map((session, i) => ({ note: wentOn(record, i), session })),
+      id: record.id,
+      onLine: onLine ?? null,
+      room,
+      sessionId: record.sessionId,
+      workspaceId: record.workspaceId,
+    })
+    if (room === ROOM) void keepChat(record.id, end)
+    return end
+  } catch (error) {
+    if (error === REFUSED) return null
+    throw error
+  }
+}
 
 const NO_CHATS: HostList['chats'] = []
 
@@ -119,10 +150,11 @@ export function WorkspaceScreen({
       if (live) reports.arrived(chat)
     },
     onSent: () => {},
+    readEnd,
   })
 
   // As the Mac has them: a chat opened, closed, named or woken there follows here, in place.
-  const { resync, sync, view } = chats
+  const { preview, resync, sync, view } = chats
   const ran = hostList?.chats ?? NO_CHATS
   useEffect(() => {
     sync(
@@ -164,6 +196,19 @@ export function WorkspaceScreen({
   useEffect(() => {
     if (chatId !== null && held && known) return view(chatId)
   }, [chatId, held, known, view])
+
+  // As this phone last read it, until the Mac answers.
+  useEffect(() => {
+    if (chatId === null || !held) return
+    let live = true
+    void keptChat(chatId).then((end) => {
+      const h = host.current?.chats.find((c) => c.id === chatId)
+      if (live && end !== null) preview(chatId, end, h?.working === true)
+    })
+    return () => {
+      live = false
+    }
+  }, [chatId, held, preview])
 
   /** Something the user does in a chat may start its Claude; only while it goes out. */
   const acting = async (id: string, run: () => Promise<void>) => {
@@ -279,6 +324,7 @@ export function WorkspaceScreen({
               )
             }}
             onStop={() => chats.interrupt(chatId)}
+            onEarlier={async () => chats.earlier(chatId)}
           />
         )}
       </Arrive>

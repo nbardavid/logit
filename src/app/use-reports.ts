@@ -52,7 +52,8 @@ export interface ReportList {
   error: string | null
 }
 
-export function useReports(workspaceId: string | undefined) {
+/** `open`: the page is worth reading whole now (the phone waits until its panel is open). */
+export function useReports(workspaceId: string | undefined, open = true) {
   const [entries, setEntries] = useState<Record<string, Stored>>({})
   // The newest read per workspace: an older one answering late is dropped.
   const reads = useRef(new Map<string, number>())
@@ -115,8 +116,8 @@ export function useReports(workspaceId: string | undefined) {
 
   // On screen: read again (it may have changed while away, or while the window was closed).
   useEffect(() => {
-    if (workspaceId !== undefined) read(workspaceId)
-  }, [workspaceId, read])
+    if (open && workspaceId !== undefined) read(workspaceId)
+  }, [open, workspaceId, read])
 
   /** The freshest report known for a workspace: its own read once answered, else the list's. */
   const reportOf = (wsId: string): Report | null => {
@@ -153,16 +154,17 @@ export function useReports(workspaceId: string | undefined) {
     /** A chat of a workspace just wrote a report. */
     arrived: useCallback(
       (chat: { record: { workspaceId: string } }) => {
-        read(chat.record.workspaceId)
+        if (open) read(chat.record.workspaceId)
         readList()
       },
-      [read, readList]
+      [open, read, readList]
     ),
     entry,
     entryOf,
     /** Whether the workspace on screen has a Report tab (a report, or a read that failed);
      * while its own read runs, the list says, so it draws at once. */
-    has: entry !== undefined && (arriving !== null || entry.error !== null),
+    has:
+      entry === undefined ? !open && arriving !== null : arriving !== null || entry.error !== null,
     list: { ...list, retry: readList },
     /** Reads a workspace's report unless it is read already or being read. */
     load: (wsId: string) => {

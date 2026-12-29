@@ -6,7 +6,9 @@ pub mod crypto;
 pub mod devices;
 pub mod link;
 mod phone;
+mod pictures;
 pub mod push;
+mod tail;
 
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;

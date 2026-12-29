@@ -20,6 +20,11 @@ interface Room {
 }
 
 const MAX_FRAME = 1024 * 1024
+/**
+ * What may wait for a slow phone. Past it Bun drops frames without a word, and the phone, seeing
+ * the gap, starts over: this must hold all it may ask for at once.
+ */
+const MAX_WAITING = 64 * MAX_FRAME
 
 const send = (ws: Sock, msg: object) => {
   try {
@@ -57,6 +62,9 @@ export function startRelay(opts: {
     const name = path.slice(path.lastIndexOf(sep) + 1)
     const headers: Record<string, string> = {}
     if (name === 'index.html' || name === 'sw.js') headers['Cache-Control'] = 'no-cache'
+    // Named after its content: a phone never asks for it twice.
+    else if (path.startsWith(join(staticRoot, 'assets') + sep))
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     if (!existsSync(path)) return new Response('not found', { status: 404 })
     return new Response(Bun.file(path), { headers })
   }
@@ -85,6 +93,7 @@ export function startRelay(opts: {
     hostname: opts.hostname ?? '127.0.0.1',
     port: opts.port,
     websocket: {
+      backpressureLimit: MAX_WAITING,
       close(ws) {
         if (ws.data.timer !== null) clearTimeout(ws.data.timer)
         const { role, room } = ws.data

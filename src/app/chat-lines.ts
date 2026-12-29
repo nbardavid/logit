@@ -86,12 +86,17 @@ export async function earlierLines(record: ChatRecord): Promise<string[]> {
   const read = await Promise.all(
     earlier.map(async (s) => readHistory(s, record.workspaceId).catch(() => []))
   )
-  return read.flatMap((lines, i) => {
-    const next = earlier[i + 1]
-    const name =
-      PROVIDER_NAMES[next === undefined ? providerOf(record.model) : sessionProvider(next)]
-    return [...lines, JSON.stringify({ text: `Continued with ${name}`, type: 'logit_note' })]
-  })
+  return read.flatMap((lines, i) => [
+    ...lines,
+    JSON.stringify({ text: wentOn(record, i), type: 'logit_note' }),
+  ])
+}
+
+/** Where a chat went on after its `i`th earlier session. */
+export function wentOn(record: ChatRecord, i: number): string {
+  const next = record.earlier?.[i + 1]
+  const provider = next === undefined ? providerOf(record.model) : sessionProvider(next)
+  return `Continued with ${PROVIDER_NAMES[provider]}`
 }
 
 /** A sub-agent's line, which `chat_history` appends after the session's own (`logitAgent`). */

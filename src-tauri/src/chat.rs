@@ -441,7 +441,7 @@ fn slim(line: &str) -> String {
 }
 
 /// `text`'s first `max` UTF-16 units (never half a character), and how many units it left out.
-fn cut_utf16(text: &str, max: usize) -> (&str, usize) {
+pub fn cut_utf16(text: &str, max: usize) -> (&str, usize) {
     let mut units = 0;
     for (at, c) in text.char_indices() {
         if units + c.len_utf16() > max {

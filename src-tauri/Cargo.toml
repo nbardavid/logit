@@ -36,6 +36,8 @@ tungstenite = { version = "0.30.0", default-features = false, features = [
   "rustls-tls-native-roots",
 ] }
 hmac = "0.13.0"
+# What goes to the phone, compressed (remote/phone.rs); png already builds it.
+flate2 = "1"
 ureq = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]

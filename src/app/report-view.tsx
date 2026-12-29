@@ -17,6 +17,7 @@ import { Fold, Presence, Swap } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import type { PullRequest } from '../git/pr'
+import type { ChatTab } from './use-chats'
 import type { ReportEntry } from './use-reports'
 
 import { type ReportAsk, reportAsk } from '../chat/reports'
@@ -40,10 +41,10 @@ import { type Annotated, Blocks, type Zoom, ZoomedShot } from '../report/blocks'
 import { type BlockActions, Mark } from '../report/blocks/primitives'
 import { pageOf, type PageSection, trailingEmpty } from '../report/from-report'
 import { annotateInto } from './annotate'
+import { chatSignal } from './chat-digest'
 import { EnterScope, In } from './enter'
 import { ProjectAvatar, useNow } from './sidebar'
 import { Dot, type Tone } from './status-dot'
-import { chatSignal, type ChatTab } from './use-chats'
 
 const WORD_INK = {
   blocked: 'text-critical-ink',

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { historyBefore, historyLength } from './chat-lines'
-import { titleOf } from './use-chats'
+import { titleOf } from './chat-title'
 
 test('a first prompt names its tab: whole when short, else cut at a word with an ellipsis', () => {
   expect(titleOf('  Fix   the\ntabs ')).toBe('Fix the tabs')

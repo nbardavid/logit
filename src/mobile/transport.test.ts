@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { gzipSync } from 'node:zlib'
 
 import { deriveKeys, ecdh, Opener, Sealer } from './crypto'
 import { fromB64, type Identity, memoryStore, newIdentity, toB64, toB64Url } from './pairing'
@@ -131,6 +132,10 @@ class FakeHost {
   /** Pictures asked for and not answered yet, and the most there were at once. */
   drawing = 0
   mostDrawn = 0
+  /** A Mac that compresses, for a phone whose hello says it reads that. */
+  offersZip = false
+  zipped = 0
+  private zips = false
   private constructor(readonly keys: CryptoKeyPair) {}
   static async make() {
     return new FakeHost(await gen())
@@ -166,7 +171,10 @@ class FakeHost {
   async send(ws: FakeSocket, msg: object) {
     const c = this.conns.get(ws)
     if (!c?.sealer) return
-    ws.deliver({ d: toB64(await c.sealer.seal(enc.encode(JSON.stringify(msg)))) })
+    const plain = enc.encode(JSON.stringify(msg))
+    if (this.zips) this.zipped++
+    const sent = this.zips ? new Uint8Array(gzipSync(plain)) : plain
+    ws.deliver({ d: toB64(await c.sealer.seal(sent)) })
   }
   /** Ends a connection as `refuse` does: told why, then closed by the relay. */
   async refuse(ws: FakeSocket) {
@@ -176,6 +184,7 @@ class FakeHost {
   private async handle(ws: FakeSocket, c: HostConn, bytes: Uint8Array) {
     if (!c.opener) {
       const v = JSON.parse(dec.decode(bytes)) as { hello: { phone: string; eph: string } }
+      if (this.offersZip) this.zips = (v.hello as { z?: number }).z === 1
       const phone = fromB64(v.hello.phone)
       const phoneEph = fromB64(v.hello.eph)
       const eph = await gen()
@@ -277,9 +286,11 @@ async function setup(
     reopen?: boolean
     silence?: number
     stale?: number
+    zips?: boolean
   } = {}
 ) {
   const host = await FakeHost.make()
+  host.offersZip = opts.zips === true
   const relay = new FakeRelay(host)
   if (opts.offline !== undefined) relay.hostOffline(opts.offline)
   const pairing = { hostKey: await host.pub(), room: ROOM, token: 'TOKEN' }
@@ -315,6 +326,13 @@ test('pairs then calls catalog', async () => {
   expect(await link.invoke('term_open', { id: 't' }).catch((error: unknown) => error)).toBe(
     'not available on the phone'
   )
+  link.close()
+})
+
+test('reads what the Mac compressed', async () => {
+  const { host, link } = await setup({ paired: true, zips: true })
+  expect(await link.invoke('catalog')).toEqual(CATALOG)
+  expect(host.zipped).toBeGreaterThan(0)
   link.close()
 })
 

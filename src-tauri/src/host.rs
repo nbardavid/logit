@@ -21,7 +21,7 @@ use crate::{pty, store};
 
 /// Bumped by hand whenever a message or behaviour changes incompatibly. `hello`, `list` and
 /// `shutdown` keep their shape in every version, so any app can always talk that much.
-pub const HOST_PROTOCOL: u32 = 10;
+pub const HOST_PROTOCOL: u32 = 11;
 
 /// How long an `ask` waits for a window to answer.
 const ASK_WAIT: Duration = Duration::from_secs(60);
@@ -280,8 +280,8 @@ const HOST_IDLE: Duration = Duration::from_secs(60);
 /// A window that stops reading loses its stream instead of stalling the whole host.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
-const EXIT: &str = r#"{"type":"logit_exit"}"#;
-const LIVE: &str = r#"{"type":"logit_live"}"#;
+pub const EXIT: &str = r#"{"type":"logit_exit"}"#;
+pub const LIVE: &str = r#"{"type":"logit_live"}"#;
 /// The chat's Claude was stopped to save memory: the window keeps it as it is, and the next
 /// prompt resumes it. The last line of its stream, in place of `EXIT`.
 pub const SLEEP: &str = r#"{"type":"logit_sleep"}"#;

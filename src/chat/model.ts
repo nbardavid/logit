@@ -592,7 +592,7 @@ export function reduceLine(state: ChatState, line: string, now = Date.now()): Ch
 }
 
 /** The turn is over: a tool call still without its result will never get one. */
-function stopTools(state: ChatState): ChatState {
+export function stopTools(state: ChatState): ChatState {
   const open = (b: Block) => b.kind === 'tool' && b.result === undefined && b.stopped !== true
   if (!state.turns.some((t) => t.blocks.some(open))) return state
   return {

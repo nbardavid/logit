@@ -7,7 +7,8 @@
 //!   the host's answer, clear: `{"hello":{"eph":<b64 point>}}`. Every frame after is sealed
 //!   (`crypto.rs`), phone to host with `to_host`, host to phone with `to_phone`.
 //! - phone's first sealed frame: `{"pair":{"token","name"}}` for a new phone; a known phone
-//!   may send anything. Pairing answers `{"paired":{"id"}}`; an unknown phone without a valid
+//!   may send anything. A phone whose hello also says `"z":1` reads compressed messages: a
+//!   sealed plaintext that starts with gzip's first byte is one. Pairing answers `{"paired":{"id"}}`; an unknown phone without a valid
 //!   token gets `{"event":"unpaired"}` and the connection is closed.
 //! - then `{"id","cmd","args"}` from the phone; `{"id","ok"}` / `{"id","err"}`, chat lines
 //!   `{"chan","line"}` from the host, `{"event":"host_list","list"}` when it changes and at
@@ -438,6 +439,7 @@ impl Link {
                 let out = Arc::new(ConnOut {
                     conn: id.to_string(),
                     sealer: Mutex::new(None),
+                    zips: AtomicBool::new(false),
                     tx: self.tx.clone(),
                 });
                 let sink = out.clone();
@@ -477,7 +479,8 @@ impl Link {
         };
         match std::mem::replace(&mut conn.stage, Stage::Hello) {
             Stage::Hello => match hello(&self.host_key, &self.room, &bytes) {
-                Ok((keys, reply, phone)) => {
+                Ok((keys, reply, phone, zips)) => {
+                    conn.out.zips.store(zips, Ordering::Relaxed);
                     conn.out.clear(&reply);
                     *conn.out.sealer.lock().unwrap_or_else(|e| e.into_inner()) =
                         Some(Sealer::new(keys.to_phone));

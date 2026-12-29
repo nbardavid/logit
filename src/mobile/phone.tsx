@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { Feed } from './hub'
 
+import { forgetChats } from './kept-chats'
 import { homeScreenFirst, isStandalone, keepCatalog } from './model'
 import { AddToHome, Scan } from './scan'
 import { Shell } from './shell'
@@ -18,7 +19,9 @@ export function Phone({ feed, install }: { feed: Feed; install: boolean }) {
   const [installing, setInstalling] = useState(install)
   // This phone was removed: nothing of that Mac's stays on it.
   useEffect(() => {
-    if (status === 'unpaired') keepCatalog(null)
+    if (status !== 'unpaired') return
+    keepCatalog(null)
+    void forgetChats()
   }, [status])
   if (installing) return <AddToHome />
   if (status === 'unpaired')

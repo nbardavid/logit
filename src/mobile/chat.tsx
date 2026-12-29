@@ -114,6 +114,7 @@ export function ChatPane({
   cwd,
   hasPast,
   onAnswer,
+  onEarlier,
   onSend,
   onStop,
   onUnqueue,
@@ -136,6 +137,8 @@ export function ChatPane({
     answers?: Record<string, string>
   ) => void
   onStop: () => void
+  /** Reads more of its past, above what is on screen. */
+  onEarlier: () => Promise<void>
 }) {
   const state = chat?.state ?? initialChat
   const permission = state.pending[0]
@@ -197,6 +200,7 @@ export function ChatPane({
           reading={reading}
           intro="Claude Code, in this workspace’s folder on your Mac."
           question={questionCard}
+          onEarlier={chat?.more === true && !away ? onEarlier : undefined}
         />
       </AnnotateContext>
       {reading && <Reading away={away} />}

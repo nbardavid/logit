@@ -8,6 +8,7 @@ import { Arrive, Presences } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
 import { notify, playChosenSound } from './app/attention'
+import { chatSignal } from './app/chat-digest'
 import { readChatSettings, saveChatSettings } from './app/chat-settings'
 import { ChatView, LiveChatView } from './app/chat-view'
 import { cleanupOf, useCardCleanup } from './app/cleanup-effect'
@@ -54,7 +55,7 @@ import {
   useAgentAsks,
 } from './app/use-agent-asks'
 import { useCatalog } from './app/use-catalog'
-import { chatSignal, type ChatTab, turnsEnded, useChats } from './app/use-chats'
+import { type ChatTab, turnsEnded, useChats } from './app/use-chats'
 import { type FileChange, useGit } from './app/use-git'
 import { HOST_BLOCKED, useHost } from './app/use-host'
 import { useLaunches } from './app/use-launches'

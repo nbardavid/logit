@@ -15,6 +15,9 @@ export function firstShown(start: number | null, count: number): number {
   return Math.min(start ?? Math.max(0, count - FIRST), count)
 }
 
+/** How many exchanges came in above `top`, the first one until now. */
+export const joinedAbove = (keys: readonly string[], top: string) => Math.max(0, keys.indexOf(top))
+
 /** The page before `first`: where the window starts once it comes in. */
 export const earlier = (first: number) => Math.max(0, first - PAGE)
 
@@ -27,11 +30,19 @@ export function useWindow(
   scroller: RefObject<HTMLElement | null>,
   count: number,
   /** Where a chat coming back was left: its window starts there again. */
-  from?: number
+  from?: number,
+  /** The exchanges' keys: when older ones join at the top, the window stays on its own. */
+  keys: readonly string[] = []
 ) {
   const [start, setStart] = useState<number | null>(() =>
     from === undefined ? null : Math.min(from, count)
   )
+  const [top, setTop] = useState(keys[0])
+  if (keys[0] !== top) {
+    setTop(keys[0])
+    const joined = top === undefined ? 0 : joinedAbove(keys, top)
+    if (start !== null && joined > 0) setStart(start + joined)
+  }
   const first = firstShown(start, count)
   const sentinel = useRef<HTMLDivElement>(null)
   const before = useRef<number | null>(null)

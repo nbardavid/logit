@@ -2,7 +2,8 @@
 //! pairing, and what is sent to it (sealed, in counter order, in parts when long). The wire
 //! is described in `link.rs`.
 
-use std::sync::atomic::AtomicUsize;
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
@@ -20,12 +21,16 @@ use super::devices::{self, now_ms, Device, Mobile};
 /// envelope, stays under it.
 const MAX_PLAIN: usize = 700_000;
 const PART: usize = 512 * 1024;
+/// Shorter than this, a message goes as it is.
+const WORTH_ZIPPING: usize = 512;
 
 /// What one phone connection sends: clear frames before the keys, sealed ones after, in
 /// counter order whatever thread sends them.
 pub(super) struct ConnOut {
     pub(super) conn: String,
     pub(super) sealer: Mutex<Option<Sealer>>,
+    /// The phone reads compressed messages (its hello says so, `"z": 1`).
+    pub(super) zips: AtomicBool,
     pub(super) tx: Sender<String>,
 }
 
@@ -101,12 +106,22 @@ impl ConnOut {
         let Some(sealer) = sealer.as_mut() else {
             return;
         };
-        let d = STANDARD.encode(sealer.seal(plain.as_bytes()));
+        let zipped = (self.zips.load(Ordering::Relaxed) && plain.len() >= WORTH_ZIPPING)
+            .then(|| zip(plain))
+            .flatten();
+        let d = STANDARD.encode(sealer.seal(zipped.as_deref().unwrap_or(plain.as_bytes())));
         // Queued under the sealer's lock: counters reach the wire in order.
         let _ = self
             .tx
             .send(json!({ "conn": self.conn, "d": d }).to_string());
     }
+}
+
+/// `plain` gzipped: the phone tells it by its first byte, which JSON never starts with.
+fn zip(plain: &str) -> Option<Vec<u8>> {
+    let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    out.write_all(plain.as_bytes()).ok()?;
+    out.finish().ok()
 }
 
 /// Where to cut `s` to keep at most `max` bytes, on a character boundary.
@@ -198,14 +213,20 @@ pub(super) fn hello(
     host: &SecretKey,
     room: &str,
     frame: &[u8],
-) -> Result<(Keys, Value, String), String> {
+) -> Result<(Keys, Value, String, bool), String> {
     let v: Value = serde_json::from_slice(frame).map_err(|_| "bad hello")?;
     let (phone, phone_b64) = point(v["hello"]["phone"].as_str().ok_or("bad hello")?)?;
     let (phone_eph, _) = point(v["hello"]["eph"].as_str().ok_or("bad hello")?)?;
     let eph = devices::new_key();
     let keys = host_keys(host, &eph, &phone, &phone_eph, room);
     let eph_b64 = STANDARD.encode(eph.public_key().to_sec1_bytes());
-    Ok((keys, json!({ "hello": { "eph": eph_b64 } }), phone_b64))
+    let zips = v["hello"]["z"] == 1;
+    Ok((
+        keys,
+        json!({ "hello": { "eph": eph_b64 } }),
+        phone_b64,
+        zips,
+    ))
 }
 
 /// The paired device with this static key, as the file has it now.
@@ -288,6 +309,7 @@ mod tests {
         let out = ConnOut {
             conn: "c".into(),
             sealer: Mutex::new(Some(Sealer::new(key))),
+            zips: AtomicBool::new(false),
             tx,
         };
         out.send(v);
@@ -318,6 +340,32 @@ mod tests {
         joined += last["line"].as_str().unwrap();
         assert_eq!(joined, line);
         assert!(msgs.iter().all(|m| m["chan"] == "7"));
+    }
+
+    #[test]
+    fn long_messages_are_zipped_for_a_phone_that_reads_them() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let out = ConnOut {
+            conn: "c".into(),
+            sealer: Mutex::new(Some(Sealer::new([9u8; 32]))),
+            zips: AtomicBool::new(true),
+            tx,
+        };
+        let long = json!({ "id": 1, "ok": "word ".repeat(10_000) });
+        out.send(json!({ "id": 0, "ok": 1 }));
+        out.send(long.clone());
+        let mut opener = Opener::new([9u8; 32]);
+        let mut next = || {
+            let v: Value = serde_json::from_str(&rx.recv().unwrap()).unwrap();
+            let frame = STANDARD.decode(v["d"].as_str().unwrap()).unwrap();
+            opener.open(&frame).unwrap()
+        };
+        assert_eq!(next()[0], b'{');
+        let zipped = next();
+        assert!(zipped[0] == 0x1f && zipped.len() < 1_000);
+        let plain: Value =
+            serde_json::from_reader(flate2::read::GzDecoder::new(&zipped[..])).unwrap();
+        assert_eq!(plain, long);
     }
 
     #[test]

@@ -127,7 +127,7 @@ export function Shell({ feed, status }: { feed: Feed; status: LinkStatus }) {
   // The first one stays the one: a row added, parked or deleted on the Mac never swaps the screen.
   if (openId === null && current !== null && loaded.kind !== 'loading') setOpenId(current)
   const shownId = loaded.kind === 'loading' ? (openId ?? current) : current
-  const reports = useReports(shownId ?? undefined)
+  const reports = useReports(shownId ?? undefined, side === 'right')
 
   const refresh = useRef(() => {})
   refresh.current = () => {

@@ -1,3 +1,4 @@
+import type { Signal } from '../model/catalog'
 import type { ChatTab } from './use-chats'
 
 import { runningAgents } from '../chat/model'
@@ -33,4 +34,11 @@ export function digest(c: ChatTab): readonly unknown[] {
     answered(REPORT_TOOL),
     answered('AskUserQuestion'),
   ]
+}
+
+export function chatSignal(chat: ChatTab): Signal | null {
+  if (chat.state.pending.length > 0) return 'waiting'
+  // A sub-agent still at work keeps the chat working, its main turn over or not.
+  if (chat.state.status === 'working' || runningAgents(chat.state).length > 0) return 'working'
+  return chat.unread ? 'done' : null
 }

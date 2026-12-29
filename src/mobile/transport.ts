@@ -99,6 +99,16 @@ const PICTURES = 4
 const MAX_PLAIN = 700_000
 const PART = 512 * 1024
 
+/** The hello says so (`z`): the Mac then compresses what is worth it. */
+const canUnzip = typeof DecompressionStream !== 'undefined'
+/** The first byte of a compressed message; JSON never starts with it. */
+const GZIP = 0x1f
+
+async function unzip(bytes: Uint8Array): Promise<Uint8Array> {
+  const plain = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(plain).arrayBuffer())
+}
+
 /** Where to cut `text` to keep at most `max` code units, never inside a surrogate pair. */
 const cut = (text: string, max: number) => {
   const at = Math.min(max, text.length)
@@ -269,7 +279,8 @@ export function connect(
     s.ready = false
     s.eph = await crypto.subtle.generateKey(P256, false, ['deriveBits'])
     const eph = new Uint8Array(await crypto.subtle.exportKey('raw', s.eph.publicKey))
-    const msg = { hello: { eph: toB64(eph), phone: toB64(me.publicRaw) } }
+    const own = { eph: toB64(eph), phone: toB64(me.publicRaw) }
+    const msg = { hello: canUnzip ? { ...own, z: 1 } : own }
     if (!s.gone) s.ws.send(JSON.stringify({ d: toB64(enc.encode(JSON.stringify(msg))) }))
   }
 
@@ -380,7 +391,8 @@ export function connect(
       else sendSealed(s, { pair: { name, token: me.token ?? '' } })
       return
     }
-    const plain = await s.opener.open(bytes)
+    const opened = await s.opener.open(bytes)
+    const plain = opened[0] === GZIP ? await unzip(opened) : opened
     const v = JSON.parse(dec.decode(plain)) as unknown
     if (typeof v === 'object' && v !== null) await sealed(s, v as Record<string, unknown>)
   }

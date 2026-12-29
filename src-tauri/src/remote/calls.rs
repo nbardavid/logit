@@ -5,7 +5,7 @@
 //! unread stays unread).
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::host::{ChatStart, HostList, Request, HOST_PROTOCOL};
+use super::{pictures, tail};
+use crate::host::{ChatStart, HostList, Request, EXIT, HOST_PROTOCOL, LIVE, SLEEP};
 use crate::host_client::{answer, send};
 use crate::store;
 
@@ -80,7 +81,13 @@ impl Chans {
     }
 
     /// Starts pumping `reader` (whose first line is `first`) to channel `chan`.
-    fn pump(&self, chan: String, stream: UnixStream, first: String, reader: BufReader<UnixStream>) {
+    fn pump(
+        &self,
+        chan: String,
+        stream: UnixStream,
+        first: Option<String>,
+        reader: BufReader<UnixStream>,
+    ) {
         let serial = self.serial.fetch_add(1, Ordering::SeqCst);
         let old = self
             .open
@@ -94,15 +101,20 @@ impl Chans {
         let this = self.clone();
         std::thread::spawn(move || {
             let mut exited = false;
-            for line in std::iter::once(Ok(first))
+            for line in first
+                .into_iter()
+                .map(Ok)
                 .chain(reader.lines())
                 .map_while(Result::ok)
             {
                 if !this.is_current(&chan, serial) {
                     return;
                 }
-                let line = line.trim_end().to_string();
-                exited = line == r#"{"type":"logit_exit"}"# || line == crate::host::SLEEP;
+                let line = line.trim_end();
+                exited = line == EXIT || line == SLEEP;
+                let Some(line) = tail::lean(line, true) else {
+                    continue;
+                };
                 (this.out)(json!({ "chan": chan, "line": line }));
             }
             // Closed by the phone (or replaced): nothing more to say on it.
@@ -188,6 +200,13 @@ fn to_value<T: serde::Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
 
+/// `to_value`, its pictures made to the phone's size.
+fn light<T: serde::Serialize>(v: T) -> Result<Value, String> {
+    let mut v = to_value(v)?;
+    pictures::shrink(&mut v);
+    Ok(v)
+}
+
 /// Answers the phone's `cmd` with `args`, as the Tauri command of that name would.
 pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String> {
     if CATALOG_WRITES.contains(&cmd) {
@@ -195,7 +214,7 @@ pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String>
     }
     match cmd {
         "catalog" => to_value(store::saved_catalog()),
-        "report_get" => to_value(crate::report::load_inline(
+        "report_get" => light(crate::report::load_inline(
             &store::data_dir(),
             &arg(args, "workspace")?,
         )),
@@ -212,7 +231,7 @@ pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String>
             }))
         }
         "claude_models" => to_value(crate::chat::claude_models()?),
-        "shown_image" => to_value(crate::blocks::shown_image(
+        "shown_image" => light(crate::blocks::shown_image(
             arg(args, "cwd")?,
             arg(args, "path")?,
         )?),
@@ -243,6 +262,7 @@ pub fn call(cmd: &str, args: &Value, chans: &mut Chans) -> Result<Value, String>
             to_value(crate::git::git_branches(path)?)
         }
         "phone_ask" => phone_ask(args, &chans.sock),
+        "phone_chat" => phone_chat(args, chans),
         "chat_open" => chat_open(args, chans).map(|()| Value::Null),
         "chat_send" => host_call(
             &chans.sock,
@@ -310,8 +330,88 @@ fn chat_open(args: &Value, chans: &Chans) -> Result<(), String> {
             return Err(e.into());
         }
     }
-    chans.pump(chan, held, first, reader);
+    chans.pump(chan, held, Some(first), reader);
     Ok(())
+}
+
+/// A chat's end, all a phone needs to draw it, in one answer: `before` (its transcript as it was
+/// when its Claude started, `earlier` sessions first), then `replay` (what that Claude said
+/// since), in about `room` characters. With `onLine` its stream goes on there; `live` says it
+/// does. `more`: there is more before; `historyLen`: how long the session's own transcript is.
+fn phone_chat(args: &Value, chans: &Chans) -> Result<Value, String> {
+    let id = arg(args, "id")?;
+    let room = args["room"].as_u64().ok_or("missing room")? as usize;
+    let workspace = args["workspaceId"].as_str().map(str::to_string);
+    let chan = args["onLine"].as_str();
+    let hosted = host_list(&chans.sock)?
+        .chats
+        .into_iter()
+        .find(|c| c.id == id && c.alive);
+
+    let mut replay = tail::Tail::default();
+    let mut live = false;
+    // How much of its transcript came before its Claude, when what it said since is known.
+    let mut before_it = None;
+    if let Some(hosted) = hosted {
+        let request = Request::ChatOpen { id, start: None };
+        let stream = send(connect(&chans.sock)?, &request)?;
+        let held = stream.try_clone().map_err(|e| e.to_string())?;
+        let _ = held.set_read_timeout(Some(Duration::from_secs(30)));
+        let mut reader = BufReader::new(stream);
+        let mut lines = Vec::new();
+        for line in reader.by_ref().lines() {
+            let line = line.map_err(|e| e.to_string())?;
+            live = line == LIVE;
+            if live || line == EXIT || line == SLEEP {
+                break;
+            }
+            lines.push(line);
+        }
+        // Gone between the list and now: its transcript has it all.
+        if live {
+            let _ = held.set_read_timeout(None);
+            replay = tail::replay(&lines, room);
+            before_it = Some(hosted.history_len);
+            if let Some(chan) = chan {
+                chans.pump(chan.to_string(), held, None, reader);
+            }
+        }
+    }
+
+    let mut left = room.saturating_sub(replay.cost);
+    let (mut before, mut more, mut history_len) = (Vec::new(), replay.more, 0);
+    if let Some(session) = args["sessionId"].as_str() {
+        // One not there yet (a new chat's) is an empty one.
+        let mut own =
+            crate::chat::history_lines(session.to_string(), workspace.clone()).unwrap_or_default();
+        own.retain(|l| !l.starts_with("{\"logitAgent\""));
+        own.truncate(before_it.unwrap_or(usize::MAX));
+        history_len = own.len();
+        if !more {
+            let end = tail::history(&own, left);
+            left = left.saturating_sub(end.cost);
+            (before, more) = (end.lines, end.more);
+        }
+    }
+    for past in args["earlier"].as_array().into_iter().flatten().rev() {
+        if more {
+            break;
+        }
+        let session = past["session"].as_str().unwrap_or("").to_string();
+        let own = crate::chat::history_lines(session, workspace.clone()).unwrap_or_default();
+        let end = tail::history(&own, left);
+        left = left.saturating_sub(end.cost);
+        more = end.more;
+        let note = json!({ "type": "logit_note", "text": past["note"] }).to_string();
+        before = [end.lines, vec![note], before].concat();
+    }
+    Ok(json!({
+        "before": before,
+        "replay": replay.lines,
+        "live": live && chan.is_some(),
+        "historyLen": history_len,
+        "more": more,
+    }))
 }
 
 #[cfg(test)]
@@ -455,6 +555,44 @@ mod tests {
                 json!({ "chan": "7", "line": r#"{"type":"logit_exit"}"# }),
             ]
         );
+        let _ = std::fs::remove_dir_all(sock.parent().unwrap());
+    }
+
+    #[test]
+    fn a_chats_end_comes_in_one_answer_then_its_stream() {
+        let _g = TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        test_home("end");
+        let sock = sock_path("end");
+        let listener = UnixListener::bind(&sock).unwrap();
+        std::thread::spawn(move || {
+            let answer = |lines: &[&str]| {
+                let (mut s, _) = listener.accept().unwrap();
+                BufReader::new(&s).read_line(&mut String::new()).unwrap();
+                for l in lines {
+                    writeln!(s, "{l}").unwrap();
+                }
+            };
+            answer(&[
+                r#"{"chats":[{"id":"c1","alive":true,"working":true,"waiting":false,"unread":false,"historyLen":0}],"terms":[]}"#,
+            ]);
+            answer(&[
+                r#"{"type":"system","subtype":"init"}"#,
+                r#"{"type":"result"}"#,
+                LIVE,
+                r#"{"type":"assistant","parent_tool_use_id":"t1"}"#,
+                r#"{"type":"result","after":1}"#,
+            ]);
+        });
+        let (mut c, rx) = chans(&sock);
+        let args = json!({ "id": "c1", "sessionId": null, "workspaceId": "w", "earlier": [],
+            "room": 1000, "onLine": "7" });
+        let end = call("phone_chat", &args, &mut c).unwrap();
+        assert_eq!(end["replay"].as_array().unwrap().len(), 2);
+        assert_eq!((&end["live"], &end["more"]), (&json!(true), &json!(false)));
+        assert_eq!(end["before"], json!([]));
+        // A sub-agent's line stays on the Mac.
+        let next = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(next["line"].as_str().unwrap().contains("after"), "{next}");
         let _ = std::fs::remove_dir_all(sock.parent().unwrap());
     }
 

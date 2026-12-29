@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { chatFacts } from '../app/beside'
+import { titleOf } from '../app/chat-title'
 import { movedOn } from '../app/needs'
 import { chatReady } from '../app/use-agent-asks'
-import { titleOf } from '../app/use-chats'
 import { agentFor, DEFAULT_CHAT, type Provider } from '../model/agents'
 import { handoffText } from './handoff'
 import {

@@ -79,7 +79,6 @@
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 
-import type { FileChange } from '../app/use-git'
 import type { Catalog, Project, Workspace } from '../model/catalog'
 import type { Report } from '../model/report'
 import type { ReportBlock } from '../report/blocks/types'
@@ -146,11 +145,13 @@ import {
   TRANSCRIPTS,
   turnEnd,
 } from './fixtures'
+import { setGitFlags } from './git-flags'
 import { heavyFixture } from './heavy'
 import { mcpAnswer } from './mcp'
 import { fakeQr, mobileState } from './mobile'
 import { motionFixture } from './motion'
 import { KID_HOST_CHATS, kidReports, KIDS_FOLDED, withKids } from './orchestra'
+import { phoneChat } from './phone-chat'
 import { PR_CHAT, prMergeUrl, prReport, prViewUrl } from './pull-requests'
 import { IMAGE_QUESTIONS, IMAGE_QUESTIONS_3, IMAGE_QUESTIONS_4 } from './questions'
 import { RELAY_CHAT, RELAY_CODEX, RELAY_QUEUED, relayFixture, relayPlay } from './relay'
@@ -692,12 +693,6 @@ function history(sessionId: string): string[] {
   return asTranscript(HOSTED_LINES[chat?.id ?? ''] ?? [])
 }
 
-function setGitFlags(path: string, files: string[] | 'all', patch: Partial<FileChange>) {
-  for (const f of GIT_STATUS[path] ?? []) {
-    if (files === 'all' || files.includes(f.path)) Object.assign(f, patch)
-  }
-}
-
 /** `?report-slow=6000` holds the reads that long (1.5 s by default). */
 const SLOW_MS = Number(flags.get('report-slow')) || 1500
 
@@ -792,6 +787,11 @@ function handle(cmd: string, args: Args): unknown {
     case 'chat_history':
       // Raw bytes, as the app sends them.
       return new TextEncoder().encode(history(str(args.sessionId)).join('\n')).buffer
+    case 'phone_chat': {
+      const id = str(args.id)
+      if (args.onLine !== null) chats.set(id, args.onLine as Channel)
+      return phoneChat(args, hostList.chats, history(str(args.sessionId)), replayOf(id))
+    }
     case 'chat_open': {
       const channel = args.onLine as Channel
       chats.set(str(args.id), channel)

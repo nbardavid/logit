@@ -4,6 +4,7 @@ import { LightbulbIcon, PencilIcon } from 'lucide-react'
 import {
   memo,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -767,6 +768,8 @@ interface Props {
   watch?: boolean
   /** A sub-agent's card: its own chat. Without it, agent calls show as plain tool rows. */
   onOpenAgent?: (id: string) => void
+  /** There is more before the first turn, not read yet: reads it. */
+  onEarlier?: () => Promise<void>
   /** The question Claude waits on (its card), drawn as the transcript's last item. */
   question?: ReactNode
   /** In the last error's place: what fixes it (a sign-in), when the chat knows. */
@@ -800,6 +803,51 @@ function ExchangeBox(p: { id: string; rests: boolean; children: ReactNode }) {
   )
 }
 
+/** The top of what was read of a chat: scrolled up to (`reach`) or clicked, more comes in above. */
+function Earlier({
+  onEarlier,
+  reach,
+  scroller,
+}: {
+  onEarlier: () => Promise<void>
+  reach: boolean
+  scroller: RefObject<HTMLElement | null>
+}) {
+  const mark = useRef<HTMLDivElement>(null)
+  const [reading, setReading] = useState(false)
+  const read = useRef(() => {})
+  read.current = () => {
+    if (reading) return
+    setReading(true)
+    void onEarlier()
+      .catch(() => {})
+      .finally(() => setReading(false))
+  }
+  useEffect(() => {
+    if (!reach || mark.current === null) return
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting === true && read.current(),
+      { root: scroller.current, rootMargin: '600px 0px 0px 0px' }
+    )
+    observer.observe(mark.current)
+    return () => observer.disconnect()
+  }, [reach, scroller])
+  return (
+    // In the column's top padding, as tall as the sentinel that takes its place: nothing moves.
+    <div ref={mark} className="relative h-px flex-none">
+      <div className="absolute inset-x-0 -top-7 grid h-9 place-items-center">
+        {reading ? (
+          <Dot tone="working" label="Loading" />
+        ) : (
+          <Button variant="quiet" size="touch" onClick={() => read.current()}>
+            Earlier messages
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /**
  * The chat's scrolling column: the exchanges, what is running, the last error. Memoized: a
  * long chat must not redraw on every key typed in the composer.
@@ -810,6 +858,7 @@ export const Transcript = memo(function Transcript({
   intro,
   memory,
   notice,
+  onEarlier,
   onOpenAgent,
   onOpenFile,
   place,
@@ -833,9 +882,9 @@ export const Transcript = memo(function Transcript({
   const working = state.status === 'working' || state.status === 'starting'
   const permission = state.pending[0]
 
-  // Sending follows the conversation again (not the count it opened on); another agent's message
-  // never pulls down someone reading back.
-  const sent = state.turns.filter((t) => t.role === 'user' && relayIn(t) === null).length
+  // Sending follows the conversation again (not the prompt it opened on); another agent's message,
+  // or older ones read in above, never pull down someone reading back.
+  const sent = state.turns.findLast((t) => t.role === 'user' && relayIn(t) === null)?.id
   const sentBefore = useRef(sent)
   useLayoutEffect(() => {
     if (sentBefore.current === sent) return
@@ -896,7 +945,12 @@ export const Transcript = memo(function Transcript({
     exchanges(state.turns, working, new Set(state.pending.map((p) => p.toolUseId)))
   )
   kept.current = all
-  const { first, sentinel } = useWindow(scroller, all.length, left?.first)
+  const { first, sentinel } = useWindow(
+    scroller,
+    all.length,
+    left?.first,
+    all.map((e) => e.key)
+  )
 
   // Back where it was left; what Claude wrote while the reader was up turns ↓ into "N new".
   const { fresh, keep } = useScrollMemory({
@@ -1001,6 +1055,9 @@ export const Transcript = memo(function Transcript({
                   </span>
                   <span className="flex-[7_7_0]" />
                 </div>
+              )}
+              {first === 0 && onEarlier !== undefined && !empty && (
+                <Earlier scroller={scroller} reach={!following} onEarlier={onEarlier} />
               )}
               {first > 0 && <div ref={sentinel} className="h-px flex-none" aria-hidden />}
               <RelayAt value={relayAt}>

@@ -1,11 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { ChatRecord, Signal } from '../model/catalog'
+import type { ChatRecord } from '../model/catalog'
+import type { ReadEnd } from './chat-tail'
 
 import { parseCommand } from '../chat/commands'
 import { touched, withGoing } from '../chat/going'
-import { grabLabel, splitGrabs } from '../chat/grab'
 import { handoffText } from '../chat/handoff'
 import { MCP, mcpAnswer, mcpLine, type McpRequest } from '../chat/mcp'
 import {
@@ -28,7 +28,6 @@ import {
   reduceLine,
   replayTranscript,
   resolvePermission,
-  runningAgents,
   sendTurn,
   shellContext,
   shellLine,
@@ -41,7 +40,6 @@ import {
   USAGE,
   userLine,
 } from '../chat/model'
-import { relayTitle } from '../chat/relay'
 import { reportedSince } from '../chat/reports'
 import { DEFAULT_ACCOUNT } from '../model/accounts'
 import { PROVIDER_NAMES, providerOf } from '../model/agents'
@@ -57,9 +55,11 @@ import {
   sentPrompt,
   settleUnqueue,
 } from './chat-lines'
+import { oneLine, titleOf } from './chat-title'
 import { KEEP, keptLoaded, sizeOf } from './loaded-chats'
 import { movedOn } from './needs'
 import { signInChat } from './sign-in'
+import { followModel, useChatEnd } from './use-chat-end'
 import { HOST_BLOCKED, type HostChat, LINK_LOST } from './use-host'
 
 export interface ChatTab {
@@ -73,9 +73,11 @@ export interface ChatTab {
    * what the sidebar reads of them (`movedOn`).
    */
   moved?: boolean
+  /** Read by its end (`readEnd`): there is more of it on the Mac, before its first turn. */
+  more?: boolean
 }
 
-interface Hooks {
+export interface Hooks {
   /** The record changed (a title, a session id): the store keeps it for the next launch. */
   onRecord: (record: ChatRecord) => void
   /** A chat asks for permission, or finished a turn. */
@@ -96,24 +98,13 @@ interface Hooks {
   accountOf: (workspaceId: string, chosen?: string) => Promise<string>
   /** The record's model for the one Claude Code says it runs (see `reportedModel`). */
   modelOf: (reported: string, current: string) => string
+  /** The phone's: chats are read by their end, in one answer, instead of whole. */
+  readEnd?: ReadEnd
   /** A prompt went out in this workspace: a paused one is taken back up. */
   onSent: (workspaceId: string) => void
 }
 
-const TITLE_LENGTH = 40
 const CLOSED = 'That chat is closed.'
-
-const oneLine = (text: string) => text.replaceAll(/\s+/g, ' ').trim()
-
-/** A first prompt as a tab title: cut at a word before 40 characters, with an ellipsis. */
-export function titleOf(text: string): string {
-  const { grabs, text: words } = splitGrabs(relayTitle(text))
-  const flat = oneLine(words) || grabs.map(grabLabel).join(', ')
-  if (flat.length <= TITLE_LENGTH) return flat
-  const cut = flat.slice(0, TITLE_LENGTH - 1)
-  const word = cut.lastIndexOf(' ')
-  return `${(word > TITLE_LENGTH / 2 ? cut.slice(0, word) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
-}
 
 /** After launch, once the window has settled, and between two transcripts read ahead. */
 const AHEAD_MS = 1500
@@ -121,22 +112,6 @@ const BREATH_MS = 120
 
 /** Lines applied per render while a replay pours in. */
 const SLICE = 400
-
-/** The record, following a model Claude Code newly reports (`/model` typed, a resume). */
-function followModel(c: ChatTab, state: ChatState, hooks: Hooks): ChatRecord {
-  if (state.model === null || state.model === c.state.model) return c.record
-  const model = hooks.modelOf(state.model, c.record.model)
-  // An earlier session's, on the other assistant: the chat has moved on from it.
-  if (providerOf(model) !== providerOf(c.record.model)) return c.record
-  return model === c.record.model ? c.record : { ...c.record, model }
-}
-
-export function chatSignal(chat: ChatTab): Signal | null {
-  if (chat.state.pending.length > 0) return 'waiting'
-  // A sub-agent still at work keeps the chat working, its main turn over or not.
-  if (chat.state.status === 'working' || runningAgents(chat.state).length > 0) return 'working'
-  return chat.unread ? 'done' : null
-}
 
 /**
  * Native chats over Claude Code run headless in the background host, one process each. A chat
@@ -420,6 +395,8 @@ export function useChats(hooks: Hooks) {
     [edit]
   )
 
+  const { earlier, preview, readFirst, showEnd } = useChatEnd(edit, latest, going)
+
   /** Starts the chat's Claude if it is not running: resumed from its session when it has one. */
   const wake = useCallback(
     // Async, but nothing awaits before the process is recorded: two calls share one Claude.
@@ -438,10 +415,28 @@ export function useChats(hooks: Hooks) {
         const mine = () => {
           if (procs.current.get(id) !== proc) throw new Error('the chat was reloaded')
         }
-        const [history, before] = await Promise.all([
-          sessionId === null ? [] : readHistory(sessionId, workspaceId).catch(() => []),
-          earlierLines(chat.record),
-        ])
+        // The phone's: its end in one answer, and its stream when the Mac runs it.
+        const { end, go } = await readFirst(chat.record, host !== undefined, (line) => {
+          if (procs.current.get(id) === proc) onLine(id, line)
+        })
+        mine()
+        if (end !== null && host) {
+          sizes.current.set(id, sizeOf(end.before) + sizeOf(end.replay))
+          accountOn.current.set(id, host.account ?? DEFAULT_ACCOUNT)
+          showEnd(id, end)
+          // Gone between the host's list and now: read, and asleep.
+          if (!end.live) procs.current.delete(id)
+          ;(end.live ? live : asleep).current.add(id)
+          go()
+          return
+        }
+        const [history, before] =
+          end !== null
+            ? [end.before, []]
+            : await Promise.all([
+                sessionId === null ? [] : readHistory(sessionId, workspaceId).catch(() => []),
+                earlierLines(chat.record),
+              ])
         mine()
         sizes.current.set(id, sizeOf(history) + sizeOf(before))
         // The host replays everything since Claude started: the transcript gives what came before.
@@ -459,6 +454,8 @@ export function useChats(hooks: Hooks) {
           edit(id, (c) =>
             c.state.status === 'exited' ? { ...c, state: { ...c.state, status: 'idle' } } : c
           )
+        } else if (end !== null) {
+          showEnd(id, end)
         } else if (sessionId !== null || before.length > 0) {
           showRead(id, replayed)
         }
@@ -515,7 +512,7 @@ export function useChats(hooks: Hooks) {
           account,
           cwd: chat.cwd,
           effort,
-          historyLen: historyLength(lines),
+          historyLen: end?.historyLen ?? historyLength(lines),
           model,
           resume: sessionId,
         }
@@ -535,7 +532,7 @@ export function useChats(hooks: Hooks) {
       })
       return proc
     },
-    [edit, onLine, showRead, unload]
+    [edit, onLine, readFirst, showEnd, showRead, unload]
   )
 
   /**
@@ -1159,11 +1156,13 @@ export function useChats(hooks: Hooks) {
       clear,
       close,
       create,
+      earlier,
       follow,
       interrupt,
       live$,
       mcp,
       openSession,
+      preview,
       ready,
       rename,
       restore,
@@ -1191,11 +1190,13 @@ export function useChats(hooks: Hooks) {
       clear,
       close,
       create,
+      earlier,
       follow,
       interrupt,
       live$,
       mcp,
       openSession,
+      preview,
       ready,
       rename,
       restore,

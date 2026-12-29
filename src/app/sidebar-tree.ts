@@ -1,3 +1,5 @@
+import type { ChatTab } from './use-chats'
+
 // Sub-workspaces: the workspaces a chat started with logit's MCP (`workspace_create`) sit in
 // the sidebar right under the workspace that made them, indented, their children under them.
 // Pure, so the order and the guides are tested apart from the screen.
@@ -10,7 +12,7 @@ import {
   strongest,
   type Workspace,
 } from '../model/catalog'
-import { chatSignal, type ChatTab } from './use-chats'
+import { chatSignal } from './chat-digest'
 
 export interface TreeRow {
   ws: Workspace
