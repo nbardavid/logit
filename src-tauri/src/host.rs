@@ -1197,11 +1197,7 @@ fn relay(
     }
     let kind = if answer { Kind::Message } else { Kind::Note };
     let to = match assistant {
-        Some(a @ ("claude" | "codex")) => {
-            // Refused before a chat is opened for nothing.
-            lock(state).exchanges.allowed(from, "", kind)?;
-            beside(state, from, a)?
-        }
+        Some(a @ ("claude" | "codex")) => beside(state, from, a)?,
         Some(other) => return Err(format!("no assistant {other}")),
         None => {
             let s = lock(state);
@@ -1213,10 +1209,9 @@ fn relay(
                 .clone()
         }
     };
-    lock(state).exchanges.allowed(from, &to, kind)?;
     ready(state, &to)?;
     let about = exchange::subject(about.as_deref(), &text);
-    let m = lock(state).exchanges.post(from, &to, kind, about, text)?;
+    let m = lock(state).exchanges.post(from, &to, kind, about, text);
     if let Err(e) = say(state, &m) {
         lock(state).exchanges.unpost(&m.id);
         return Err(e);

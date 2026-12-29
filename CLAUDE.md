@@ -174,12 +174,12 @@ branding.
     `relay-sample.txt` is tested by both): who, where, which message it answers, and that it is
     not the user's word, never a permission to commit, push, merge or delete.
   - The host matches answers, by the prompt's id, so it works with the window closed; only
-    opening a new chat beside takes the window. Who waits, and each exchange's count, are kept in the
+    opening a new chat beside takes the window. Who waits, and for what, is kept in the
     profile's `relays.json`: after a host restart, a message still awaited shows as failed as soon
     as its chat opens, and its agent gets one notice, behind the next prompt that chat takes (no
     chat is woken, nor a turn paid, for it alone).
-  - Six messages at most in one exchange without the user stepping in, an ask counting its answer;
-    then the tool refuses. A receiver stopped, failed, signed out, out of quota or closed sends
+  - No limit on how many messages agents exchange: the user is never needed for them to go on.
+    A receiver stopped, failed, signed out, out of quota or closed sends
     a short notice in place of the answer.
   - Drawn as a plain bubble tinted by the assistant that wrote it, its whole text readable in
     both chats: left what this chat's agent sends (with "Delivered", "Read by Codex", or why

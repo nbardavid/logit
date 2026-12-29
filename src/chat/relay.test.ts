@@ -193,8 +193,8 @@ describe('a message sent', () => {
   })
 
   test('refused, it says why', () => {
-    const at = theCall(run(asking, gave('Not sent: at its limit of 6.', true)))
-    expect(at).toMatchObject({ state: 'failed', why: 'Not sent: at its limit of 6.' })
+    const at = theCall(run(asking, gave('that workspace has no chat', true)))
+    expect(at).toMatchObject({ state: 'failed', why: 'that workspace has no chat' })
   })
 
   test('after a reload, what came back says where it is', () => {

@@ -294,7 +294,7 @@ fn tools() -> Value {
         },
         {
             "name": "relay",
-            "description": format!("Writes to another agent, Claude or Codex: a question, a second opinion, a review, something it must know. It reads it as a prompt signed as yours, not the user's, and both chats show it. Returns at once; its answer comes back into this chat by itself, as a prompt, when its turn ends. So never wait, poll or read its chat: go on with your work, or end your turn. The message must stand alone (that agent knows nothing of this conversation), and a chat beside this one works in the same files. When you are the one written to, just answer at the end of your turn: that goes back, no relay needed. At most {} messages in one exchange, answers included, without the user stepping in.", crate::exchange::MOST),
+            "description": "Writes to another agent, Claude or Codex: a question, a second opinion, a review, something it must know. It reads it as a prompt signed as yours, not the user's, and both chats show it. Returns at once; its answer comes back into this chat by itself, as a prompt, when its turn ends. So never wait, poll or read its chat: go on with your work, or end your turn. The message must stand alone (that agent knows nothing of this conversation), and a chat beside this one works in the same files. When you are the one written to, just answer at the end of your turn: that goes back, no relay needed. Write again as often as the work needs, never only to thank or acknowledge.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
